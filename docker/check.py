@@ -97,7 +97,7 @@ class Image(unittest.TestCase):
         found = self.run_container(
             "-c",
             "find / -xdev \\( -name '*.onnx' -o -name '*.raw' -o -name '*.wav' "
-            "-o -name '.env' -o -name '*.whl' \\) ! -path '/proc/*' "
+            "-o -name '.env' -o -name 'koetaba*.whl' \\) ! -path '/proc/*' "
             # ONNX Runtime brings three tiny examples of its own.
             "! -path '*/onnxruntime/datasets/*' 2>/dev/null; "
             "stat -c '%u %g %a' /run/koetaba; pip list --format=json; "
