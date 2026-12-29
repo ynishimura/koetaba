@@ -31,7 +31,8 @@ software. The API can change in minor releases before 1.0.
 Each call keeps its own audio history and model state, so its scores match a
 call that runs alone. A Rust thread collects waiting windows from up to eight
 calls and scores them in one inference.
-[See how a batch forms](docs/how-it-works.md).
+[See how a batch forms](docs/how-it-works.md), or watch it live on your computer
+with the [demo](examples/demo/README.md) (from 0.1.1).
 
 ### Optional matrix model
 

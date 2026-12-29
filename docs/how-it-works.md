@@ -35,6 +35,9 @@ The two can never share a batch.
 
 ![A1, B1, A2 and C1 wait in the queue. The first batch holds A1 and B1. The second holds A2 and C1.](assets/batch-order.svg)
 
+The [live demo](../examples/demo/README.md) draws this for generated calls on
+your computer.
+
 When the next window belongs to a call that is already in the batch, the
 batch closes there. Arrival order is kept across all calls.
 

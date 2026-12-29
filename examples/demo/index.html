@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Koetaba live demo</title>
+<style>
+:root{--page:#f6f6f6;--card:#fff;--ink:#191919;--soft:#5f5f5f;--line:#e7e7e7;--axis:#c2c2c2;--rest:#a3a3a3;--a:#23805a;--b:#a05f06;--bad:#b3261e;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--page:#121212;--card:#191919;--ink:#efefef;--soft:#a6a6a6;--line:#303030;--axis:#474747;--rest:#7a7a7a;--a:#35a072;--b:#d79a2b;--bad:#ff8a80}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;padding:24px 16px 48px;max-width:1080px;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+h1{font-size:22px;line-height:1.25;margin:0}
+h2{font-size:16px;margin:0}
+p{margin:4px 0 0;max-width:70ch}
+.soft{color:var(--soft)}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:16px;min-width:0}
+#notice{border-color:var(--bad);color:var(--bad);font-weight:600}
+form{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend,.label{font-size:13px;color:var(--soft);padding:0;margin-bottom:4px;display:block}
+.choices{display:flex;flex-wrap:wrap;gap:4px}
+.choices label{position:relative}
+.choices input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.choices span,button,select{display:block;min-height:36px;padding:6px 12px;border:1px solid var(--axis);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
+.choices input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.choices input:focus-visible+span,button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+button{cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:20px 24px;margin-top:12px}
+@media (max-width:640px){#tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{display:flex;flex-direction:column;min-width:0}
+.tile b{margin-top:auto}
+.tile b{display:block;font-size:24px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.tile svg{display:block;width:100%;height:28px;margin-top:4px;overflow:visible;border-bottom:1px solid var(--line)}
+.tile path{fill:none;stroke:var(--a);stroke-width:2;vector-effect:non-scaling-stroke}
+canvas{display:block;width:100%;margin-top:12px}
+.scroll{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;min-width:100%}
+caption{text-align:left;color:var(--soft);padding-bottom:4px}
+th,td{text-align:right;padding:5px 12px 5px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:500;color:var(--soft)}
+th:first-child,td:first-child,.words{text-align:left}
+summary{cursor:pointer;font-weight:600}
+details button{min-height:28px;padding:2px 10px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--soft);margin-top:8px}
+.key i{display:inline-block;width:14px;height:8px;border-radius:2px;background:var(--a);margin-right:6px}
+.key i.rest{background:var(--line)}.key i.dot{width:8px;border-radius:50%}
+</style>
+</head>
+<body>
+<h1>Independent calls, shared inferences</h1>
+<p class="soft">Live measurements from this computer. Every call plays the same generated speech at its own offset. No microphone, no recording, no network.</p>
+<section id="notice" role="status" hidden></section>
+
+<section aria-label="Settings">
+<form id="form">
+<fieldset><legend>Detector</legend><div class="choices">
+<label><input type="radio" name="mode" value="ready"><span>No wait</span></label>
+<label><input type="radio" name="mode" value="wait1000us"><span>Wait 1 ms</span></label>
+<label><input type="radio" name="mode" value="wait3000us"><span>Wait 3 ms</span></label>
+<label><input type="radio" name="mode" value="budget10ms"><span>Budget 10 ms</span></label>
+<label><input type="radio" name="mode" value="stock"><span>Stock Pipecat</span></label>
+</div></fieldset>
+<fieldset><legend>Calls</legend><div class="choices">
+<label><input type="radio" name="calls" value="1"><span>1</span></label>
+<label><input type="radio" name="calls" value="4"><span>4</span></label>
+<label><input type="radio" name="calls" value="8"><span>8</span></label>
+<label><input type="radio" name="calls" value="16"><span>16</span></label>
+<label><input type="radio" name="calls" value="32"><span>32</span></label>
+<label><input type="radio" name="calls" value="64"><span>64</span></label>
+</div></fieldset>
+<div><label class="label" for="call">One call</label><div class="row"><select id="call"></select><button type="button" id="reset">Hang up and rejoin</button></div></div>
+<div class="row"><button type="button" id="pause" aria-pressed="false">Pause</button><button type="button" id="replay">Replay from the start</button></div>
+</form>
+<p class="soft">Another number of calls leaves the running ones alone. Another detector starts all of them again.</p>
+</section>
+
+<section>
+<h2>Who speaks</h2>
+<canvas id="speech" role="img" aria-label="Speech of each call in the last ten seconds. The table below has the same data."></canvas>
+<div class="key"><span><i></i>Detected speech</span><span><i class="rest"></i>Silence</span></div>
+<details><summary>Calls as a table</summary><div class="scroll"><table id="calls"><caption>Current state</caption></table></div></details>
+<details><summary>Latest events</summary><div class="scroll"><table id="events"><caption>In order of audio time</caption></table></div></details>
+</section>
+
+<section>
+<h2>What shares an inference</h2>
+<p class="soft" id="sharing"></p>
+<canvas id="batches" role="img" aria-label="Inferences of the last half second. The table below has the same data."></canvas>
+<div class="key"><span><i class="dot"></i>32 ms of one call. A vertical line joins the calls of one inference.</span></div>
+<details><summary>Inferences as a table</summary><div class="scroll"><table id="runs"><caption>Newest first</caption></table></div></details>
+</section>
+
+<section>
+<h2>What it costs</h2>
+<div id="tiles"></div>
+<p class="soft">The lines show up to the last 60 seconds. p99 covers the last five and needs 100 packets. It runs from the moment a packet is due to its result. CPU time and memory include this page's server and the generated traffic.</p>
+</section>
+
+<section>
+<h2>Settings you tried</h2>
+<div class="scroll"><table id="tried"><caption>Live results</caption></table></div>
+<p class="soft">A row needs five seconds. Other programs on this computer change these numbers. For a paired comparison with equal work, run <code>koetaba benchmark</code>.</p>
+</section>
+
+<section RECORDED>
+<h2>Recorded benchmark</h2>
+<p>These numbers come from a file and not from this page: <a href="/report" target="_blank">open the recorded report</a>. It names every trial that is invalid or too short.</p>
+</section>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NAMES = {ready:"No wait", wait1000us:"Wait 1 ms", wait3000us:"Wait 3 ms", budget10ms:"Budget 10 ms", stock:"Stock Pipecat"};
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name);
+const show = (value, digits = 0, unit = "") => value === null || value === undefined ? "no data" : value.toFixed(digits) + unit;
+const seconds = ms => (ms / 1000).toFixed(2);
+let last = null, changing = 0;
+
+function notice(text) { $("notice").hidden = !text; if ($("notice").textContent !== text) $("notice").textContent = text; }
+
+async function change(request) {
+  changing++;
+  try {
+    const answer = await fetch("/control", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(request)});
+    if (!answer.ok) notice("Not changed: " + await answer.text());
+  } catch { notice("No connection to the demo. The numbers below are old."); }
+  changing--;
+}
+
+function table(id, heads, rows, words = 1) {
+  const root = $(id), caption = root.querySelector("caption");
+  const line = (cells, tag) => {
+    const tr = document.createElement("tr");
+    cells.forEach((cell, i) => {
+      const box = document.createElement(tag);
+      if (i < words) box.className = "words";
+      if (tag === "th") box.scope = "col";
+      box.append(cell);
+      tr.append(box);
+    });
+    return tr;
+  };
+  root.replaceChildren(caption, line(heads, "th"), ...rows.map(row => line(row, "td")));
+}
+
+// Fit a canvas to its box and return a context in CSS pixels.
+function draw(id, height) {
+  const canvas = $(id), scale = devicePixelRatio || 1, width = canvas.clientWidth;
+  canvas.style.height = height + "px";
+  if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
+    canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
+  }
+  const c = canvas.getContext("2d");
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  c.clearRect(0, 0, width, height);
+  c.font = "12px system-ui, sans-serif";
+  c.textBaseline = "middle";
+  return [c, width];
+}
+
+// Rows of calls with a label at every row, or at some if they are too thin.
+function lanes(id, count, from, to, ticks, label) {
+  const lane = count <= 8 ? 26 : count <= 16 ? 18 : count <= 32 ? 11 : 7;
+  const [c, width] = draw(id, lane * count + 24);
+  const left = 34, x = at => left + (at - from) / (to - from) * (width - left - 4);
+  c.fillStyle = css("--soft");
+  const step = Math.ceil(14 / lane);
+  for (let i = 0; i < count; i += step) c.fillText(String(i + 1), 4, i * lane + lane / 2);
+  c.textAlign = "center";
+  for (const [i, at] of ticks.entries()) {
+    c.fillStyle = css("--line"); c.fillRect(x(at), 0, 1, lane * count);
+    if (width < 480 && i % 2) continue; // The labels would touch.
+    c.fillStyle = css("--soft"); c.fillText(label(at), Math.min(width - 20, Math.max(left + 14, x(at))), lane * count + 13);
+  }
+  c.textAlign = "left";
+  return [c, x, lane];
+}
+
+function speech(s) {
+  const to = s.now, from = to - 10000;
+  const [c, x, lane] = lanes("speech", s.calls.length, from, to, [0, 2, 4, 6, 8, 10].map(n => to - n * 1000), at => at === to ? "now" : `-${(to - at) / 1000} s`);
+  const bar = Math.max(3, lane * .55);
+  s.calls.forEach((call, i) => {
+    const y = i * lane + (lane - bar) / 2, start = Math.max(from, call.joined);
+    c.fillStyle = css("--line"); c.fillRect(x(start), y, Math.max(0, x(to) - x(start)), bar);
+    c.fillStyle = css("--a");
+    for (const [begin, end] of call.speech) {
+      const a = x(Math.max(from, begin)), b = x(end === null ? to : end);
+      c.beginPath(); c.roundRect(a, y, Math.max(2, b - a), bar, Math.min(3, bar / 2)); c.fill();
+    }
+  });
+  table("calls", ["Call", "State", "Speech starts", "Rejoins"], s.calls.map((call, i) => [String(i + 1), call.state, String(call.starts), String(call.resets)]), 2);
+  table("events", ["Audio time", "Call", "Event"], s.events.toReversed().map(([at, call, kind]) => [seconds(at) + " s", String(call + 1), kind === "start" ? "speech started" : "speech stopped"]), 3);
+}
+
+function batches(s) {
+  const stock = s.mode === "stock";
+  $("sharing").textContent = stock ? "Stock Pipecat runs one model session per call, so nothing is shared. This view is empty."
+    : s.batches.length ? `${s.batches.reduce((n, b) => n + b[1].length, 0)} windows in ${s.batches.length} inferences during the last half second.` + (s.wait_us ? ` A window may wait up to ${(s.wait_us / 1000).toFixed(1)} ms for others.` : " No window waits for others.")
+    : "No inference in the last half second.";
+  const to = s.now, from = to - 500;
+  const [c, x, lane] = lanes("batches", stock ? 0 : s.calls.length, from, to, stock ? [] : [0, 100, 200, 300, 400, 500].map(n => to - n), at => at === to ? "now" : `-${to - at} ms`);
+  const size = Math.min(4, Math.max(2, lane / 4));
+  c.lineWidth = 1.5;
+  for (const [at, calls] of s.batches) {
+    const rows = calls.map(call => call * lane + lane / 2), across = x(at);
+    c.strokeStyle = css("--rest"); c.beginPath(); c.moveTo(across, Math.min(...rows)); c.lineTo(across, Math.max(...rows)); c.stroke();
+    c.fillStyle = css("--a");
+    for (const y of rows) { c.beginPath(); c.arc(across, y, size, 0, 7); c.fill(); }
+  }
+  table("runs", ["Finished", "Calls", "Windows"], s.batches.slice(-12).toReversed().map(([at, calls]) => [seconds(at) + " s", calls.map(i => i + 1).join(", "), String(calls.length)]), 2);
+}
+
+const TILES = [
+  ["fill", "Windows per inference", 2, ""], ["p99", "Result p99", 1, " ms"], ["cores", "CPU cores", 2, ""],
+  ["queued", "Longest queue", 0, ""], ["late", "Later than 20 ms, per second", 0, ""], ["dropped", "Refused, per second", 0, ""],
+];
+for (const [key, title] of TILES) {
+  const tile = document.createElement("div");
+  tile.className = "tile"; tile.id = "tile-" + key;
+  tile.innerHTML = `<span class="soft">${title}</span><b>no data</b><svg viewBox="0 0 59 20" preserveAspectRatio="none" aria-hidden="true"><path></path></svg>`;
+  $("tiles").append(tile);
+}
+$("tiles").insertAdjacentHTML("beforeend", '<div class="tile" id="tile-rss"><span class="soft">Peak memory</span><b>no data</b></div>');
+
+function tiles(s) {
+  for (const [key, , digits, unit] of TILES) {
+    const values = s.history.map(h => h[key]), top = Math.max(1e-9, ...values.filter(v => v !== null)), tile = $("tile-" + key);
+    tile.querySelector("b").textContent = show(values.at(-1), digits, unit);
+    let path = "", pen = "M";
+    values.forEach((v, i) => {
+      if (v === null) { pen = "M"; return; }
+      path += `${pen}${60 - values.length + i} ${19 - 18 * v / top}`; pen = "L";
+    });
+    tile.querySelector("path").setAttribute("d", path);
+  }
+  $("tile-rss").querySelector("b").textContent = show(s.rss_mib, 0, " MiB");
+}
+
+function tried(s) {
+  table("tried", ["Detector", "Calls", "Seconds", "Windows per inference", "CPU cores", "Result p99", "After 20 ms", "Refused"], s.tried.map((row, i) => {
+    const name = NAMES[row.mode] + (i === s.tried.length - 1 ? " (now)" : "");
+    if (row.seconds < 5) return [name, String(row.calls), String(row.seconds), "too short", "", "", "", ""];
+    return [name, String(row.calls), String(row.seconds), row.mode === "stock" ? "not shared" : show(row.fill, 2), show(row.cores, 2), show(row.p99, 1, " ms"), String(row.late), String(row.dropped)];
+  }));
+}
+
+// Keep the keyboard focus and the choice while the list of calls changes.
+function options(count) {
+  const list = $("call");
+  while (list.length > count) list.remove(list.length - 1);
+  while (list.length < count) list.add(new Option("Call " + (list.length + 1), list.length));
+}
+
+function render(s) {
+  last = s;
+  notice(s.failure ? `The detector stopped: ${s.failure}. Press Replay to start another one.` : "");
+  if (!changing) for (const [name, value] of [["mode", s.mode], ["calls", String(s.wanted)]])
+    for (const input of document.getElementsByName(name)) input.checked = input.value === value;
+  $("pause").textContent = s.paused ? "Continue" : "Pause";
+  $("pause").setAttribute("aria-pressed", s.paused);
+  options(s.calls.length);
+  speech(s); batches(s); tiles(s); tried(s);
+  document.body.dataset.ready = "yes";
+}
+
+$("form").addEventListener("change", ({target}) => {
+  if (target.name === "mode") change({mode: target.value});
+  if (target.name === "calls") change({calls: Number(target.value)});
+});
+$("form").addEventListener("submit", event => event.preventDefault());
+$("reset").addEventListener("click", () => change({reset: Number($("call").value)}));
+$("pause").addEventListener("click", () => change({pause: !last?.paused}));
+$("replay").addEventListener("click", () => change({replay: true}));
+addEventListener("resize", () => last && render(last));
+
+// With reduced motion, move once a second instead of four times.
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let drawn = 0;
+const source = new EventSource("/events");
+source.onmessage = ({data}) => {
+  const now = performance.now();
+  if (document.hidden || calm.matches && now - drawn < 950) return;
+  drawn = now;
+  render(JSON.parse(data));
+};
+source.onerror = () => notice("No connection to the demo. The numbers below are old.");
+</script>
+</body>
+</html>
