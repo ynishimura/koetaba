@@ -11,6 +11,9 @@ lifecycle. Until 1.0, a minor release can change them, with a migration
 example here. Pin the minor series during that period, for example
 `koetaba>=0.1,<0.2`. After 1.0, only major releases break the API.
 
+Every pull request runs [code from the last release](QUALITY.md#compatibility-with-the-last-release)
+against the new build.
+
 The public surface covers the Rust crate's public exports, the documented
 Python names in `koetaba.__all__` and `koetaba.metrics.__all__`,
 `SharedVADAnalyzer` and the documented

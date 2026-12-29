@@ -20,8 +20,7 @@ tag starts the publishing workflow.
    manually. Register `release.yml` on crates.io and set `CRATES_IO_TRUSTED`
    to `true` for later tags.
 6. Check the rendered PyPI and crates.io pages, API docs and Pages deployment.
-   Install the crate in a fresh project. Add a `cargo-semver-checks` job once
-   there is a published baseline.
+   Install the crate in a fresh project.
 
 PyPI freezes the [Python readme](bindings/python/README.md) with each version,
 and crates.io the [main readme](README.md). The tagged commit must already name
@@ -53,6 +52,8 @@ series that the example supports.
    from PyPI on each platform, and the documentation site is deployed. You can
    also run that check by hand. A `v*` tag cannot be moved or deleted. To fix a
    failed release, use the next version.
+5. Once the crate, the wheel and the Go SDK are out, set `baseline` in
+   [`scripts/check-compat`](scripts/check-compat) to that version.
 
 ## The Go SDK
 
