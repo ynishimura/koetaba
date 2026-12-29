@@ -60,7 +60,7 @@ depends = ["ruff", "workflows"]
 
 [tasks.pipecat]
 description = "Run real Pipecat pipelines with the shared model"
-depends = ["smoke", "migration", "lifecycle", "compatibility", "telephone", "doctor", "shared_worker", "overload", "recovery", "benchmark_cli", "voices", "random_calls", "snippets"]
+depends = ["smoke", "migration", "lifecycle", "compatibility", "telephone", "doctor", "shared_worker", "overload", "recovery", "reconnect", "benchmark_cli", "voices", "random_calls", "snippets"]
 
 [tasks.quality]
 description = "Score this checkout. --functional skips the load recordings"
@@ -187,6 +187,11 @@ description = "Kill and hang the shared worker below calls that fall back to sto
 extends = "pipecat"
 run = "scripts/ci recovery"
 sources = ["@group:pipecat", "examples/recovery/*.py"]
+
+[tasks.reconnect]
+description = "Replace replayed calls against a slow, silent or lost server"
+extends = "pipecat"
+run = "scripts/ci reconnect"
 
 [tasks.benchmark_cli]
 description = "Run the benchmark command, break its processes and stop it halfway"

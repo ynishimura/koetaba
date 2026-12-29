@@ -48,6 +48,8 @@ when changing its dependency range.
   load. Off by default. `PoolStats` and the metrics show the current choice.
 - Add a [container image](docker/README.md) of that worker for Linux x86_64 and
   ARM64. It runs without root, network or a bundled model.
+- Describe how to [upgrade and roll back](docs/guide.md#upgrade-and-roll-back)
+  with calls running, and rehearse it against the last release for every change.
 - Check the CPU, checksums and exact contents of every wheel and Go archive
   before a release, and add provenance to the Go archives. The release notes
   and files on GitHub now appear after all other uploads.

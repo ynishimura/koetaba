@@ -71,6 +71,8 @@ python() {
     export KOETABA_RELEASE LOGURU_LEVEL=WARNING
     compat python tools/compat/test_check.py
     compat python tools/compat/check.py "$tmp/old" "$tmp/new"
+    compat python tools/compat/test_upgrade.py
+    compat python tools/compat/upgrade.py "$tmp/old" "$tmp/new"
     mkdir -p "$tmp/release/benchmarks/pipecat/.audio"
     cp benchmarks/pipecat/.audio/*.raw "$tmp/release/benchmarks/pipecat/.audio"
     cd "$tmp/release/benchmarks/pipecat"

@@ -1,6 +1,6 @@
 # Listen to remote LiveKit audio tracks
 
-The example uses the LiveKit RTC SDK 1.2.1 and Koetaba's raw PCM API.
+The example uses the LiveKit RTC SDK 1.4.0 and Koetaba's raw PCM API.
 [frames.py](frames.py) turns each track's 16 kHz mono frames into 32 ms
 Silero windows. [room.py](room.py) runs one consumer per subscription
 and shares one `VadPool` across the room.

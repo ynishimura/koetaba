@@ -109,11 +109,11 @@ The table describes the scope of the functional checks. Rows marked
 release. The others ran on local machines. The ABI tag alone does not
 establish interpreter or adapter compatibility.
 
-| Target | Base wheel, standard CPython | Pipecat 1.19.0 and LiveKit RTC 1.2.1 |
+| Target | Base wheel, standard CPython | Pipecat 1.19.0 and LiveKit RTC |
 | --- | --- | --- |
-| macOS arm64 | 3.11, 3.12, 3.13, 3.14, 3.15 | 3.13 |
-| Linux aarch64 in a local VM | 3.13, 3.14, 3.15 | 3.13 |
-| Linux x86_64 under Rosetta in a local VM | 3.13, 3.14, 3.15 | 3.13 |
+| macOS arm64 | 3.11, 3.12, 3.13, 3.14, 3.15 | 3.13, RTC 1.4.0 |
+| Linux aarch64 in a local VM | 3.13, 3.14, 3.15 | 3.13, RTC 1.2.1 |
+| Linux x86_64 under Rosetta in a local VM | 3.13, 3.14, 3.15 | 3.13, RTC 1.2.1 |
 | Linux x86_64 in a VM on an Intel CPU | 3.13 | Base wheel only |
 | Linux x86_64 on Actions | 3.11, 3.13, 3.14 | 3.11, 3.13, 3.14, Pipecat only |
 | Linux ARM64 on Actions | 3.13 | 3.13, Pipecat only |
@@ -178,6 +178,7 @@ when it cannot get that version.
 | --- | --- |
 | Rust | [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks) against crates.io. Then the released examples, readme and stream tests build and run in another crate. |
 | Python | Public names, signatures, defaults and base classes against the wheel on PyPI. Then the released Pipecat migration, documentation examples and random hangups, cancellations and overload run with the new wheel. |
+| Upgrade | [New calls move](docs/guide.md#upgrade-and-roll-back) from the released wheel to the new one, back and forward again while other calls are talking, with a local pool and with a shared worker. |
 | Command line | Exit status and output of `python -m koetaba` with valid, missing and unknown options |
 | Go, experimental | The released example, SDK tests and LiveKit adapter with the new SDK. The Go workflow runs `scripts/check-compat go`. |
 
