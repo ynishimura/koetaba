@@ -41,6 +41,9 @@ when changing its dependency range.
   default stays 16 kHz.
 - Add a [container image](docker/README.md) of that worker for Linux x86_64 and
   ARM64. It runs without root, network or a bundled model.
+- Check the CPU, checksums and exact contents of every wheel and Go archive
+  before a release, and add provenance to the Go archives. The release notes
+  and files on GitHub now appear after all other uploads.
 
 ## LiveKit Agents plugin 0.1.1
 
