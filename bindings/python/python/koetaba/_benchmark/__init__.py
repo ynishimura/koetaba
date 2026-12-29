@@ -69,7 +69,8 @@ class Child:
     async def stop(self):
         if self.process.returncode is None:
             self.process.kill()
-        await self.process.wait()
+        # wait() returns before the pipes are closed, which Windows reports.
+        await self.process.communicate(b"")
         self.log.close()
 
 
