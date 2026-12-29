@@ -23,7 +23,7 @@ step() {
             }
             ;;
         unit) uv run --no-project --python 3.13 python -m unittest discover -s "$bench" ;;
-        ruff) ruff check "$bench" examples bindings/python/python tools/matrix scripts/package-go scripts/third-party-licenses ;;
+        ruff) ruff check "$bench" examples bindings/python/python tools scripts/package-go scripts/third-party-licenses ;;
         workflows)
             grep -lE '^#!.*sh$' scripts/* "$bench/prepare.sh" | xargs shellcheck
             actionlint

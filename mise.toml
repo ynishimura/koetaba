@@ -11,6 +11,7 @@ task.output = "summary" # One line for a pass, everything for a failure
 [tools]
 actionlint = "1.7.12"
 cargo-audit = "0.22.2"
+"github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 go = "1.24.13" # The oldest series that examples/go supports
 osv-scanner = "2.7.0"
 ruff = "0.17.8"
@@ -188,6 +189,16 @@ run = "uv run --no-project --python 3.13 python benchmarks/pipecat/figures.py"
 [tasks.package]
 description = "Build the source archive and wheel into target/dist"
 run = "scripts/package"
+
+[tasks.compat]
+description = "Run code written for the last release against this checkout"
+depends = ["speech"]
+run = [
+    "scripts/check-compat rust",
+    "rm -rf target/compat-dist && scripts/package target/compat-dist",
+    "scripts/check-compat python target/compat-dist/*.whl",
+]
+output = "interleave"
 
 [tasks.matrix]
 description = "Check the optional matrix model against Silero and stock Pipecat"

@@ -166,6 +166,24 @@ benchmarks\pipecat\check_wheel.py PATH_TO_WHEEL 3.13` from the checkout.
 The checker looks under `Lib\site-packages` for the model and
 `onnxruntime.dll`. The Windows worker uses callback delivery.
 
+## Compatibility with the last release
+
+`mise run compat` compares this checkout with the published version that
+`baseline` in [scripts/check-compat](scripts/check-compat) names. Pull requests
+run it on Linux. It needs the network and the release tags, and it fails
+when it cannot get that version.
+
+| Part | What it checks |
+| --- | --- |
+| Rust | [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks) against crates.io. Then the released examples, readme and stream tests build and run in another crate. |
+| Python | Public names, signatures, defaults and base classes against the wheel on PyPI. Then the released Pipecat migration, documentation examples and random hangups, cancellations and overload run with the new wheel. |
+| Command line | Exit status and output of `python -m koetaba` with valid, missing and unknown options |
+| Go, experimental | The released example, SDK tests and LiveKit adapter with the new SDK. The Go workflow runs `scripts/check-compat go`. |
+
+The checks also break a copy on purpose and fail unless they notice it.
+Additions pass. They cannot see a change of behavior that no released example
+or test covers.
+
 ## Reproduce the Linux evidence
 
 ### From a local Docker host
