@@ -46,10 +46,11 @@ series that the example supports.
    `python3 benchmarks/pipecat/check_dist.py dist --release` before any
    registry upload. This requires one source archive and all five platform
    wheels at the same version. Update the expected platforms in that check
-   when changing the build matrix. After the upload, `install` checks the
-   documented command from PyPI on each platform, and the documentation site
-   is deployed. A `v*` tag cannot be moved or deleted. To fix a failed release,
-   use the next version.
+   when changing the build matrix. After the upload,
+   [`install.yml`](.github/workflows/install.yml) checks the documented command
+   from PyPI on each platform, and the documentation site is deployed. You can
+   also run that check by hand. A `v*` tag cannot be moved or deleted. To fix a
+   failed release, use the next version.
 
 ## Supporting a new Pipecat release
 

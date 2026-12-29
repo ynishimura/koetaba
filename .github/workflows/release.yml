@@ -68,38 +68,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # Install from PyPI as a new user would, without building Koetaba.
   install:
     needs: publish
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
-        with:
-          version: 2026.12.2
-          install_args: uv
-          cache: false
-      - shell: bash
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          with=(--with "koetaba[pipecat]==$version")
-          check=(python -m koetaba)
-          # Pipecat compiles some of its own dependencies here.
-          if [[ "$RUNNER_OS-$RUNNER_ARCH" == Windows-ARM64 ]]; then
-            curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
-            with=(--with "koetaba==$version" --with "onnxruntime>=1.24.3,<2")
-            check+=(--model silero_vad.onnx)
-          fi
-          # PyPI can take a moment to list a new version everywhere.
-          for _ in {1..10}; do
-            uv run --no-project --isolated --python 3.13 --refresh-package koetaba \
-              --no-build-package koetaba "${with[@]}" "${check[@]}" && exit
-            sleep 30
-          done
-          exit 1
+    uses: ./.github/workflows/install.yml
 
   site:
     needs: publish
