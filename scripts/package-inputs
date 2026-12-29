@@ -3,6 +3,7 @@ Cargo.toml
 LICENSE
 examples/core_replay.rs
 examples/pcm.rs
+src/adaptive.rs
 src/error.rs
 src/framing.rs
 src/lib.rs
@@ -19,6 +20,13 @@ bindings/python/src/lib.rs
 bindings/python/python/koetaba/__init__.py
 bindings/python/python/koetaba/__init__.pyi
 bindings/python/python/koetaba/__main__.py
+bindings/python/python/koetaba/_benchmark/__init__.py
+bindings/python/python/koetaba/_benchmark/__main__.py
+bindings/python/python/koetaba/_benchmark/audio.py
+bindings/python/python/koetaba/_benchmark/report.py
+bindings/python/python/koetaba/_benchmark/server.py
+bindings/python/python/koetaba/_benchmark/summary.py
+bindings/python/python/koetaba/_benchmark/traffic.py
 bindings/python/python/koetaba/_doctor.py
 bindings/python/python/koetaba/_pool.py
 bindings/python/python/koetaba/_wire.py

@@ -1,5 +1,7 @@
 """Keep missing, stale and unreviewed files out of the release artifacts."""
 
+import base64
+import hashlib
 import tarfile
 import unittest
 import zipfile
@@ -17,6 +19,25 @@ from check_dist import (
     check_wheel,
     package_inputs,
 )
+
+MACHO_ARM64 = b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01"
+MACHO_X86_64 = b"\xcf\xfa\xed\xfe\x07\x00\x00\x01"
+ELF_ARM64 = b"\x7fELF".ljust(18, b"\x00") + b"\xb7\x00"
+
+
+def record(entries, name):
+    """The checksums that an installer compares."""
+
+    def digest(data):
+        value = base64.urlsafe_b64encode(hashlib.sha256(data).digest())
+        return value.rstrip(b"=").decode()
+
+    rows = [
+        f"{member},sha256={digest(data)},{len(data)}"
+        for member, data in entries.items()
+        if member != name
+    ]
+    return "\n".join([*rows, f"{name},,"]).encode()
 
 
 class Distribution(unittest.TestCase):
@@ -76,6 +97,13 @@ class Distribution(unittest.TestCase):
             for name in (
                 "__init__.py",
                 "__main__.py",
+                "_benchmark/__init__.py",
+                "_benchmark/__main__.py",
+                "_benchmark/audio.py",
+                "_benchmark/report.py",
+                "_benchmark/server.py",
+                "_benchmark/summary.py",
+                "_benchmark/traffic.py",
                 "_doctor.py",
                 "_pool.py",
                 "_wire.py",
@@ -90,20 +118,21 @@ class Distribution(unittest.TestCase):
         }
         files.update(
             {
-                "koetaba/_native.abi3.so": b"native",
+                "koetaba/_native.abi3.so": MACHO_ARM64,
                 f"{info}/licenses/LICENSE": (ROOT / "LICENSE").read_bytes(),
                 f"{info}/licenses/THIRD-PARTY-LICENSES.txt": (
                     BINDING / "THIRD-PARTY-LICENSES.txt"
                 ).read_bytes(),
                 f"{info}/METADATA": self.metadata,
                 f"{info}/WHEEL": b"Tag: cp311-abi3-macosx_11_0_arm64\n",
-                f"{info}/RECORD": b"",
                 f"{info}/entry_points.txt": b"[console_scripts]",
                 f"{info}/sboms/koetaba-python.cyclonedx.json": b"{}",
             }
         )
 
-        def check(entries):
+        def check(entries, **changed):
+            name = f"{info}/RECORD"
+            entries = entries | {name: record(entries, name)} | changed
             with zipfile.ZipFile(wheel, "w") as archive:
                 for name, data in entries.items():
                     archive.writestr(name, data)
@@ -125,10 +154,22 @@ class Distribution(unittest.TestCase):
         for name in ("call.PCM", "voice.ogg", "config.local.json", "pipecat.py"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
                 check(files | {f"koetaba/{name}": b"unexpected"})
+        for library in (MACHO_X86_64, ELF_ARM64, b"native"):
+            with (
+                self.subTest(library=library),
+                self.assertRaisesRegex(ValueError, "library for"),
+            ):
+                check(files | {"koetaba/_native.abi3.so": library})
+        with self.assertRaisesRegex(
+            ValueError, "Incorrect checksum for koetaba/_native"
+        ):
+            check(files, **{"koetaba/_native.abi3.so": MACHO_ARM64 + b"damaged"})
         with self.assertRaisesRegex(ValueError, "metadata"):
             check(files | {f"{info}/METADATA": b"Version: 99.0.0\n"})
         with self.assertRaisesRegex(ValueError, "tag"):
-            check(files | {f"{info}/WHEEL": b"Tag: cp311-abi3-manylinux_2_28_aarch64\n"})
+            check(
+                files | {f"{info}/WHEEL": b"Tag: cp311-abi3-manylinux_2_28_aarch64\n"}
+            )
 
     def test_release_rejects_missing_platform_and_unrelated_builds(self):
         self.source.touch()

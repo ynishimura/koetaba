@@ -10,11 +10,18 @@ from pathlib import Path
 from typing import NamedTuple
 from unittest.mock import patch
 
+
 # The quick checks must work before the native Python extension is built.
-path = Path(__file__).resolve().parents[2] / "bindings/python/python/koetaba/metrics.py"
-spec = importlib.util.spec_from_file_location("koetaba_metrics_test", path)
-metrics = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(metrics)
+def load(name, file):
+    path = Path(__file__).resolve().parents[2] / file
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+metrics = load("koetaba_metrics_test", "bindings/python/python/koetaba/metrics.py")
+overhead = load("koetaba_overhead_test", "examples/observability/overhead.py")
 
 
 class Stats(NamedTuple):
@@ -31,6 +38,9 @@ class Stats(NamedTuple):
     active_streams: int = 0
     accepted: int = 0
     resets: int = 0
+    batch_target: int = 8
+    batch_wait_us: int = 0
+    batch_reason: int = 0
 
 
 class Pool:
@@ -213,7 +223,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                 for scope in resource.scope_metrics
                 for item in scope.metrics
             }
-            self.assertEqual(len(found), 18)
+            self.assertEqual(len(found), 21)
             for metric in metrics._METRICS:
                 suffix = (
                     metric.name.removesuffix("_seconds")
@@ -232,6 +242,32 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(pool.calls, 1)
         finally:
             provider.shutdown()
+
+
+class OverheadTests(unittest.TestCase):
+    def test_changes_compare_the_modes_of_one_round(self):
+        runs = [
+            dict.fromkeys(overhead.VALUES, 1.0)
+            | {"round": i, "mode": mode, "cpu_us_per_window": cpu}
+            | ({"queue_within_20ms": None} if mode == "off" else {})
+            # The machine was twice as slow in round 2, for every mode.
+            for i, cpus in ((1, (100, 150, 110)), (2, (200, 300, 210)), (3, (100, 125, 100)))
+            for mode, cpu in zip(("off", "meter", "shared"), cpus, strict=True)
+        ]  # fmt: skip
+        summary = overhead.summarize(runs)
+        key = "cpu_us_per_window"
+        self.assertEqual(summary["off"][key], 100)
+        self.assertEqual(summary["meter"][f"{key}_vs_off_pct"], [50.0, 25.0, 50.0])
+        self.assertEqual(summary["shared"][f"{key}_vs_off_pct"], [5.0, 0.0, 10.0])
+        self.assertEqual(
+            summary["shared"][f"{key}_vs_meter_pct"], [-26.7, -30.0, -20.0]
+        )
+        self.assertNotIn(f"{key}_vs_meter_pct", summary["off"])
+        self.assertIsNone(summary["off"]["queue_within_20ms"])
+        lines = list(overhead.table(summary))
+        self.assertEqual(len(lines), 5)
+        self.assertEqual({line.count("|") for line in lines}, {14})
+        self.assertIn("-26.7% (-30.0 to -20.0)", lines[-1])
 
 
 class DashboardTests(unittest.TestCase):

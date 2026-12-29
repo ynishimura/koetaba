@@ -20,21 +20,22 @@ jobs:
       - name: Match the tag with every package version
         run: |
           version=${GITHUB_REF_NAME#v}
-          for file in Cargo.toml bindings/python/Cargo.toml bindings/python/pyproject.toml; do
-            grep -Fqx "version = \"$version\"" "$file" || { echo "$file is not $version" >&2; exit 1; }
-          done
+          found=$(python3 benchmarks/pipecat/check_dist.py)
+          [ "$found" = "$version" ] || { echo "The packages are $found" >&2; exit 1; }
           grep -Fqx "## $version" CHANGELOG.md || { echo "CHANGELOG.md lacks $version" >&2; exit 1; }
 
   build:
     needs: version
     uses: ./.github/workflows/ci.yml
 
+  # If this fails halfway, run the failed jobs again. It uploads only what the
+  # registries lack and stops if a published file differs from the build.
   publish:
     needs: build
     runs-on: ubuntu-24.04
     environment: release
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,30 +48,113 @@ jobs:
           merge-multiple: true
       - name: Check the source archive and every release wheel before uploading
         run: python3 benchmarks/pipecat/check_dist.py dist --release
-      # crates.io needs an existing crate before it trusts a workflow. Set the
-      # CRATES_IO_TRUSTED variable after publishing the first version by hand.
-      - if: vars.CRATES_IO_TRUSTED == 'true'
-        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-        id: crates
       # Validate the crate before the first upload. Neither registry allows
       # replacing a published version.
       - run: cargo publish --locked --dry-run -p koetaba
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-      - if: vars.CRATES_IO_TRUSTED == 'true'
+      # crates.io needs an existing crate before it trusts a workflow. Set the
+      # CRATES_IO_TRUSTED variable after publishing the first version by hand.
+      - name: See what an earlier attempt has published
+        id: state
+        shell: bash # A failure before the pipe must stop the release.
+        run: |
+          crate=(${TRUSTED:+target/package/koetaba-"${GITHUB_REF_NAME#v}".crate})
+          python3 benchmarks/pipecat/published.py dist "${crate[@]}" | tee -a "$GITHUB_OUTPUT"
+        env:
+          TRUSTED: ${{ vars.CRATES_IO_TRUSTED == 'true' && 'true' || '' }}
+      - if: steps.state.outputs.crate == 'missing'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: crates
+      - if: steps.state.outputs.pypi == 'missing'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true # The step above compared them.
+      - if: steps.state.outputs.crate == 'missing'
         run: cargo publish --locked -p koetaba
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published
+          path: dist
+          if-no-files-found: error
+
+  install:
+    needs: publish
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/install.yml
+    with:
+      packages: ${{ vars.CRATES_IO_TRUSTED == 'true' && 'python rust' || 'python' }}
+
+  # Push the two images that the build tested, under one name.
+  image:
+    needs: publish
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      attestations: write
+      id-token: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-ubuntu-*
+      - id: push
+        run: |
+          name="ghcr.io/$GITHUB_REPOSITORY" version=${GITHUB_REF_NAME#v}
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          for os in ubuntu-24.04 ubuntu-24.04-arm; do
+            docker load --input "image-$os/image.tar.gz"
+            docker tag koetaba:tested "$name:$version-$os"
+            docker push "$name:$version-$os"
+          done
+          docker buildx imagetools create --tag "$name:$version" \
+            "$name:$version-ubuntu-24.04" "$name:$version-ubuntu-24.04-arm"
+          digest=$(docker buildx imagetools inspect "$name:$version" --format '{{.Manifest.Digest}}')
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "$name:$version@$digest" | tee image.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - run: |
+          mkdir info
+          mv image.txt info
+          mv image-ubuntu-24.04/report.json info/image-amd64.json
+          mv image-ubuntu-24.04-arm/report.json info/image-arm64.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-info
+          path: info
+          if-no-files-found: error
+
+  # Last, because nobody can add files to a published release.
+  github:
+    needs: [publish, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{published,image-info}"
+          path: files
+          merge-multiple: true
       - run: |
           awk -v heading="## ${GITHUB_REF_NAME#v}" \
             'index($0, "## ") == 1 { copy = $0 == heading; next } copy' CHANGELOG.md |
             sed -E "s#\]\(([^):]+)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1)#g" > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
-
-  install:
-    needs: publish
-    uses: ./.github/workflows/install.yml
 
   site:
     needs: publish

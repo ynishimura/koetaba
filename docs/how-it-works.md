@@ -35,6 +35,9 @@ The two can never share a batch.
 
 ![A1, B1, A2 and C1 wait in the queue. The first batch holds A1 and B1. The second holds A2 and C1.](assets/batch-order.svg)
 
+The [live demo](../examples/demo/README.md) draws this for generated calls on
+your computer.
+
 When the next window belongs to a call that is already in the batch, the
 batch closes there. Arrival order is kept across all calls.
 
@@ -46,7 +49,9 @@ the scores were identical.
 
 By default a batch holds only windows that are already waiting, so a lone
 call is scored immediately. `max_wait_us` lets the oldest window wait for
-others. That trades a little delay for fewer inferences. See
+others. That trades a little delay for fewer inferences. With
+`latency_budget_ms` the pool itself decides from the recent load whether and
+[how long to wait](tuning.md#let-the-pool-choose). See
 [choose settings](tuning.md) for measured values.
 
 ## Inside Pipecat

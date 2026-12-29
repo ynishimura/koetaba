@@ -27,6 +27,9 @@ tar -xzf "$archive"
 export KOETABA_LIBRARY="$(ls "$PWD"/koetaba-go/lib/*)"
 ```
 
+From version 0.1.1, `gh attestation verify "$archive" --repo ynishimura/koetaba`
+also shows which workflow and commit built the archive.
+
 Then [get ONNX Runtime and the Silero model](../../docs/models.md#with-rust-go-or-your-own-runtime)
 and run the [example below](#score-audio).
 

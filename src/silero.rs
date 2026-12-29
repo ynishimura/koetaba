@@ -1,7 +1,12 @@
 //! Gather each call's context and two recurrent layers into a dynamic ONNX
 //! batch. The model's state layout is [layer, batch, hidden], not call-major.
 use crate::{MAX_BATCH, worker::Job};
-use ort::{environment::Environment, session::Session, value::TensorRef};
+use ort::{
+    environment::Environment,
+    logging::LogLevel,
+    session::{RunOptions, Session},
+    value::TensorRef,
+};
 use std::{
     error::Error,
     path::{Path, PathBuf},
@@ -9,18 +14,41 @@ use std::{
 };
 
 const HIDDEN: usize = 128;
-const HISTORY: usize = 64;
-const INPUT: usize = HISTORY + 512;
+const MAX_HISTORY: usize = 64;
+
+/// The input that Silero expects at one sample rate, in samples.
+#[derive(Clone, Copy)]
+pub(crate) struct Rate {
+    hz: i64,
+    history: usize,
+    pub window: usize,
+}
+
+impl Rate {
+    pub fn new(hz: u32) -> Option<Self> {
+        let (history, window) = match hz {
+            8000 => (32, 256),
+            16000 => (MAX_HISTORY, 512),
+            _ => return None,
+        };
+        Some(Self {
+            hz: hz.into(),
+            history,
+            window,
+        })
+    }
+}
 
 pub(crate) struct State {
-    pub tail: [f32; HISTORY],
+    // The first half is enough at 8 kHz.
+    pub tail: [f32; MAX_HISTORY],
     layers: [[f32; HIDDEN]; 2],
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
-            tail: [0.; HISTORY],
+            tail: [0.; MAX_HISTORY],
             layers: [[0.; HIDDEN]; 2],
         }
     }
@@ -28,12 +56,13 @@ impl Default for State {
 
 pub(crate) struct Silero {
     session: Session,
+    rate: Rate,
     audio: Vec<f32>,
     states: Vec<f32>,
 }
 
 impl Silero {
-    pub fn load(runtime: &Path, model: &Path) -> Result<Self, Box<dyn Error>> {
+    pub fn load(runtime: &Path, model: &Path, rate: Rate) -> Result<Self, Box<dyn Error>> {
         // ORT allows a single environment per process, even after a pool closes.
         static ENV: Mutex<Option<(PathBuf, Environment)>> = Mutex::new(None);
         // Resolve aliases while preserving the loader's search for bare library names.
@@ -57,26 +86,32 @@ impl Silero {
                 env
             }
         };
-        let session = Session::builder(&env)?
+        let mut session = Session::builder(&env)?
             .with_intra_threads(1)?
             .with_inter_threads(1)?
             .commit_from_file(model)?;
+        if rate.hz == 8000 {
+            check_8khz(&mut session)?;
+        }
         Ok(Self {
             session,
-            audio: vec![0.; INPUT * MAX_BATCH],
+            rate,
+            audio: vec![0.; (rate.history + rate.window) * MAX_BATCH],
             states: vec![0.; 2 * HIDDEN * MAX_BATCH],
         })
     }
 
     pub fn predict(&mut self, batch: &[Job]) -> Result<Vec<f32>, Box<dyn Error>> {
         let n = batch.len();
-        let audio = &mut self.audio[..n * INPUT];
+        let history = self.rate.history;
+        let input = history + self.rate.window;
+        let audio = &mut self.audio[..n * input];
         let states = &mut self.states[..n * 2 * HIDDEN];
         for (i, job) in batch.iter().enumerate() {
-            let row = &mut audio[i * INPUT..(i + 1) * INPUT];
+            let row = &mut audio[i * input..(i + 1) * input];
             let state = job.state.lock().unwrap();
-            row[..HISTORY].copy_from_slice(&state.tail);
-            for (out, sample) in row[HISTORY..].iter_mut().zip(job.pcm.as_chunks::<2>().0) {
+            row[..history].copy_from_slice(&state.tail[..history]);
+            for (out, sample) in row[history..].iter_mut().zip(job.pcm.as_chunks::<2>().0) {
                 *out = i16::from_le_bytes(*sample) as f32 / 32768.;
             }
             for (layer, src) in state.layers.iter().enumerate() {
@@ -85,9 +120,9 @@ impl Silero {
             }
         }
         let outputs = self.session.run(ort::inputs![
-            "input" => TensorRef::from_array_view(([n, INPUT], &*audio))?,
+            "input" => TensorRef::from_array_view(([n, input], &*audio))?,
             "state" => TensorRef::from_array_view(([2, n, HIDDEN], &*states))?,
-            "sr" => TensorRef::from_array_view(((), &[16000_i64][..]))?,
+            "sr" => TensorRef::from_array_view(((), &[self.rate.hz][..]))?,
         ])?;
         let (_, scores) = outputs
             .get("output")
@@ -101,8 +136,8 @@ impl Silero {
         validate_output(n, scores, shape, updated)?;
         for (i, job) in batch.iter().enumerate() {
             let mut state = job.state.lock().unwrap();
-            let end = (i + 1) * INPUT;
-            state.tail.copy_from_slice(&audio[end - HISTORY..end]);
+            let end = (i + 1) * input;
+            state.tail[..history].copy_from_slice(&audio[end - history..end]);
             for (layer, dst) in state.layers.iter_mut().enumerate() {
                 let start = (layer * n + i) * HIDDEN;
                 dst.copy_from_slice(&updated[start..start + HIDDEN]);
@@ -110,6 +145,35 @@ impl Silero {
         }
         Ok(scores.to_vec())
     }
+}
+
+/// Some Silero files hold only the 16 kHz model. They fail at 8 kHz, or ignore
+/// the rate and return plausible but wrong scores.
+fn check_8khz(session: &mut Session) -> Result<(), Box<dyn Error>> {
+    const UNSUPPORTED: &str = "This model does not support 8 kHz. Use silero_vad.onnx from a \
+        Silero release, or resample the audio to 16 kHz";
+    let audio: [f32; 32 + 256] = std::array::from_fn(|i| (i * 37 % 64) as f32 / 64. - 0.5);
+    let empty = [0_f32; 2 * HIDDEN];
+    // One of the runs may fail as expected, so keep it out of the log.
+    let mut options = RunOptions::new()?;
+    options.set_log_level(LogLevel::Fatal)?;
+    let mut state_at = |hz: i64| -> Result<Vec<f32>, ort::Error> {
+        let rate = [hz];
+        let inputs = ort::inputs![
+            "input" => TensorRef::from_array_view(([1, audio.len()], &audio[..]))?,
+            "state" => TensorRef::from_array_view(([2, 1, HIDDEN], &empty[..]))?,
+            "sr" => TensorRef::from_array_view(((), &rate[..]))?,
+        ];
+        let outputs = session.run_with_options(inputs, &options)?;
+        let (_, state) = outputs["stateN"].try_extract_tensor::<f32>()?;
+        Ok(state.to_vec())
+    };
+    let state = state_at(8000).map_err(|error| format!("{UNSUPPORTED}: {error}"))?;
+    // The 16 kHz model may refuse this length. That also proves a difference.
+    if state_at(16000).is_ok_and(|other| other == state) {
+        return Err(UNSUPPORTED.into());
+    }
+    Ok(())
 }
 
 fn validate_output(

@@ -2,7 +2,8 @@
 
 The defaults suit a few calls per process. Change them when one process
 handles dozens. The numbers below come from the [benchmarks](benchmarks.md)
-on Linux ARM64 and are starting points. Measure your own workload.
+on Linux ARM64 and are starting points. Measure your own workload with
+[`koetaba benchmark`](benchmarks.md#compare-on-your-machine).
 
 ## Calls per process
 
@@ -44,6 +45,69 @@ asyncio.run(main())
 
 The wait is an upper limit. A full batch of eight starts at once. Keep
 `max_batch_size` at 8, the maximum, unless you are testing its effect.
+
+## Let the pool choose
+
+A fixed wait suits one load. It delays a lone call for nothing, and a pool
+rarely has the same number of calls all day. From version 0.1.1 a pool can
+choose the wait itself. This is off by default.
+
+```python
+import asyncio
+from koetaba import BatchReason, VadPool
+
+async def main():
+    with VadPool(latency_budget_ms=10) as pool:
+        await pool.stream().score(bytes(1024))
+        stats = pool.stats()
+        print(BatchReason(stats.batch_reason).name)  # LEARNING
+
+asyncio.run(main())
+```
+
+The budget covers the time from the submission of the oldest window to the
+end of its inference, inside the worker. It does not cover the event loop, the
+network or turn detection. Before each batch the pool looks at three numbers.
+
+1. **Time left.** The budget, less the usual inference time and four times its
+   usual deviation. A window never waits longer than this for others.
+2. **Expected windows.** The arrival rate over about the last quarter of a
+   second, times the time left. The pool waits only if this makes another
+   window likely, and never for more windows than there are open streams.
+3. **Current target.** The batch size that ends the wait early. It changes only
+   when the expectation is clearly different, so it does not flap.
+
+| `batch_reason` | Number | The pool |
+| --- | ---: | --- |
+| `FIXED` | 0 | has no budget and uses `max_batch_size` and `max_wait_us` |
+| `LEARNING` | 1 | has measured fewer than 16 batches and does not wait |
+| `SPARSE` | 2 | expects no other window in time and does not wait |
+| `COLLECTING` | 3 | waits for up to `batch_target` windows or `batch_wait_us` |
+| `LATE` | 4 | is behind, or the model needs the whole budget. It does not wait. |
+
+The budget is a target for waiting and not a guarantee. A backlog, a busy CPU
+or one slow inference can exceed it. If all calls send in the same instant,
+the last batch of each burst waits for nobody and only gets slower. Then use
+`max_wait_us=0`. On Windows a wait can last up to about 16 ms, the step of the
+system timer.
+
+`koetaba serve` has the same option as `--latency-budget-ms`, and Rust has
+`WorkerConfig::latency_budget`. Compare it with fixed waits on your machine:
+
+```sh
+koetaba benchmark --calls 1,16,64 --policies ready,wait1000us,wait3000us,budget10ms
+```
+
+In [short trials on two machines](benchmarks.md#fixed-waits-and-latency-budgets)
+a budget gave a lone call its score 2 to 3 ms sooner than a fixed 3 ms wait, and
+cost about the same CPU time from 32 calls. With 8 and 16 calls a budget of
+10 ms saved a little more CPU time and made the reply p99 6 ms longer.
+
+| Your load | Start with |
+| --- | --- |
+| Few calls, or latency matters most | No wait, the default |
+| Many calls at all times | A fixed `max_wait_us`, which is easier to predict |
+| Sometimes one call, sometimes many | A budget. Measure 5 ms before 10 ms. |
 
 ## Event loop
 

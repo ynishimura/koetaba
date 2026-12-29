@@ -25,6 +25,14 @@ updates:
     ignore:
       # Extending the supported range needs the checks in RELEASING.md.
       - dependency-name: pipecat-ai
+  - package-ecosystem: docker
+    directory: "/docker"
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    ignore:
+      # Stay on a Python version that the release checks cover.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: monthly }

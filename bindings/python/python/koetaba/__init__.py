@@ -8,9 +8,10 @@ if TYPE_CHECKING:
     from ._native import NativePool as NativePool
     from ._native import PoolClosed, QueueFull
     from ._native import __version__ as __version__
-    from ._pool import PoolStats, VadPool, VadStream
+    from ._pool import BatchReason, PoolStats, VadPool, VadStream
 
 __all__ = [
+    "BatchReason",
     "InferenceError",
     "PoolClosed",
     "PoolStats",
@@ -34,6 +35,18 @@ class StreamClosed(RuntimeError):
     """The stream or analyzer ended. Open a new one for the next audio."""
 
 
+def _window_bytes(sample_rate):
+    """Return the size of 32 ms of mono PCM16LE."""
+    if sample_rate not in (8000, 16000):
+        raise ValueError("sample_rate must be 8000 or 16000")
+    return sample_rate * 32 // 1000 * 2
+
+
+def _check_window(pcm, size):
+    if len(pcm) != size:
+        raise ValueError(f"expected {size // 2} PCM16LE samples ({size} bytes)")
+
+
 def _check_loop(self):
     try:
         loop = asyncio.get_running_loop()
@@ -48,7 +61,7 @@ def __dir__():
 
 
 def __getattr__(name):
-    if name in ("VadPool", "VadStream", "PoolStats", "_runtime"):
+    if name in ("BatchReason", "VadPool", "VadStream", "PoolStats", "_runtime"):
         value = getattr(import_module("._pool", __name__), name)
         globals()[name] = value
         return value

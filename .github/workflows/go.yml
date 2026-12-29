@@ -16,6 +16,8 @@ on:
       - examples/go/**
       - scripts/*-go*
       - scripts/check-compat
+      - scripts/get-runtime
+      - benchmarks/pipecat/check*_dist.py
       - scripts/third-party-licenses
 
 permissions:
@@ -47,8 +49,7 @@ jobs:
         if: github.ref_type == 'tag'
         run: |
           version=${GITHUB_REF_NAME#bindings/go/v}
-          grep -Fqx "version = \"$version\"" Cargo.toml
-          grep -Fqx "require github.com/ynishimura/koetaba/bindings/go v$version" integrations/livekit-go/go.mod
+          [ "$(python3 benchmarks/pipecat/check_dist.py)" = "$version" ]
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.2
@@ -70,17 +71,8 @@ jobs:
           brew install opus
           ./scripts/package-go dist
       - name: Get the runtime and model as in docs/models.md
-        run: |
-          case "$RUNNER_OS-$RUNNER_ARCH" in
-            Linux-X64) runtime=onnxruntime-linux-x64-1.32.0 library=libonnxruntime.so ;;
-            Linux-ARM64) runtime=onnxruntime-linux-aarch64-1.32.0 library=libonnxruntime.so ;;
-            macOS-ARM64) runtime=onnxruntime-osx-arm64-1.32.0 library=libonnxruntime.dylib ;;
-          esac
-          cd "$RUNNER_TEMP"
-          curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$runtime.tgz" | tar xz
-          curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
-          echo "ORT_LIBRARY=$PWD/$runtime/lib/$library" >> "$GITHUB_ENV"
-          echo "SILERO_MODEL=$PWD/silero_vad.onnx" >> "$GITHUB_ENV"
+        run: ./scripts/get-runtime "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: python3 benchmarks/pipecat/check_go_dist.py dist
       - run: ./scripts/check-go-sdk dist/*.tar.gz
       - run: ./scripts/check-compat go dist/*.tar.gz
       - name: Add this revision to a new module and run the example
@@ -113,13 +105,24 @@ jobs:
     runs-on: ubuntu-24.04
     environment: release
     permissions:
+      attestations: write
       contents: write
+      id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: go-sdk-*
           path: dist
           merge-multiple: true
+      - name: Check every release platform before publishing
+        run: python3 benchmarks/pipecat/check_go_dist.py dist --release
+      # The checksum shows a damaged download. This also shows who built it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
       - run: |
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest=false \
             --title "Go SDK ${GITHUB_REF_NAME#bindings/go/}" \
@@ -127,3 +130,12 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+
+  install:
+    needs: publish
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/install.yml
+    with:
+      packages: go

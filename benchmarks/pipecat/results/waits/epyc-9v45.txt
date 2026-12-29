@@ -1,0 +1,11 @@
+commit=ae78f2fdf701bb76d59fdc403a3d635d132d3695
+image=ubuntu24 20261129.29.1
+Architecture:                            x86_64
+CPU(s):                                  4
+Model name:                              AMD EPYC 9V45 96-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+Python 3.13.18
+0ccca28022d2c3913036e5e908ac90f156102cc9ce60ecd41fd75bd5a7fcf5ee  Cargo.lock
+b3d7cc6cde0490fb029977186e0ac9d9cbf6bd14f5b4284b77f086df1510e71a  benchmarks/pipecat/uv.lock
+0726266d5a5dcd73d1c5b0e034b5a57c59dc328ff04f262be22af2ae16bec7ca  benchmarks/pipecat/.audio/in.raw
+32dc2db686d817274bc54166225efb44697c5c71fd71780ad35c034fc45fe094  benchmarks/pipecat/.audio/out.raw

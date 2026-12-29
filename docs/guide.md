@@ -14,7 +14,8 @@
 2. Open one stream or analyzer per call. It holds that call's audio history
    and model state. Never share it between calls.
 3. Submit 16 kHz mono PCM16LE in order. A window is 512 samples, 32 ms or
-   1,024 bytes. Analyzers accept chunks of any length.
+   1,024 bytes. Analyzers accept chunks of any length. A pool can also take
+   [8 kHz audio](models.md#8-khz-audio).
 4. Drop the stream at hangup. Open a new one after a reconnect or a
    cancelled score, because the model may already have advanced.
 5. Finish the calls, then close the pool on the event loop that owns it.
@@ -104,6 +105,10 @@ A Rust host reads the same signals from `Worker::stats()`. A crash drops the
 completion callback. A long `inference_elapsed` means that the model is
 stuck, and `Worker::close_timeout` returns without waiting for it.
 
+With a [shared worker](shared-worker.md), another process can replace the
+worker. The [recovery example](../examples/recovery/README.md) does so and uses
+stock Silero in the meantime.
+
 ## Monitor a pool
 
 Read an immutable `PoolStats` from the event loop that owns the pool. It
@@ -127,8 +132,9 @@ def health(pool):
 | `succeeded`, `inference_errors` | Scores and errors delivered to callers still waiting for a result. |
 | `cancelled` | Accepted windows whose callers were cancelled, counted on notification, or interrupted with `PoolClosed`. |
 | `batches`, `windows` | Notifications received before close, including results for cancelled callers. |
+| `batch_target`, `batch_wait_us`, `batch_reason` | Size that ended the wait, longest wait and [their reason](tuning.md#let-the-pool-choose), for the latest batch. Fixed unless the pool has a latency budget. |
 
-All counts except `active_streams`, `inflight` and `queued` accumulate over the pool's
+All counts except `active_streams`, `inflight`, `queued` and the batch fields accumulate over the pool's
 lifetime. Alert on increases in `queue_full` or `inference_errors`. A
 growing `inflight` with a small `queued` points to a slow event loop.
 
@@ -141,3 +147,30 @@ It samples pool statistics on the owning loop and serves snapshots to exporter
 threads, including sample freshness and observed completion progress.
 
 To raise the load safely, continue with [choose settings](tuning.md).
+
+## Upgrade and roll back
+
+A stream lives in one pool of one process. Its history cannot move to another
+version, so let running calls end where they started and change only where new
+calls go.
+
+1. Install the new version in an environment of its own. Pin Koetaba, Pipecat
+   and the [model](models.md) together, and keep the old environment.
+2. Run `koetaba doctor` in the new one. With a
+   [shared worker](shared-worker.md), start it there and wait until
+   `koetaba status` succeeds.
+3. Start new processes for calls from the new environment and send them the new
+   calls. Stop an old process when its last call has ended.
+4. To roll back, send new calls to processes from the old environment again.
+   Calls on the new version may finish. If they cannot, end them. Opening a new
+   stream starts without history, so never replay audio that a pool accepted.
+5. Stop a shared worker when `koetaba status` shows no calls. Install the same
+   version for the worker and its clients. A new call gets `IncompatibleWorker`
+   if the two speak different protocols.
+6. Before you try again, repeat step 2 and start with two calls in two processes.
+
+Version 0.1.1 needs no change to code written for 0.1.0. New options are off
+until you set them. For every change, the project's checks take these steps with
+the last release and the new build. Calls are in the middle of their audio at
+each switch. Their speech states must match stock Pipecat, and every window must
+be scored exactly once.

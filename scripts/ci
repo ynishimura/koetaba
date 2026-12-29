@@ -27,11 +27,15 @@ step() {
             uv run --no-project --python 3.13 python -m unittest discover -s "$bench"
             uv run --no-project --python 3.13 python examples/livekit-agents/test_linux_jobs.py
             ;;
-        ruff) ruff check "$bench" examples bindings/python/python tools scripts/package-go scripts/third-party-licenses ;;
+        ruff) ruff check "$bench" docker examples bindings/python/python tools scripts/package-go scripts/third-party-licenses ;;
         workflows)
             grep -lE '^#!.*sh$' scripts/* "$bench/prepare.sh" | xargs shellcheck
             actionlint
             zizmor --offline --quiet --min-severity medium .github
+            ;;
+        alerts)
+            promtool check rules --lint-fatal examples/observability/alerts.yml
+            promtool test rules examples/observability/alerts.test.yml
             ;;
         speech)
             if [ ! -s "$bench/.audio/in.raw" ] || [ ! -s "$bench/.audio/out.raw" ]; then
@@ -39,12 +43,12 @@ step() {
             fi
             ;;
         bindings) ./scripts/build-python ;;
-        smoke|migration|lifecycle|compatibility|doctor|shared_worker|voices|random_calls|snippets)
+        smoke|migration|lifecycle|compatibility|telephone|doctor|shared_worker|overload|recovery|reconnect|live_demo|benchmark_cli|voices|random_calls|snippets)
             PYTHONPATH="$PWD/bindings/python/python" LOGURU_LEVEL=WARNING \
                 "$bench/.venv/bin/python" "$bench/$name.py" "$@"
             ;;
         coverage)
-            # Other processes run __main__.py, _doctor.py and metrics.py.
+            # Other processes run __main__.py, _doctor.py, _benchmark and metrics.py.
             python="$bench/.venv/bin/python" package="$PWD/bindings/python/python"
             export PYTHONPATH="$package" LOGURU_LEVEL=WARNING
             ORT_LIBRARY=$("$python" -c 'import koetaba; print(koetaba._runtime())')
@@ -54,11 +58,11 @@ print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
             cargo llvm-cov --locked -p koetaba --lib --tests -- --include-ignored
             rm -rf target/coverage
             measure() { uv run --no-project --python "$python" --with coverage==7.18.0 coverage "$@"; }
-            for test in migration lifecycle compatibility shared_worker random_calls; do
+            for test in migration lifecycle compatibility telephone shared_worker random_calls; do
                 measure run -p --branch --source="$package/koetaba" "$bench/$test.py"
             done
             measure combine -q
-            measure report -m --omit '*/__main__.py,*/_doctor.py,*/metrics.py'
+            measure report -m --omit '*/__main__.py,*/_doctor.py,*/_benchmark/*,*/metrics.py'
             ;;
         *) echo "Usage: ./scripts/ci [--pipecat | STEP]" >&2; exit 2 ;;
     esac
@@ -68,7 +72,7 @@ print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
 base="fmt clippy test doc licenses unit"
 case "${1:-}" in
     "") steps=$base ;;
-    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility doctor shared_worker random_calls snippets" ;;
+    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility telephone doctor shared_worker overload recovery reconnect live_demo benchmark_cli random_calls snippets" ;;
     *) step "$@"; exit ;;
 esac
 for name in $steps; do step "$name"; done

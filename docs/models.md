@@ -53,6 +53,67 @@ Models can score the same audio differently. Check your speech thresholds
 after changing the model. The Silero model is
 [MIT licensed](https://github.com/snakers4/silero-vad/blob/master/LICENSE).
 
+## 8 kHz audio
+
+From version 0.1.1 a pool can score telephone audio without converting it to
+16 kHz. The default stays 16 kHz.
+
+```python
+import asyncio
+
+from koetaba import VadPool
+
+
+async def main():
+    with VadPool(sample_rate=8000) as pool:
+        call = pool.stream()
+        print(await call.score(bytes(512)))  # 32 ms, 256 samples
+
+
+asyncio.run(main())
+```
+
+Every call in a pool has the same rate. One process can have a pool for each.
+Decode mu-law or A-law to PCM16LE first.
+
+| API | How to use 8 kHz |
+| --- | --- |
+| `VadPool`, `VadStream` | `VadPool(sample_rate=8000)` |
+| Pipecat | The same pool, and `PipelineParams(audio_in_sample_rate=8000)`. Pipecat then no longer converts the call. |
+| Shared worker | `koetaba serve --sample-rate 8000` and `RemotePool(path, sample_rate=8000)` |
+| Rust | `WorkerConfig::sample_rate` and `PcmFramer::new_8khz()` |
+| Go SDK, LiveKit adapters | Not supported. Convert to 16 kHz. |
+
+| Model | 8 kHz |
+| --- | --- |
+| The four releases above | Yes. Scores were identical to a separate ONNX Runtime session per stream at 8 kHz, and with Pipecat's model also every speech state and reset. |
+| [Matrix model](#optional-matrix-model) | Yes, but only its 16 kHz part is converted, so it brings nothing here. |
+| `silero_vad_16k_op15.onnx`, `silero_vad_half.onnx` | No. The pool raises `ValueError` when it starts. |
+
+Keep 16 kHz if the audio already has that rate. Pipecat's telephony serializers
+convert calls to the pipeline's rate, and speech recognition hears the same
+audio. Converting it back for the detector gains nothing.
+
+Silero has a separate network for each rate, so scores differ and a few
+decisions change. With the same telephone calls at both rates:
+
+| 16 calls of 15 seconds, five rounds, Apple M2 Max | Converted to 16 kHz | At 8 kHz |
+| --- | ---: | ---: |
+| Server CPU, stock Pipecat | 8.06 s | 7.50 s |
+| Server CPU, Koetaba | 6.77 s | 5.78 s |
+| Speech confirmed, median | | 20 ms earlier |
+| Speech ended, median | | 40 ms later |
+
+The machine had other work, so take the CPU times as a comparison only. In
+these generated calls both rates found the same utterances. Across nine
+synthetic voices with noise, echo and packet loss, 16 kHz confirmed speech 204
+times. 8 kHz did not confirm 16 of these and confirmed 13 others. Neither
+reacted to silence, noise or a ringback tone alone. Replay your own calls
+before you change the rate of a service, and check your thresholds.
+
+`benchmarks/pipecat/telephone.py --compare` and `--voices` repeat both
+comparisons in a development checkout.
+
 ## Optional matrix model
 
 For Silero v6.2.3, the [offline converter](../tools/matrix/convert.py) can
@@ -113,3 +174,4 @@ Koetaba makes no network requests and turns ONNX Runtime telemetry off.
 Official ONNX Runtime builds [report usage to Microsoft by default](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md)
 and can send one initialization event before any library can turn it off.
 Set `ORT_DISABLE_TELEMETRY=1` before the process starts to stop that too.
+From version 0.1.1 the `koetaba` commands set it themselves.

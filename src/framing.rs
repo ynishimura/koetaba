@@ -1,9 +1,9 @@
 use std::fmt;
 
-const WINDOW_BYTES: usize = 1024;
-
-/// Splits mono 16 kHz PCM16LE into consecutive 512-sample (32 ms) windows.
+/// Splits mono PCM16LE into consecutive 32 ms windows.
 ///
+/// [`new`](Self::new) returns 512 samples (1,024 bytes) at 16 kHz and
+/// [`new_8khz`](PcmFramer::new_8khz) 256 samples (512 bytes) at 8 kHz.
 /// Keep one framer per [`Stream`](crate::Stream). Chunks may end in the middle
 /// of a sample. Complete windows within a chunk are borrowed directly, and
 /// only a window spanning chunks needs the fixed-size buffer.
@@ -23,13 +23,13 @@ const WINDOW_BYTES: usize = 1024;
 /// assert_eq!(windows, 1);
 /// assert_eq!(frames.finish().len(), 896); // last 28 ms
 /// ```
-pub struct PcmFramer {
+pub struct PcmFramer<const WINDOW_BYTES: usize = 1024> {
     buffer: [u8; WINDOW_BYTES],
     used: usize,
 }
 
 // Keep call audio out of application logs.
-impl fmt::Debug for PcmFramer {
+impl<const WINDOW_BYTES: usize> fmt::Debug for PcmFramer<WINDOW_BYTES> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PcmFramer")
             .field("buffered", &self.used)
@@ -44,8 +44,22 @@ impl Default for PcmFramer {
 }
 
 impl PcmFramer {
-    /// Start with no buffered audio.
+    /// Start with no buffered audio at 16 kHz.
     pub fn new() -> Self {
+        Self::empty()
+    }
+}
+
+impl PcmFramer<512> {
+    /// Start with no buffered audio at 8 kHz, for a worker with that
+    /// [`sample_rate`](crate::WorkerConfig::sample_rate).
+    pub fn new_8khz() -> Self {
+        Self::empty()
+    }
+}
+
+impl<const WINDOW_BYTES: usize> PcmFramer<WINDOW_BYTES> {
+    fn empty() -> Self {
         Self {
             buffer: [0; WINDOW_BYTES],
             used: 0,
@@ -95,7 +109,7 @@ impl PcmFramer {
         Ok(())
     }
 
-    /// Return the unpadded tail (0–1023 bytes) and reset the framer for reuse.
+    /// Return the unpadded tail, shorter than a window, and reset the framer for reuse.
     /// An odd length means the last sample is incomplete.
     pub fn finish(&mut self) -> &[u8] {
         let len = std::mem::take(&mut self.used);

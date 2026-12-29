@@ -89,7 +89,7 @@ def check_pipecat_install(wheel):
         # also spawn Python children, so clear the source import path for all.
         together(
             partial(command, "env", "-u", "PYTHONPATH", python, "-E", BENCH / f"{check}.py")
-            for check in ("compatibility", "migration", "lifecycle", "doctor")
+            for check in ("compatibility", "migration", "lifecycle", "doctor", "benchmark_cli")
         )
 
 
@@ -193,6 +193,12 @@ def check_observability(wheel, base_python, runtime, model):
         command(
             python, "-I", OBSERVABILITY / "check.py",
             runtime.absolute(), model.absolute(),
+        )
+        # Too short for numbers, but every mode must export every window.
+        command(
+            python, "-I", OBSERVABILITY / "overhead.py",
+            runtime.absolute(), model.absolute(),
+            "--calls=4", "--seconds=1", "--idle=0.5", "--every=0.2", "--rounds=1",
         )
         command(
             python, "-m", "unittest", "discover", "-s", BENCH,

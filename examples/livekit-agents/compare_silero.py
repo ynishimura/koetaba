@@ -8,6 +8,7 @@ import sys
 from contextlib import aclosing
 from importlib.metadata import distribution, version
 from pathlib import Path
+from unittest.mock import patch
 
 from koetaba import VadPool
 from livekit import rtc
@@ -16,6 +17,32 @@ from livekit.plugins.koetaba import KoetabaVAD
 
 FIXTURE = Path(__file__).resolve().parents[2] / "benchmarks/pipecat/.audio/out.raw"
 SCORE_TOLERANCE = 1e-5
+
+
+class Decimator:
+    """Resample without the random dither that LiveKit's resampler adds.
+
+    The dither changes the lowest bits on every run. A window close to a
+    threshold can then make even two official detectors disagree.
+    """
+
+    def __init__(self, input_rate, output_rate, **options):
+        self.step = input_rate // output_rate
+        self.rate = output_rate
+
+    def push(self, frame):
+        data = bytes(frame.data[:: self.step])
+        return [rtc.AudioFrame(data, self.rate, 1, len(data) // 2)]
+
+    def flush(self):
+        return []
+
+
+async def replay_case(name, detector, packets):
+    if not name.endswith("_exact"):
+        return await replay(detector, packets)
+    with patch.object(rtc, "AudioResampler", Decimator):
+        return await replay(detector, packets)
 
 
 async def replay(detector, packets):
@@ -75,11 +102,11 @@ def cases():
         ) + bytes(2 * rate)
         size = rate // 50
         chunks = (pcm[offset : offset + size] for offset in range(0, len(pcm), size))
-        yield (
-            f"speech_{rate}",
-            [rtc.AudioFrame(c, rate, 1, len(c) // 2) for c in chunks],
-        )
+        speech = [rtc.AudioFrame(c, rate, 1, len(c) // 2) for c in chunks]
+        yield f"speech_{rate}", speech
         yield f"silence_{rate}", [rtc.AudioFrame.create(rate, 1, rate // 100)] * 100
+        if rate != 16000:
+            yield f"speech_{rate}_exact", speech
 
 
 def digest(packets):
@@ -115,7 +142,10 @@ async def reference():
     session = new_inference_session(force_cpu=True)
     results = {}
     for name, packets in cases():
-        row = {"pcm_sha256": digest(packets), **await replay(detector, packets)}
+        row = {
+            "pcm_sha256": digest(packets),
+            **await replay_case(name, detector, packets),
+        }
         if name.endswith("_16000"):
             row["livekit_scale"] = model_scores(session, packets, 32767)
             row["koetaba_scale"] = model_scores(session, packets, 32768)
@@ -160,11 +190,12 @@ async def check(stock):
                     raise AssertionError(f"{name} lacks a complete reference utterance")
             elif changes:
                 raise AssertionError(f"{name} triggered reference speech")
-            candidate = await replay(matched, packets)
+            candidate = await replay_case(name, matched, packets)
+            defaults = await replay_case(name, regular, packets)
             results[name] = {
                 "windows": len(expected["steps"]),
                 "official_transitions": changes,
-                "defaults": compare(expected, await replay(regular, packets)),
+                "defaults": compare(expected, defaults),
                 "silero_defaults": compare(expected, candidate),
             }
             if name.endswith("_16000"):
@@ -193,7 +224,9 @@ async def check(stock):
             for row in results.values()
         ),
         "profile_durations_match": all(
-            row["silero_defaults"]["same_durations"] for row in results.values()
+            row["silero_defaults"]["same_durations"]
+            for case, row in results.items()
+            if case != "speech_48000"  # its "_exact" twin has no random dither
         ),
         "same_scale_scores_match": all(
             max(row["livekit_scale_error"], row["koetaba_scale_error"])

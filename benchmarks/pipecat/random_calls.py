@@ -156,9 +156,10 @@ async def play(seed, calls, counts):
     from pipecat.audio.vad.vad_analyzer import VADParams
 
     random = np.random.default_rng([seed, 1])
+    waits = {"max_wait_us": 300}, {"max_wait_us": 3000}, {"latency_budget_ms": 5}, {}
     pool = VadPool(
         max_batch_size=int(random.integers(1, 9)),
-        max_wait_us=int(random.choice([0, 300, 3000])),
+        **waits[random.integers(len(waits))],
         use_reader=bool(random.integers(2)),
     )
     closes = seed % 3 == 0

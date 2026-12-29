@@ -12,7 +12,14 @@ from contextlib import asynccontextmanager
 from unittest.mock import Mock, patch
 
 import koetaba
-from koetaba import InferenceError, PoolClosed, QueueFull, StreamClosed, VadPool
+from koetaba import (
+    BatchReason,
+    InferenceError,
+    PoolClosed,
+    QueueFull,
+    StreamClosed,
+    VadPool,
+)
 
 
 class Lifecycle(unittest.IsolatedAsyncioTestCase):
@@ -50,6 +57,7 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         for option, values in (
             ("max_batch_size", (-1, 0, 9, 2**64)),
             ("max_wait_us", (-1, 2**64)),
+            ("latency_budget_ms", (-1, 0, 33, float("nan"))),
         ):
             for value in values:
                 with (
@@ -57,6 +65,39 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                     self.assertRaises(ValueError),
                 ):
                     VadPool(**{option: value})
+
+    async def test_a_latency_budget_waits_only_for_expected_windows(self):
+        with self.assertRaisesRegex(ValueError, "either"):
+            VadPool(latency_budget_ms=10, max_wait_us=1000)
+        for reader in (True, False):
+            with (
+                self.subTest(reader=reader),
+                VadPool(use_reader=reader, latency_budget_ms=20) as pool,
+            ):
+
+                async def talk(calls, windows, pool=pool):
+                    async def call(index):
+                        stream = pool.stream()
+                        await asyncio.sleep(index * 0.032 / calls)
+                        for _ in range(windows):
+                            await stream.score(bytes(1024))
+                            await asyncio.sleep(0.032)
+
+                    before = pool.stats()
+                    await asyncio.gather(*map(call, range(calls)))
+                    after = pool.stats()
+                    windows = after.windows - before.windows
+                    return after, windows / (after.batches - before.batches)
+
+                stats, _ = await talk(1, 20)
+                self.assertEqual(stats.batch_reason, BatchReason.SPARSE)
+                self.assertEqual(stats.batch_wait_us, 0)
+                stats, size = await talk(24, 30)
+                self.assertEqual(stats.batch_reason, BatchReason.COLLECTING)
+                self.assertTrue(0 < stats.batch_wait_us < 20_000)
+                self.assertGreater(size, 2)
+                self.assertEqual(stats.succeeded, 20 + 24 * 30)
+            self.assertEqual(pool.stats().batch_reason, BatchReason.COLLECTING)
 
     async def test_pool_stats_track_success_cancellation_and_close(self):
         for reader in (True, False):
@@ -367,6 +408,7 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
             ):
                 stream.submit.side_effect = QueueFull("inference queue full")
                 native.stats.return_value = (0, 1, True, 0.0)
+                native.batching.return_value = (8, 0, 0)
                 with self.assertRaises(QueueFull):
                     await call.analyze_audio(bytes(384))
                 stats = pool.stats()
@@ -553,8 +595,8 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(caught.exception.exceptions[0], PoolClosed)
 
     async def test_replaced_pipelines_can_be_collected_while_pool_stays_open(self):
-        from measure import Call
-        from traffic import media
+        from koetaba._benchmark.server import Call
+        from koetaba._benchmark.traffic import media
 
         async def exercise(index):
             analyzer = pool.analyzer()
@@ -616,9 +658,9 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
 
 class CallSetup(unittest.IsolatedAsyncioTestCase):
     async def test_worker_wraps_only_the_stage(self):
-        from measure import Call
+        from koetaba._benchmark.server import Call
+        from koetaba._benchmark.traffic import media
         from pipecat.pipeline.base_pipeline import BasePipeline
-        from traffic import media
 
         call = Call(0, None)
         self.assertIsInstance(call.stage, BasePipeline)
@@ -630,11 +672,10 @@ class CallSetup(unittest.IsolatedAsyncioTestCase):
             await call.close()
 
     async def test_replacement_matches_nested_pipeline(self):
-        from compare import Trace
         from koetaba import SharedVADAnalyzer
-        from measure import Call, PipelineWorker
+        from koetaba._benchmark.server import Call, PipelineWorker, Trace
+        from koetaba._benchmark.traffic import media
         from pipecat.pipeline.pipeline import Pipeline
-        from traffic import media
 
         class Meter(Trace, SharedVADAnalyzer):
             def voice_confidence(self, buffer):
@@ -646,7 +687,7 @@ class CallSetup(unittest.IsolatedAsyncioTestCase):
 
         async def exercise(factory, direct):
             meter = Meter(pool)
-            with patch("measure.PipelineWorker", factory):
+            with patch("koetaba._benchmark.server.PipelineWorker", factory):
                 call = Call(7, meter, direct_vad=direct, turn_tracking=not direct)
             if factory is PipelineWorker:
                 self.assertIs(call.worker.pipeline.processors[1], call.stage)

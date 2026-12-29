@@ -19,8 +19,9 @@ are provided separately.
 - For an existing meter or older SDK, use [register_opentelemetry](#opentelemetry).
   It records three synchronous SDK measurements per delivered window on
   timing-enabled pools. Set `latency=False` for aggregate-only OpenTelemetry.
-  The [previous measurements](../examples/observability/README.md) cover
-  this meter path. They do not measure the shared producer.
+
+The [paired measurements](../examples/observability/README.md) show what each
+of these costs.
 
 ## Install
 
@@ -219,6 +220,9 @@ may add suffixes. The table uses Prometheus suffixes for Python pools.
 | `cancelled_windows_total` | Counter | Abandoned or interrupted accepted windows |
 | `batches_total` | Counter | Batch notifications received |
 | `windows_total` | Counter | Window notifications received |
+| `batch_target_windows` | Gauge | Batch size that ends the wait, from the latest batch |
+| `batch_wait_seconds` | Gauge | Longest wait of a window for others, from the latest batch |
+| `batch_reason` | Gauge | [Why](tuning.md#let-the-pool-choose): 0 fixed, 1 learning, 2 sparse, 3 collecting, 4 late |
 | `monitor_active` | Gauge | 1 while the periodic sampler is running |
 | `sample_age_seconds` | Gauge | Seconds since the last successful stats sample |
 | `progress_age_seconds` | Gauge | Seconds since a change in completed-window notifications was observed, or since monitor creation |
@@ -243,6 +247,40 @@ Histogram bounds in seconds are 0.00001, 0.000025, 0.00005, 0.0001, 0.00025,
 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.032, 0.05, 0.1 and 1, plus
 overflow. On the meter path the SDK may override boundary advisories. On older SDKs
 configure an explicit histogram View for these second-based measurements.
+
+## Shared worker
+
+With [one worker for several processes](shared-worker.md), attach the monitor
+to the pool that you pass to `serve()`. The worker owns all numbers above. The
+other processes have no pool, so do not export pool metrics from them, and do
+not multiply or add up the worker's numbers by the number of processes.
+
+```python
+from koetaba import VadPool
+from koetaba.metrics import PoolMonitor, PrometheusCollector
+from koetaba.shared import serve
+
+
+async def worker(path, registry, wait_until_stopped):
+    with VadPool(telemetry=True) as pool:
+        async with PoolMonitor(pool, name="vad") as monitor, serve(path, pool):
+            registry.register(PrometheusCollector(monitor))
+            await wait_until_stopped()
+```
+
+| What happens | What the worker counts |
+| --- | --- |
+| Two processes send one window each and both fit one batch | `windows_total` 2, `batches_total` 1, and 2 observations in each histogram |
+| A process disconnects while its window is scored | The window succeeded. `cancelled_windows_total` counts callers inside the worker's process |
+| The worker has no place for another call | Nothing here. `refused` in [`koetaba status`](shared-worker.md#watch-the-load) counts it |
+| The queue is full | `queue_full_windows_total` |
+| The worker restarts | Everything starts at zero, with a later start time in OpenTelemetry |
+
+`delivery_seconds` ends when the worker's event loop has the score. It leaves
+out the socket and the event loop of the other process. To know how long a
+call waits, time `await stream.score(pcm)` there. Prometheus and OpenTelemetry
+describe the same windows, so never add one to the other. The labels name the
+pool only. They never contain a call, room, socket or process.
 
 ## Rust and Go
 
@@ -321,8 +359,19 @@ rate(koetaba_pool_queue_seconds_bucket{le="0.02"}[5m])
 ```
 
 The recording rule `koetaba_pool:queue_within_20ms:ratio5m` evaluates this
-expression. Idle pools have no ratio. Test the example data and alerts with
-`promtool test rules examples/observability/alerts.test.yml`.
+expression. Idle pools have no ratio.
+
+`mise run alerts` checks the rules with `promtool check rules` and replays
+these outages with `promtool test rules examples/observability/alerts.test.yml`.
+Samples arrive every 15 seconds.
+
+| What happens | Series | Alert | Clears |
+| --- | --- | --- | --- |
+| The worker crashes with 9 windows waiting | `worker_running` 1 to 0, `inflight_windows` 9, `windows_total` flat | `KoetabaWorkerStopped` after 1 minute, `KoetabaNoProgress` after about 2 | Within a minute after the new worker scores windows. Counters that restart at zero raise nothing |
+| The event loop or the sampler hangs | `sample_age_seconds` grows | `KoetabaSamplerStale` after 30 seconds over 5 | With the next sample |
+| More calls than the worker can score | `queue_full_windows_total` grows | `KoetabaOverloaded` at once | 5 minutes after the last rejection |
+| Inference fails | `inference_error_windows_total` grows | `KoetabaInferenceErrors` at once | 5 minutes after the last error |
+| Calls wait longer than 20 ms | `queue_seconds_bucket{le="0.02"}` falls behind `queue_seconds_count` | None. Alert on `koetaba_pool:queue_within_20ms:ratio5m` with the target of your service | |
 
 Tune the following expressions against your service SLO, sample
 interval and scrape interval. Evaluate these per target and pool.

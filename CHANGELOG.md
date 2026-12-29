@@ -57,9 +57,33 @@ when changing its dependency range.
   stream and handle fragmented replies without an asyncio stream buffer.
 - Add the `koetaba` command. `koetaba doctor` explains an installation that
   does not work and can print [JSON](docs/api.md#command-line).
+- Add `koetaba benchmark`, which [compares](docs/benchmarks.md#compare-on-your-machine)
+  CPU time, memory and latency with stock Pipecat on your machine. It shows
+  no savings when a reply, a window or a speech decision differs, suggests
+  only settings that it ran, and can save a JSON file and an HTML page.
 - Add `koetaba serve` and `koetaba.shared.RemotePool`. Processes on one Linux
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
-  socket, with Pipecat, LiveKit Agents or raw PCM. Experimental.
+  socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the
+  load. Experimental.
+- Say [what a shared worker counts](docs/metrics.md#shared-worker), and
+  replay outages against the example Prometheus alerts.
+- Add an example that [recovers from a failed worker](examples/recovery/README.md)
+  and uses stock Silero in the meantime. Experimental.
+- Add [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,
+  `RemotePool(path, sample_rate=8000)` and `WorkerConfig::sample_rate`. The
+  default stays 16 kHz.
+- Add `VadPool(latency_budget_ms=...)` and `WorkerConfig::latency_budget`, which
+  [choose the batch wait](docs/tuning.md#let-the-pool-choose) from the recent
+  load. Off by default. `PoolStats` and the metrics show the current choice.
+- Add a [live demo](examples/demo/README.md) that shows which calls share an
+  inference, on your computer and without a microphone.
+- Add a [container image](docker/README.md) of that worker for Linux x86_64 and
+  ARM64. It runs without root, network or a bundled model.
+- Describe how to [upgrade and roll back](docs/guide.md#upgrade-and-roll-back)
+  with calls running, and rehearse it against the last release for every change.
+- Check the CPU, checksums and exact contents of every wheel and Go archive
+  before a release, and add provenance to the Go archives. The release notes
+  and files on GitHub now appear after all other uploads.
 - Add [LiveKit Agents process sharing](examples/livekit-agents/README.md#share-a-worker-across-jobs)
   with `koetaba serve --livekit`, `KoetabaVAD.shared()` and a socket check
   from a job environment without model dependencies.

@@ -1,7 +1,8 @@
 """A reconnect cannot reset deadlines or silently drop a partial model window."""
 
+import sys
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from capacity import segments, verify
 
@@ -92,9 +93,14 @@ class Schedule(unittest.TestCase):
     def test_media_matches_the_original_wire_bytes_after_each_reconnect(self):
         from capacity import prepare_media
 
-        # The standard-library CI job has no WebSocket client installed.
-        with patch.dict("sys.modules", {"websockets.asyncio.client": Mock()}):
-            from traffic import media
+        # The standard-library CI job has neither the extension nor websockets.
+        from test_benchmark import ABSENT, PACKAGE
+
+        with (
+            patch.dict("sys.modules", ABSENT),
+            patch.object(sys, "path", [str(PACKAGE), *sys.path]),
+        ):
+            from koetaba._benchmark.traffic import media
 
         cycle = [bytes([value]) * 160 for value in (0, 1, 2, 127, 254, 255)]
         messages = prepare_media(cycle)

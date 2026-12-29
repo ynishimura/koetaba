@@ -12,12 +12,13 @@ checks in `QUALITY.md` remain separate. Report only results you can verify.
 
 | Change | Entry point | How to verify |
 | --- | --- | --- |
-| Ready batch selection | `fill_batch` in `src/worker.rs` | `cargo test --locked` |
+| Ready batch selection | `fill_batch` in `src/worker.rs`, `src/adaptive.rs` | `cargo test --locked`. Its tests run the scheduler on a simulated clock |
 | Native queue and ONNX state | `src/worker.rs`, `src/silero.rs` | `cargo test --locked`, then `mise run ci` |
 | Completion delivery | `bindings/python/src/inbox.rs`, `bindings/python/python/koetaba` | `mise run ci`, compare callback and reader under load |
 | Python adapter | `bindings/python` | `mise run ci` |
 | Go SDK and its archives | `bindings/go`, `scripts/package-go` | `scripts/package-go`, then `scripts/check-go-sdk`. `.github/workflows/go.yml` repeats both on Linux and macOS |
 | Paired performance comparison | `benchmarks/pipecat/compare.py` and `comparison.py` | See `benchmarks/pipecat/COMPARISON.md` |
+| Release checks and clean installs | `benchmarks/pipecat/check_dist.py`, `check_go_dist.py` and `published.py`, `scripts/check-published` | `mise run check`, then `scripts/check-published` for a published version. See `RELEASING.md` |
 | GitHub settings | `scripts/github`, `.github/rulesets` | Change them in the script, not on the website, then run it again. Private repositories get only part of them |
 | Checks and tools | `mise.toml`, `scripts/ci` | List every input in `sources`. A task without them always runs. Run `mise lock` after changing a version, then `mise run --force ci` |
 | Published docs | `README.md`, `README.ja.md`, `docs`, `bindings/python/README.md` | `mise run ci` runs their Python examples and `mise run site` checks their links. Update both readmes together |

@@ -5,21 +5,23 @@ The protocol is described in docs/shared-worker.md. See _wire for framing.
 
 import asyncio
 import errno
+import json
 import math
 import os
 import signal
 import socket
+import struct
 import sys
 import threading
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import koetaba
 
-from . import InferenceError, StreamClosed
+from . import InferenceError, StreamClosed, _check_window, _window_bytes
 from ._wire import (
     _FAILED,
     _FRESH,
@@ -27,14 +29,11 @@ from ._wire import (
     _HELLO,
     _MAGIC,
     _OK,
-    _RATE,
     _REPLY,
     _REQUEST,
-    _SAMPLES,
     _UNSUPPORTED,
     _VERSION,
     _WELCOME,
-    _WINDOW,
     _listen,
     _private,
 )
@@ -44,8 +43,9 @@ if TYPE_CHECKING:
 
     from .pipecat import SharedVADAnalyzer
 
-__all__ = ["IncompatibleWorker", "RemotePool", "RemoteStream", "serve"]
+__all__ = ["IncompatibleWorker", "RemotePool", "RemoteStream", "WorkerStats", "serve"]
 
+_SIZE = struct.Struct("!H")  # size of the statistics that follow
 _TIMEOUT = 5.0
 
 
@@ -53,6 +53,24 @@ def __getattr__(name):
     if name == "VadPool":
         return koetaba.VadPool
     raise AttributeError(name)
+
+
+class WorkerStats(NamedTuple):
+    """Load of a shared worker, and why connections ended since it started.
+
+    Refused connections found the worker full. Idle ones sent no audio in time.
+    Stalled ones stopped in the middle of a message, waited too long for a
+    score or did not read it. Rejected ones sent a request that the worker does
+    not support. Clients that disconnect by themselves are not counted.
+    """
+
+    clients: int
+    max_clients: int
+    refused: int
+    idle: int
+    stalled: int
+    rejected: int
+    pool: "koetaba.PoolStats"
 
 
 class IncompatibleWorker(RuntimeError):
@@ -68,24 +86,36 @@ def _check_seconds(**limits):
 class _Server:
     def __init__(self, pool, max_clients, idle_timeout, timeout):
         self.pool = pool
+        self.window = _window_bytes(pool.sample_rate)
         self.max_clients = max_clients
         self.idle_timeout = idle_timeout
         self.timeout = timeout
-        self.writers = {}  # by task, including connections being turned away
+        self.writers = {}  # by task, including connections without a place
         self.admitted = set()
         self.busy = set()
         self.stopping = False
+        self.refused = self.idle = self.stalled = self.rejected = 0
+
+    def stats(self):
+        """Read a snapshot on the event loop that serves the clients."""
+        return WorkerStats(
+            clients=len(self.admitted),
+            max_clients=self.max_clients,
+            refused=self.refused,
+            idle=self.idle,
+            stalled=self.stalled,
+            rejected=self.rejected,
+            pool=self.pool.stats(),
+        )
 
     def connect(self, group, reader, writer):
         # Tell some excess clients why, and drop the rest without any work.
         if self.stopping or len(self.writers) >= 2 * self.max_clients:
+            self.refused += not self.stopping
             writer.transport.abort()
             return
-        admit = len(self.admitted) < self.max_clients
-        task = group.create_task(self.handle(reader, writer, admit))
+        task = group.create_task(self.handle(reader, writer))
         self.writers[task] = writer
-        if admit:
-            self.admitted.add(task)
         task.add_done_callback(self.disconnect)
 
     def disconnect(self, task):
@@ -93,38 +123,59 @@ class _Server:
         writer.transport.abort()
         self.admitted.discard(task)
 
-    async def handle(self, reader, writer, admit):
+    def admit(self, hello):
+        """Give a new call a place, or say why not."""
+        if hello != (_MAGIC, _VERSION, self.pool.sample_rate, self.window // 2):
+            self.rejected += 1
+            return _UNSUPPORTED
+        if len(self.admitted) >= self.max_clients:
+            self.refused += 1
+            return _FULL
+        self.admitted.add(asyncio.current_task())
+        return _OK
+
+    async def handle(self, reader, writer):
         # Stop at the first reply that the client does not read.
         writer.transport.set_write_buffer_limits(high=0)
         try:
             async with asyncio.timeout(self.timeout):
                 hello = _HELLO.unpack(await reader.readexactly(_HELLO.size))
-                status = _OK if admit else _FULL
-                if hello != (_MAGIC, _VERSION, _RATE, _SAMPLES):
-                    status = _UNSUPPORTED
+                if hello == (_MAGIC, _VERSION, 0, 0):
+                    writer.write(_WELCOME.pack(_MAGIC, _VERSION, _OK))
+                    writer.write(_encode(self.stats()))
+                    await writer.drain()
+                    return
+                status = self.admit(hello)
                 writer.write(_WELCOME.pack(_MAGIC, _VERSION, status))
                 await writer.drain()
             if status == _OK:
                 await self.score(reader, writer)
-        except (asyncio.IncompleteReadError, ConnectionError, TimeoutError):
-            pass  # Drop this connection with its history and partial input.
+        except TimeoutError:
+            self.stalled += 1
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass  # The client left. Drop its history and partial input.
 
     async def score(self, reader, writer):
         task, stream, expected = asyncio.current_task(), None, 0
         try:
             while not self.stopping:
-                async with asyncio.timeout(self.idle_timeout):
-                    header = await reader.readexactly(_REQUEST.size)
+                try:
+                    async with asyncio.timeout(self.idle_timeout):
+                        header = await reader.readexactly(_REQUEST.size)
+                except TimeoutError:
+                    self.idle += 1
+                    return
                 sequence, flags, size = _REQUEST.unpack(header)
                 async with asyncio.timeout(self.timeout):
                     if flags == _FRESH:
                         stream = self.pool.stream()
                     valid = stream is not None and flags in (0, _FRESH)
-                    if not valid or (sequence, size) != (expected, _WINDOW):
+                    if not valid or (sequence, size) != (expected, self.window):
+                        self.rejected += 1
                         writer.write(_REPLY.pack(sequence, _UNSUPPORTED, 0))
                         await writer.drain()
                         return
-                    pcm = await reader.readexactly(_WINDOW)
+                    pcm = await reader.readexactly(self.window)
                     self.busy.add(task)
                     status, score = await self.infer(stream, pcm)
                     writer.write(_REPLY.pack(sequence, status, score))
@@ -152,6 +203,11 @@ class _Server:
                 task.cancel()
 
 
+def _encode(stats):
+    data = json.dumps(stats._replace(pool=stats.pool._asdict())._asdict()).encode()
+    return _SIZE.pack(len(data)) + data
+
+
 @asynccontextmanager
 async def serve(
     path: str | PathLike[str],
@@ -160,8 +216,10 @@ async def serve(
     max_clients: int = 64,
     idle_timeout: float = 300.0,
     timeout: float = _TIMEOUT,
-) -> AsyncGenerator[None, None]:
+) -> AsyncGenerator[_Server, None]:
     """Accept clients of one pool on a Unix socket until the block ends.
+
+    The block receives an object whose stats() returns WorkerStats.
 
     The socket's directory must belong to this user and have mode 0700. If the
     pool stops working, the block is cancelled and an ExceptionGroup with
@@ -179,10 +237,10 @@ async def serve(
             state.connect(group, reader, writer)
 
         server = await asyncio.start_unix_server(
-            connect, sock=listener, limit=_REQUEST.size + _WINDOW
+            connect, sock=listener, limit=_REQUEST.size + state.window
         )
         try:
-            yield
+            yield state
         finally:
             with _private(path.parent, lock=True):
                 server.close()
@@ -190,17 +248,85 @@ async def serve(
             state.stop()
 
 
+async def _read_exactly(loop, sock, size):
+    data = bytearray()
+    while len(data) < size:
+        part = await loop.sock_recv(sock, size - len(data))
+        if not part:
+            raise ConnectionError("incomplete worker response")
+        data.extend(part)
+    return data
+
+
+async def _connect(pool, rate, samples):
+    """Use the same handshake for audio streams and status requests."""
+    path = pool.path
+    loop = asyncio.get_running_loop()
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.setblocking(False)
+    try:
+        async with asyncio.timeout(pool.timeout):
+            with _private(path.parent, lock=False):
+                if path.is_symlink():
+                    raise PermissionError(errno.EPERM, "Refused a symbolic link")
+            await loop.sock_connect(sock, os.fspath(path))
+            await loop.sock_sendall(sock, _HELLO.pack(_MAGIC, _VERSION, rate, samples))
+            welcome = await _read_exactly(loop, sock, _WELCOME.size)
+        magic, version, status = _WELCOME.unpack(welcome)
+        if magic != _MAGIC:
+            raise IncompatibleWorker(f"{path} is not a Koetaba worker")
+        if status == _FULL:
+            raise koetaba.QueueFull("the shared worker has no room for another client")
+        if status != _OK:
+            raise IncompatibleWorker(
+                f"the worker's pool does not score audio at {rate} Hz"
+                if version == _VERSION
+                else f"the worker speaks protocol {version}, this client {_VERSION}. "
+                "Use the same Koetaba version for both"
+            )
+    except OSError as exc:
+        sock.close()
+        reason = getattr(exc, "strerror", None) or "it did not answer"
+        raise koetaba.PoolClosed(f"no shared worker at {path}: {reason}") from exc
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
 class RemotePool:
     """Open streams on the worker that listens at a Unix socket path."""
 
-    def __init__(self, path: str | PathLike[str], *, timeout: float = _TIMEOUT):
+    def __init__(
+        self,
+        path: str | PathLike[str],
+        *,
+        sample_rate: int = 16000,
+        timeout: float = _TIMEOUT,
+    ):
         _check_seconds(timeout=timeout)
+        self._window = _window_bytes(sample_rate)
+        self.sample_rate = sample_rate
         self.path = Path(path)
         self.timeout = timeout
 
     def stream(self) -> "RemoteStream":
         """Create an independent stream for one call. It connects on first use."""
         return RemoteStream(self)
+
+    async def stats(self) -> WorkerStats:
+        """Ask the worker how loaded it is. This works when it is full, too."""
+        loop = asyncio.get_running_loop()
+        sock = await _connect(self, 0, 0)
+        try:
+            async with asyncio.timeout(self.timeout):
+                size = _SIZE.unpack(await _read_exactly(loop, sock, _SIZE.size))[0]
+                fields = json.loads(await _read_exactly(loop, sock, size))
+        except OSError as exc:
+            raise koetaba.PoolClosed(f"no answer from the worker at {self.path}") from exc
+        finally:
+            sock.close()
+        return WorkerStats(**fields | {"pool": koetaba.PoolStats(**fields["pool"])})
 
     def analyzer(self, *, params: "VADParams | None" = None) -> "SharedVADAnalyzer":
         """Create a Pipecat analyzer for one call. Requires the pipecat extra."""
@@ -217,6 +343,7 @@ class _AnalyzerPool:
 
     def __init__(self, pool):
         self._open = pool.stream
+        self.sample_rate, self._window = pool.sample_rate, pool._window
         self.loop = asyncio.get_running_loop()
         self._loop_thread = threading.get_ident()
 
@@ -247,7 +374,9 @@ class RemoteStream:
         self._closed = False
 
     async def score(self, pcm: bytes) -> float:
-        """Return a speech probability for exactly 32 ms of mono 16 kHz PCM16LE.
+        """Return a speech probability for exactly 32 ms of mono PCM16LE.
+
+        That is 1024 bytes at 16 kHz and 512 bytes at 8 kHz.
 
         QueueFull, InferenceError and PoolClosed leave the stream as it was.
         After StreamClosed the worker may have scored the window. Open a new
@@ -255,8 +384,7 @@ class RemoteStream:
         """
         if not isinstance(pcm, (bytes, bytearray)):
             pcm = memoryview(pcm).cast("B")
-        if len(pcm) != _WINDOW:
-            raise ValueError("expected 512 PCM16LE samples (1024 bytes)")
+        _check_window(pcm, self._pool._window)
         async with self._lock:
             if self._closed:
                 raise StreamClosed("stream closed")
@@ -266,7 +394,7 @@ class RemoteStream:
                 sequence, flags = self._sequence, _FRESH if self._fresh else 0
                 self._pending = self._loop.create_future()
                 self._deadline = self._loop.time() + self._pool.timeout
-                packet = _REQUEST.pack(sequence, flags, _WINDOW) + pcm
+                packet = _REQUEST.pack(sequence, flags, self._pool._window) + pcm
                 del pcm
                 try:
                     sent = self._socket.send(packet)
@@ -311,42 +439,10 @@ class RemoteStream:
             self._fresh = True
 
     async def _connect(self):
-        path = self._pool.path
-        loop = self._loop = asyncio.get_running_loop()
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.setblocking(False)
+        self._loop = asyncio.get_running_loop()
+        sock = await _connect(self._pool, self._pool.sample_rate, self._pool._window // 2)
         try:
-            async with asyncio.timeout(self._pool.timeout):
-                with _private(path.parent, lock=False):
-                    if path.is_symlink():
-                        raise PermissionError(errno.EPERM, "Refused a symbolic link")
-                await loop.sock_connect(sock, os.fspath(path))
-                await loop.sock_sendall(
-                    sock, _HELLO.pack(_MAGIC, _VERSION, _RATE, _SAMPLES)
-                )
-                welcome = b""
-                while len(welcome) < _WELCOME.size:
-                    part = await loop.sock_recv(sock, _WELCOME.size - len(welcome))
-                    if not part:
-                        raise ConnectionError("incomplete worker hello")
-                    welcome += part
-            magic, version, status = _WELCOME.unpack(welcome)
-            if magic != _MAGIC:
-                raise IncompatibleWorker(f"{path} is not a Koetaba worker")
-            if status == _FULL:
-                raise koetaba.QueueFull(
-                    "the shared worker has no room for another client"
-                )
-            if status != _OK:
-                raise IncompatibleWorker(
-                    f"the worker speaks protocol {version}, this client {_VERSION}. "
-                    "Use the same Koetaba version for both"
-                )
-            loop.add_reader(sock, self._receive)
-        except OSError as exc:
-            sock.close()
-            reason = getattr(exc, "strerror", None) or "it did not answer"
-            raise koetaba.PoolClosed(f"no shared worker at {path}: {reason}") from exc
+            self._loop.add_reader(sock, self._receive)
         except BaseException:
             sock.close()
             raise
@@ -415,22 +511,57 @@ class RemoteStream:
             self._close()
 
 
-async def _run(path, runtime, model, max_batch_size, max_wait_us, **limits):
+async def _run(
+    path,
+    runtime,
+    model,
+    sample_rate,
+    max_batch_size,
+    max_wait_us,
+    latency_budget_ms=None,
+    **limits,
+):
     stop = asyncio.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(number, stop.set)
     with koetaba.shared.VadPool(
         runtime_path=runtime,
         model_path=model,
+        sample_rate=sample_rate,
         max_batch_size=max_batch_size,
         max_wait_us=max_wait_us,
+        latency_budget_ms=latency_budget_ms,
     ) as pool:
         # Do not listen before a window has gone through the model.
-        await pool.stream().score(bytes(_WINDOW))
+        await pool.stream().score(bytes(pool._window))
         async with serve(path, pool, **limits):
             print(f"Listening on {path}", flush=True)
             await stop.wait()
     print("Stopped", flush=True)
+
+
+def status(path, as_json):
+    """Print the load of a worker. Return 1 unless it can score windows."""
+    try:
+        stats = asyncio.run(RemotePool(path).stats())
+    except (ValueError, RuntimeError) as failed:
+        print(failed, file=sys.stderr)
+        return 1
+    if as_json:
+        print(_encode(stats)[_SIZE.size :].decode())
+    else:
+        state = "ready" if stats.pool.running else "stopped"
+        print(
+            f"{state}  {stats.clients} of {stats.max_clients} calls, "
+            f"{stats.pool.queued} windows waiting"
+        )
+        print(
+            f"since the start  {stats.pool.succeeded} windows scored, "
+            f"{stats.pool.queue_full} refused by a full queue. "
+            f"Connections: {stats.refused} refused, {stats.idle} idle, "
+            f"{stats.stalled} stalled, {stats.rejected} rejected"
+        )
+    return int(not stats.pool.running)
 
 
 def main(path, *, use_uvloop=False, **options):

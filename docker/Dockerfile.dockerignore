@@ -1,0 +1,3 @@
+*
+!dist/koetaba-*.whl
+!docker/requirements.txt

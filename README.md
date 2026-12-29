@@ -79,7 +79,8 @@ software. The API can change in minor releases before 1.0.
 Each call keeps its own audio history and model state, so its scores match a
 call that runs alone. A Rust thread collects waiting windows from up to eight
 calls and scores them in one inference.
-[See how a batch forms](docs/how-it-works.md).
+[See how a batch forms](docs/how-it-works.md), or watch it live on your computer
+with the [demo](examples/demo/README.md) (from 0.1.1).
 
 ### Optional matrix model
 
@@ -101,7 +102,8 @@ Look elsewhere when you have
 
 - a handful of calls. Sharing a session saves little, and waiting for a
   batch can add latency.
-- audio that you cannot resample to 16 kHz mono PCM16LE.
+- audio that you cannot convert to 16 kHz mono PCM16LE. Version 0.1.1 adds
+  [8 kHz](docs/models.md#8-khz-audio).
 - a GPU to run the model on. Koetaba uses the CPU only.
 - a need for turn detection, diarization or transcription. Koetaba returns
   speech probabilities, or Pipecat speech states through its adapter.
@@ -111,6 +113,14 @@ Look elsewhere when you have
 | [silero-vad](https://github.com/snakers4/silero-vad) | The model's own Python package. Simplest for files or a few streams. It depends on PyTorch, and you manage state and batching. |
 | Pipecat's `SileroVADAnalyzer` | Built into Pipecat, with one ONNX Runtime session per call. |
 | [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | A small classic detector without a neural model. Yes or no per 10, 20 or 30 ms frame, at 8 to 48 kHz. |
+
+To find out on your own machine, install `koetaba[pipecat]` 0.1.1 or later and run
+the comparison. It needs no recordings or API keys, and also tells you when to
+[keep the analyzer you have](docs/benchmarks.md#what-it-suggests).
+
+```sh
+koetaba benchmark --calls 8,32 --html report.html
+```
 
 ## Install
 
@@ -260,7 +270,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | | Supported |
 | --- | --- |
-| Audio | 16 kHz mono PCM16LE |
+| Audio | 16 kHz mono PCM16LE. From version 0.1.1 also [8 kHz](docs/models.md#8-khz-audio) |
 | Python | CPython 3.11 or newer. The `pipecat` extra covers 3.11 to 3.14. |
 | Rust | 1.92 or newer |
 | Pipecat | 1.13 to 1.19 |

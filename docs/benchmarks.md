@@ -137,10 +137,174 @@ These [64-call measurements](../benchmarks/pipecat/LINUX.md) used a 1 ms
 batch wait. In the burst test, two processes used 5.6% more CPU time than
 the callback in one process.
 
+## Fixed waits and latency budgets
+
+A pool can wait a fixed time for more windows, or [choose the wait within a
+latency budget](tuning.md#let-the-pool-choose). On two shared GitHub runners
+with four vCPUs each, every configuration ran five times in alternating order,
+with six seconds of audio per call and one server process. All 300 trials
+returned every reply, and their speech states matched stock Pipecat. Each cell
+shows the median on an AMD EPYC 7763, then on an EPYC 9V45.
+
+CPU time of the server per window, in µs. It includes WebSockets, codecs and
+Pipecat.
+
+| Calls | No wait | 1 ms | 3 ms | Budget 5 ms | Budget 10 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1072 / 660 | 1021 / 638 | 1102 / 534 | 1083 / 521 | 1121 / 620 |
+| 8 | 821 / 408 | 804 / 380 | 743 / 366 | 762 / 354 | 730 / 326 |
+| 16 | 766 / 362 | 768 / 361 | 674 / 306 | 659 / 305 | 639 / 288 |
+| 32 | 737 / 367 | 647 / 324 | 581 / 283 | 580 / 290 | 560 / 270 |
+| 64 | 641 / 350 | 563 / 278 | 520 / 261 | 521 / 271 | 519 / 269 |
+
+Windows per inference
+
+| Calls | No wait | 1 ms | 3 ms | Budget 5 ms | Budget 10 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 | 1.0 / 1.0 |
+| 8 | 1.0 / 1.0 | 1.0 / 1.0 | 1.7 / 1.6 | 1.5 / 1.9 | 2.7 / 2.7 |
+| 16 | 1.0 / 1.0 | 1.2 / 1.0 | 2.8 / 2.7 | 2.9 / 2.9 | 4.4 / 4.4 |
+| 32 | 1.0 / 1.0 | 2.6 / 2.1 | 6.0 / 5.5 | 4.8 / 4.8 | 8.0 / 8.0 |
+| 64 | 1.3 / 1.0 | 4.8 / 4.7 | 7.7 / 8.0 | 7.9 / 8.0 | 8.0 / 8.0 |
+
+Reply p99, in ms
+
+| Calls | No wait | 1 ms | 3 ms | Budget 5 ms | Budget 10 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.9 / 2.4 | 4.0 / 3.6 | 5.2 / 4.7 | 3.0 / 1.9 | 3.0 / 2.3 |
+| 8 | 1.9 / 1.6 | 2.9 / 2.6 | 5.1 / 4.6 | 4.5 / 4.0 | 11.3 / 11.1 |
+| 16 | 1.8 / 1.4 | 3.0 / 2.4 | 5.4 / 4.7 | 6.0 / 6.0 | 11.1 / 10.9 |
+| 32 | 1.6 / 1.5 | 3.5 / 2.7 | 6.6 / 5.2 | 6.4 / 5.5 | 7.2 / 6.3 |
+| 64 | 6.9 / 1.6 | 7.1 / 3.1 | 7.5 / 4.1 | 7.2 / 5.3 | 7.3 / 4.5 |
+
+Reply p99.9, in ms
+
+| Calls | No wait | 1 ms | 3 ms | Budget 5 ms | Budget 10 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3.1 / 3.0 | 4.1 / 3.8 | 5.4 / 5.0 | 3.2 / 2.0 | 3.2 / 2.9 |
+| 8 | 2.0 / 2.1 | 2.9 / 3.5 | 5.2 / 4.9 | 4.7 / 4.7 | 11.6 / 11.3 |
+| 16 | 1.9 / 2.4 | 3.2 / 3.5 | 5.7 / 5.2 | 6.6 / 6.3 | 11.7 / 11.3 |
+| 32 | 1.9 / 2.4 | 3.8 / 3.0 | 7.0 / 6.2 | 7.4 / 6.0 | 7.6 / 7.1 |
+| 64 | 9.6 / 3.8 | 8.3 / 4.9 | 9.8 / 4.5 | 9.8 / 10.6 | 8.5 / 7.0 |
+
+What repeated on both machines:
+
+- With one call, a budget added no wait. Its reply p99 was 2 to 3 ms below that
+  of the fixed 3 ms wait.
+- From 32 calls, a budget and the fixed 3 ms wait cost about the same CPU time.
+  Neither was better in every round.
+
+Where a budget loses:
+
+- With 8 and 16 calls, a budget of 10 ms saved 4% to 11% CPU time over the fixed
+  3 ms wait, but the reply p99 rose by about 6 ms, to 11 ms. On the second machine
+  single rounds also cost more CPU time.
+- No wait had the lowest p99 with 8 or more calls. It used 13% to 34% more CPU
+  time than the fixed 3 ms wait with 16 or more.
+- With 64 calls on the second machine, a budget of 5 ms raised the reply p99 from
+  4.1 to 5.3 ms and saved nothing. 43 of its 96,000 replies took over 20 ms,
+  against 0 with the fixed 3 ms wait, 5 with a budget of 10 ms and 61 with a
+  1 ms wait.
+
+Every trial had a constant number of calls, so this does not show a load that
+rises and falls. Shared runners are noisy, and six seconds say nothing about
+capacity. The [recordings](../benchmarks/pipecat/results/waits) hold every
+trial. To repeat them, run
+
+```sh
+benchmarks/pipecat/.venv/bin/python benchmarks/pipecat/compare.py --calls 1 8 16 32 64 \
+  --frames 300 --rounds 5 --modes stock ready wait1 wait3 budget5 budget10 --out trials.jsonl
+```
+
 ## Redraw the figures
 
 `benchmarks/pipecat/figures.py` draws every chart from the recordings in this
 repository, and a test fails when a chart and its recording disagree.
+
+## Compare on your machine
+
+From version 0.1.1, one command compares Koetaba with stock Pipecat on the
+machine it runs on. It needs no audio files, microphone or API keys.
+
+```console
+$ pip install "koetaba[pipecat]"
+$ koetaba benchmark --calls 1,8,16,32
+```
+
+It needs Pipecat 1.16 or later. Earlier versions return the audio of several
+packets at once, so the reply to one packet cannot be timed.
+
+Each trial starts new server processes and sends every call one 20 ms packet
+at a time over local WebSockets from another process. Both engines get the
+same generated speech, the same Silero model and ONNX Runtime, and 0.8
+seconds of warm-up. ONNX Runtime's telemetry is off for both. The order
+changes from round to round.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--calls` | `1,8,16,32` | Simultaneous calls |
+| `--processes` | `1` | Server processes that share the calls |
+| `--policies` | `ready` | `ready` scores the windows that are waiting, up to eight at once. `single` scores one at a time. `wait1000us` waits up to 1,000 us for more, as [`max_wait_us=1000`](tuning.md#batch-wait) does. `budget10ms` stands for [`latency_budget_ms=10`](tuning.md#let-the-pool-choose). |
+| `--seconds` | `5` | Audio per call in a trial |
+| `--rounds` | `3` | Trials of each configuration |
+| `--sample-rate` | `16000` | Rate at which both engines hear the calls. With `8000`, Pipecat does not convert them to 16 kHz. |
+| `--smoke` | | Only check that both engines agree on two calls |
+| `--json`, `--html` | | Files for [a report](#save-and-share-a-report) |
+| `--from` | | Show trials that `--json` saved instead of running new ones |
+
+| Result | What it measures |
+| --- | --- |
+| CPU s, Cores | CPU time of all server processes after the warm-up, and that time divided by the elapsed time. Traffic is excluded. |
+| CPU saved, Range | Median of the savings in each round, then the lowest and highest. A negative number means that Koetaba used more. |
+| Peak MiB | Highest resident memory of each server process, added up. Memory that processes share is counted in each. Unknown on Windows. |
+| Reply | From the scheduled send of a packet to its reply, including WebSockets, codecs and VAD |
+| Pipeline | From queueing a packet in Pipecat until its last stage has processed it |
+| Batch | Windows scored per run of the model |
+
+Before it reports a saving, the command checks that every reply arrived,
+every window was scored, and every speech decision equals stock Pipecat's.
+If a trial fails one of these checks, its configuration shows the reason
+instead of numbers, and the exit status is 1.
+
+A few seconds on a busy laptop cannot show how many calls a server can hold.
+Use this command to compare settings, then replay your real load for longer.
+
+### What it suggests
+
+After the tables the command names one tested configuration for each number of
+calls, or tells you to keep the current analyzer.
+
+```text
+1 call: keep the current analyzer, because ready in 1 process did not save 5% CPU time in every round.
+4 calls: VadPool(max_batch_size=8, max_wait_us=0) in 1 process. It saved 19.1% CPU time (11.7 to 27.9) with a reply p99 of 3.90 ms.
+```
+
+A configuration is suggested only if all of these hold in at least three rounds:
+
+- every reply, window and speech decision matched stock Pipecat,
+- the reply p99 stayed within 20 ms, the time between two packets,
+- it saved at least 5% CPU time against stock Pipecat with as many processes,
+- stock Pipecat with another tested number of processes did not use less.
+
+If several configurations are within 5% of the least CPU time, the one with
+the lowest reply p99 is named. The command never suggests settings that it did
+not run, and it lists what it tested.
+
+### Save and share a report
+
+```console
+$ koetaba benchmark --calls 8,32 --policies ready,wait1000us --json result.json --html report.html
+```
+
+`result.json` has every trial with its order, raw counters and errors, the
+settings, the versions and the SHA-256 of the model and the audio. A value
+that the system cannot tell is `null`. `report.html` shows the same numbers
+with a dot for each round. It is one file without scripts that loads nothing.
+Neither contains audio, host names or directories.
+
+`koetaba benchmark --from result.json` prints the saved trials again and can
+write the page later. The field `schema` changes when the format does, and
+the command refuses a schema that it does not know.
 
 ## Measure your own service
 

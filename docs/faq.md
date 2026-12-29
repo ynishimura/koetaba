@@ -8,9 +8,10 @@ same. [How it works](how-it-works.md#why-scores-do-not-change) explains why.
 
 ## My telephone audio is 8 kHz. Can I use it?
 
-Yes, after resampling to 16 kHz. Pipecat's telephony serializers already do
-that. The benchmarks send 8 kHz mu-law audio through Pipecat's Twilio
-serializer. Without a framework, resample before you call `score()`.
+Yes. Pipecat's telephony serializers convert it to 16 kHz, and the benchmarks
+send 8 kHz mu-law audio through its Twilio serializer. Without a framework,
+resample before you call `score()`. From version 0.1.1 a pool can also
+[score 8 kHz audio directly](models.md#8-khz-audio).
 
 ## How many calls do I need before it pays off?
 

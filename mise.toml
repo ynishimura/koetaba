@@ -10,6 +10,7 @@ task.output = "summary" # One line for a pass, everything for a failure
 # Python and maturin come from the uv lockfiles.
 [tools]
 actionlint = "1.7.12"
+"aqua:prometheus/prometheus" = "3.17.0" # promtool
 cargo-audit = "0.22.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 go = "1.24.13" # The oldest series that examples/go supports
@@ -43,7 +44,7 @@ run = ["mise install", "mise generate git-pre-commit --write --hook=pre-push --t
 
 [tasks.ci]
 description = "Run every check of a pull request that fits on one machine"
-depends = ["check", "pipecat", "site"]
+depends = ["check", "pipecat", "site", "alerts"]
 
 [tasks.check]
 description = "Run the quick checks, which need no speech or model"
@@ -59,7 +60,7 @@ depends = ["ruff", "workflows"]
 
 [tasks.pipecat]
 description = "Run real Pipecat pipelines with the shared model"
-depends = ["smoke", "migration", "lifecycle", "compatibility", "doctor", "shared_worker", "voices", "random_calls", "snippets"]
+depends = ["smoke", "migration", "lifecycle", "compatibility", "telephone", "doctor", "shared_worker", "overload", "recovery", "reconnect", "live_demo", "benchmark_cli", "voices", "random_calls", "snippets"]
 
 [tasks.quality]
 description = "Score this checkout. --functional skips the load recordings"
@@ -87,7 +88,7 @@ outputs = []
 [tasks.clippy]
 description = "Lint the Rust code"
 run = "scripts/ci clippy"
-sources = ["@group:rust"]
+sources = ["@group:rust", "clippy.toml"]
 outputs = []
 
 [tasks.test]
@@ -166,10 +167,42 @@ extends = "pipecat"
 run = "scripts/ci doctor"
 sources = ["@group:pipecat", "docs/models.md"]
 
+[tasks.telephone]
+description = "Score calls at 8 kHz next to calls at 16 kHz"
+extends = "pipecat"
+run = "scripts/ci telephone"
+
 [tasks.shared_worker]
 description = "Share a worker between processes, break it and stop it"
 extends = "pipecat"
 run = "scripts/ci shared_worker"
+
+[tasks.overload]
+description = "Let clients of the shared worker misbehave next to healthy calls"
+extends = "pipecat"
+run = "scripts/ci overload"
+
+[tasks.recovery]
+description = "Kill and hang the shared worker below calls that fall back to stock Silero"
+extends = "pipecat"
+run = "scripts/ci recovery"
+sources = ["@group:pipecat", "examples/recovery/*.py"]
+
+[tasks.reconnect]
+description = "Replace replayed calls against a slow, silent or lost server"
+extends = "pipecat"
+run = "scripts/ci reconnect"
+
+[tasks.live_demo]
+description = "Run the calls, numbers and web server of the live demo"
+extends = "pipecat"
+run = "scripts/ci live_demo"
+sources = ["@group:pipecat", "examples/demo/*"]
+
+[tasks.benchmark_cli]
+description = "Run the benchmark command, break its processes and stop it halfway"
+extends = "pipecat"
+run = "scripts/ci benchmark_cli"
 
 [tasks.voices]
 description = "Compare decisions with stock Pipecat on varied voices, lines and noise"
@@ -192,6 +225,12 @@ description = "Build the documentation site and check its links"
 run = "scripts/site"
 sources = ["@group:repo"]
 outputs = ["target/site/site/**"]
+
+[tasks.alerts]
+description = "Check the example Prometheus rules and replay an outage"
+run = "scripts/ci alerts"
+sources = ["scripts/ci", "examples/observability/alerts*.yml"]
+outputs = []
 
 [tasks.figures]
 description = "Redraw the charts from the recordings"

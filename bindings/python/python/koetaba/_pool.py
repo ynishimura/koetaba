@@ -3,6 +3,7 @@
 import asyncio
 import itertools
 import threading
+from enum import IntEnum
 from functools import partial
 from importlib.resources import files
 from importlib.util import find_spec
@@ -12,7 +13,7 @@ from typing import NamedTuple
 
 import koetaba
 
-from . import _STALL_SECONDS, InferenceError, StreamClosed
+from . import _STALL_SECONDS, InferenceError, StreamClosed, _check_window, _window_bytes
 
 
 def _runtime():
@@ -27,6 +28,16 @@ def _runtime():
     raise RuntimeError("Could not locate the ONNX Runtime library in the Python wheel")
 
 
+class BatchReason(IntEnum):
+    """Why the worker used its latest batch size and wait."""
+
+    FIXED = 0  # max_batch_size and max_wait_us apply.
+    LEARNING = 1  # Not enough batches measured yet. No wait.
+    SPARSE = 2  # No other window is expected in time. No wait.
+    COLLECTING = 3  # More windows are expected within the budget.
+    LATE = 4  # Queueing and inference need the whole budget. No wait.
+
+
 class PoolStats(NamedTuple):
     """Pool state and cumulative window counts since startup.
 
@@ -39,6 +50,8 @@ class PoolStats(NamedTuple):
     Running turns false when the worker crashes, callback scheduling fails, or
     one inference takes five seconds. Close the failed pool and create another.
     Batches and windows count notifications received before close.
+    The batch fields describe the latest batch. Compare batch_reason with
+    BatchReason.
     """
 
     closed: bool
@@ -54,6 +67,9 @@ class PoolStats(NamedTuple):
     active_streams: int = 0
     accepted: int = 0
     resets: int = 0
+    batch_target: int = 8
+    batch_wait_us: int = 0
+    batch_reason: int = BatchReason.FIXED
 
 
 class VadPool:
@@ -64,18 +80,29 @@ class VadPool:
         *,
         model_path=None,
         runtime_path=None,
+        sample_rate=16000,
         max_batch_size=8,
         max_wait_us=0,
+        latency_budget_ms=None,
         use_reader=True,
         telemetry=False,
     ):
         from ._native import NativePool
 
         self.loop = asyncio.get_running_loop()
+        self.sample_rate = sample_rate
+        self._window = _window_bytes(sample_rate)
         if not 1 <= max_batch_size <= 8:
             raise ValueError("max_batch_size must be between 1 and 8")
         if not 0 <= max_wait_us < 2**64:
             raise ValueError("max_wait_us must be a non-negative 64-bit integer")
+        budget_us = None
+        if latency_budget_ms is not None:
+            if not 0.001 <= latency_budget_ms <= 32:
+                raise ValueError("latency_budget_ms must be up to 32")
+            if max_wait_us:
+                raise ValueError("Set either latency_budget_ms or max_wait_us")
+            budget_us = int(latency_budget_ms * 1000)
         self._loop_thread = threading.get_ident()
         self._tokens = itertools.count()
         self._accepted = self._resets = 0
@@ -92,10 +119,18 @@ class VadPool:
             if find_spec("pipecat") is None:
                 raise RuntimeError("Supply model_path or install the pipecat extra")
             model_path = files("pipecat.audio.vad.data") / "silero_vad.onnx"
-        config = (runtime_path or _runtime(), model_path, max_batch_size, max_wait_us)
+        runtime = runtime_path or _runtime()
+        config = (
+            runtime,
+            model_path,
+            sample_rate,
+            max_batch_size,
+            max_wait_us,
+            budget_us,
+        )
         self._reader = None
         if use_reader and hasattr(NativePool, "fileno"):
-            self._native = NativePool(*config, None, telemetry)
+            self._native = NativePool(config, None, telemetry)
             fd = self._native.fileno()
             try:
                 self.loop.add_reader(fd, self._drain)
@@ -105,7 +140,7 @@ class VadPool:
                 self._reader = fd
                 return
         notify = partial(self.loop.call_soon_threadsafe, self._deliver)
-        self._native = NativePool(*config, notify, telemetry)
+        self._native = NativePool(config, notify, telemetry)
 
     def _drain(self):
         for result in self._native.drain():
@@ -159,9 +194,7 @@ class VadPool:
 
     def _check_open(self):
         if self._closed or self._failure:
-            from ._native import PoolClosed
-
-            raise PoolClosed(self._failure or "pool closed")
+            raise koetaba.PoolClosed(self._failure or "pool closed")
 
     def _check_worker(self):
         self._watchdog = None
@@ -184,18 +217,14 @@ class VadPool:
         self._interrupt(self._failure)
 
     def _watch(self):
-        self._watchdog = self.loop.call_later(
-            koetaba._CHECK_SECONDS, self._check_worker
-        )
+        self._watchdog = self.loop.call_later(koetaba._CHECK_SECONDS, self._check_worker)
 
     def _interrupt(self, reason):
-        from ._native import PoolClosed
-
         self._cancelled += len(self._pending)
         for future in self._pending.values():
             # Cancelling would make a TaskGroup treat an interrupted call as done.
             if not future.done():
-                future.set_exception(PoolClosed(reason))
+                future.set_exception(koetaba.PoolClosed(reason))
         self._pending.clear()
 
     # SharedVADAnalyzer uses these three and _score. shared.py has them too.
@@ -234,6 +263,7 @@ class VadPool:
         """Read an immutable snapshot on the pool's event loop."""
         self._check_loop()
         queued, queue_full, running, _ = self._native.stats()
+        target, wait_us, reason = self._native.batching()
         return PoolStats(
             closed=self._closed,
             running=running and self._failure is None,
@@ -248,6 +278,9 @@ class VadPool:
             active_streams=0 if self._failure else self._native.active_streams(),
             accepted=self._accepted,
             resets=self._resets,
+            batch_target=target,
+            batch_wait_us=wait_us,
+            batch_reason=BatchReason(reason),
         )
 
     def close(self):
@@ -288,9 +321,11 @@ class VadStream:
         self._lock = asyncio.Lock()
 
     async def score(self, pcm: bytes) -> float:
-        """Return a speech probability for exactly 32 ms of mono 16 kHz PCM16LE."""
-        if len(pcm) != 1024:
-            raise ValueError("expected 512 PCM16LE samples (1024 bytes)")
+        """Return a speech probability for exactly 32 ms of mono PCM16LE.
+
+        That is 1024 bytes at 16 kHz and 512 bytes at 8 kHz.
+        """
+        _check_window(pcm, self._pool._window)
         self._pool._check_loop()
         async with self._lock:
             if self._stream is None:
@@ -304,4 +339,5 @@ class VadStream:
 
 
 # Keep the public module path for introspection and pickled statistics.
-PoolStats.__module__ = VadPool.__module__ = VadStream.__module__ = "koetaba"
+BatchReason.__module__ = PoolStats.__module__ = "koetaba"
+VadPool.__module__ = VadStream.__module__ = "koetaba"

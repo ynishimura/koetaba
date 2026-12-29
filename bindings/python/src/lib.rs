@@ -4,7 +4,7 @@ mod inbox;
 #[cfg(unix)]
 use inbox::Inbox;
 use koetaba::metrics::{BOUNDS_US, BatchTiming, Telemetry, TelemetryMode};
-use koetaba::{Stream, SubmitError, Worker, WorkerConfig};
+use koetaba::{Batching, Stream, SubmitError, Worker, WorkerConfig};
 use pyo3::{
     create_exception,
     exceptions::{PyRuntimeError, PyValueError},
@@ -61,6 +61,7 @@ struct NativePool {
     worker: Option<Worker>,
     notification_failed: Arc<AtomicBool>,
     final_queue_full: usize,
+    batching: Batching,
     telemetry: Option<Telemetry>,
     #[cfg(unix)]
     inbox: Option<Arc<Inbox>>,
@@ -71,10 +72,7 @@ impl NativePool {
     #[new]
     fn new(
         py: Python<'_>,
-        runtime: PathBuf,
-        model: PathBuf,
-        limit: usize,
-        wait_us: u64,
+        config: (PathBuf, PathBuf, u32, usize, u64, Option<u64>),
         callback: Option<Py<PyAny>>,
         telemetry: bool,
     ) -> PyResult<Self> {
@@ -92,12 +90,15 @@ impl NativePool {
                 "a callback is required on this platform",
             ));
         }
+        let (runtime, model, sample_rate, limit, wait_us, budget_us) = config;
         let mut config = WorkerConfig::new(runtime, model);
         if telemetry {
             config.telemetry = TelemetryMode::Deferred;
         }
+        config.sample_rate = sample_rate;
         config.max_batch_size = limit;
         config.max_wait = Duration::from_micros(wait_us);
+        config.latency_budget = budget_us.map(Duration::from_micros);
         let notification_failed = Arc::new(AtomicBool::new(false));
         let failed = Arc::clone(&notification_failed);
         let worker = py
@@ -132,6 +133,7 @@ impl NativePool {
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Self {
             telemetry: worker.telemetry(),
+            batching: worker.stats().batching,
             worker: Some(worker),
             notification_failed,
             final_queue_full: 0,
@@ -215,9 +217,18 @@ impl NativePool {
         }
     }
 
+    /// Target size, wait in microseconds and reason of the latest batch.
+    fn batching(&self) -> (usize, u64, u8) {
+        let worker = self.worker.as_ref();
+        let b = worker.map_or(self.batching, |worker| worker.stats().batching);
+        (b.target, b.wait.as_micros() as u64, b.reason as u8)
+    }
+
     fn close(&mut self, py: Python<'_>, limit_s: u64) -> PyResult<()> {
         if let Some(worker) = self.worker.take() {
-            self.final_queue_full = worker.stats().queue_full;
+            let stats = worker.stats();
+            self.final_queue_full = stats.queue_full;
+            self.batching = stats.batching;
             #[cfg(unix)]
             self.inbox.take();
             py.detach(move || worker.close_timeout(Duration::from_secs(limit_s)))

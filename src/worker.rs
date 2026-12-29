@@ -1,8 +1,9 @@
 //! One bounded FIFO and inference thread shared by independent Silero streams.
 use crate::{
-    Error, MAX_BATCH, SubmitError,
+    BatchReason, Batching, Error, MAX_BATCH, SubmitError,
+    adaptive::Adaptive,
     metrics::{BatchTiming, Telemetry, TelemetryMode},
-    silero::{Silero, State},
+    silero::{Rate, Silero, State},
 };
 use std::{
     fmt,
@@ -15,6 +16,9 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+
+/// A longer wait would meet the next window of the same streams.
+const MAX_BUDGET: Duration = Duration::from_millis(32);
 
 /// Settings for a [`Worker`]. Change the defaults through the public fields.
 ///
@@ -30,11 +34,24 @@ pub struct WorkerConfig {
     pub runtime: PathBuf,
     /// Trusted Silero ONNX model.
     pub model: PathBuf,
+    /// Sample rate of every stream, 16000 (the default) or 8000. A worker
+    /// has one rate, so open another worker for calls at the other one.
+    pub sample_rate: u32,
     /// Most streams in one inference, from 1 to [`MAX_BATCH`] (the default).
     pub max_batch_size: usize,
     /// How long the oldest queued window may wait for other streams.
     /// Zero, the default, batches only windows that are already queued.
     pub max_wait: Duration,
+    /// Let the worker choose how long to wait. `None`, the default, keeps
+    /// `max_batch_size` and `max_wait` as they are.
+    ///
+    /// With a budget, the oldest window waits only while the recent load makes
+    /// another window likely, and only as long as its wait and the usual
+    /// inference time together stay within the budget. The budget covers the
+    /// time from [`Stream::submit`] to the end of the inference. It is not a
+    /// deadline: a backlog or a slow inference can still take longer. Use up
+    /// to 32 ms, the length of one window, and leave `max_wait` at zero.
+    pub latency_budget: Option<Duration>,
     /// Enable aggregate per-window timing and native metrics. Defaults to off.
     pub telemetry: TelemetryMode,
 }
@@ -45,8 +62,10 @@ impl WorkerConfig {
         Self {
             runtime: runtime.into(),
             model: model.into(),
+            sample_rate: 16000,
             max_batch_size: MAX_BATCH,
             max_wait: Duration::ZERO,
+            latency_budget: None,
             telemetry: TelemetryMode::Off,
         }
     }
@@ -70,6 +89,14 @@ pub struct WorkerStats {
     /// batches. A batch normally takes milliseconds. Several seconds mean
     /// that the model or the runtime is stuck.
     pub inference_elapsed: Duration,
+    /// Size and wait of the latest batch, or the settings before the first one.
+    pub batching: Batching,
+}
+
+#[derive(Debug, Default)]
+struct Progress {
+    inference_started: Option<Instant>,
+    batching: Batching,
 }
 
 #[derive(Debug, Default)]
@@ -78,12 +105,19 @@ pub(crate) struct Counters {
     pub(crate) queue_full: AtomicUsize,
     pub(crate) inference_errors: AtomicUsize,
     pub(crate) streams: AtomicUsize,
-    inference_started: Mutex<Option<Instant>>,
+    progress: Mutex<Progress>,
+}
+
+impl Counters {
+    pub(crate) fn batching(&self) -> Batching {
+        self.progress.lock().unwrap().batching
+    }
 }
 
 #[derive(Debug)]
 struct Queue {
     tx: SyncSender<Job>,
+    window_bytes: usize,
     counters: Arc<Counters>,
     telemetry: Option<Telemetry>,
 }
@@ -103,7 +137,7 @@ pub struct BatchResult {
 
 pub(crate) struct Job {
     pub state: Arc<Mutex<State>>,
-    pub pcm: Box<[u8; 1024]>,
+    pub pcm: Box<[u8]>,
     token: u64,
     arrival: Instant,
 }
@@ -131,18 +165,21 @@ impl Drop for Stream {
 }
 
 impl Stream {
-    /// Queue one mono 16 kHz PCM16LE window without blocking the caller.
+    /// Queue 32 ms of mono PCM16LE at the worker's rate without blocking the caller.
     ///
     /// # Errors
     ///
-    /// A closed worker, a window other than 1024 bytes or a full queue
-    /// rejects the submission. A rejected token produces no completion.
+    /// A closed worker, a window other than 1024 bytes (512 at 8 kHz) or a
+    /// full queue rejects the submission. A rejected token produces no completion.
     /// Retry a full queue in order, before submitting the next window.
     pub fn submit(&self, token: u64, pcm: &[u8]) -> Result<(), SubmitError> {
         let sender = self.sender.upgrade().ok_or(SubmitError::Closed)?;
+        if pcm.len() != sender.window_bytes {
+            return Err(SubmitError::WindowSize);
+        }
         let job = Job {
             state: self.state.clone(),
-            pcm: Box::new(pcm.try_into().map_err(|_| SubmitError::WindowSize)?),
+            pcm: pcm.into(),
             token,
             arrival: Instant::now(),
         };
@@ -184,8 +221,10 @@ impl Worker {
     ///
     /// # Errors
     ///
-    /// Fails for a batch size outside `1..=MAX_BATCH`, a runtime or model that
-    /// does not load, or a runtime that differs from the first one.
+    /// Fails for a batch size outside `1..=MAX_BATCH`, a latency budget that is
+    /// zero, longer than 32 ms or combined with `max_wait`, a runtime or model
+    /// that does not load, a model without the sample rate, or a runtime that
+    /// differs from the first one.
     pub fn new(
         config: WorkerConfig,
         complete: impl FnMut(BatchResult) + Send + 'static,
@@ -193,11 +232,24 @@ impl Worker {
         if !(1..=MAX_BATCH).contains(&config.max_batch_size) {
             return Err(Error::new(format!("batch size must be 1..={MAX_BATCH}")));
         }
-        let mut engine = Silero::load(&config.runtime, &config.model).map_err(Error::new)?;
+        if let Some(budget) = config.latency_budget {
+            if budget.is_zero() || budget > MAX_BUDGET {
+                return Err(Error::new("latency budget must be up to 32 ms"));
+            }
+            if !config.max_wait.is_zero() {
+                return Err(Error::new("set either a latency budget or a maximum wait"));
+            }
+        }
+        let rate = Rate::new(config.sample_rate)
+            .ok_or_else(|| Error::new("sample rate must be 8000 or 16000"))?;
+        let window_bytes = rate.window * 2;
+        let mut engine = Silero::load(&config.runtime, &config.model, rate).map_err(Error::new)?;
         Self::start_with_metrics(
+            window_bytes,
             config.telemetry,
             config.max_batch_size,
             config.max_wait,
+            config.latency_budget,
             move |batch| engine.predict(batch).map_err(Error::new),
             complete,
         )
@@ -210,22 +262,31 @@ impl Worker {
         infer: impl FnMut(&[Job]) -> Result<Vec<f32>, Error> + Send + 'static,
         complete: impl FnMut(BatchResult) + Send + 'static,
     ) -> Result<Self, Error> {
-        Self::start_with_metrics(TelemetryMode::Off, limit, wait, infer, complete)
+        Self::start_with_metrics(1024, TelemetryMode::Off, limit, wait, None, infer, complete)
     }
 
     fn start_with_metrics(
+        window_bytes: usize,
         mode: TelemetryMode,
         limit: usize,
         wait: Duration,
+        budget: Option<Duration>,
         mut infer: impl FnMut(&[Job]) -> Result<Vec<f32>, Error> + Send + 'static,
         mut complete: impl FnMut(BatchResult) + Send + 'static,
     ) -> Result<Self, Error> {
         let (tx, rx) = mpsc::sync_channel(256);
+        let fixed = Batching {
+            target: limit,
+            wait,
+            reason: BatchReason::Fixed,
+        };
         let counters = Arc::new(Counters::default());
+        counters.progress.lock().unwrap().batching = fixed;
         let telemetry = (mode != TelemetryMode::Off).then(|| Telemetry::new(counters.clone()));
         let sender = Arc::new(Queue {
             telemetry: telemetry.clone(),
             tx,
+            window_bytes,
             counters: counters.clone(),
         });
         let thread = thread::Builder::new()
@@ -241,17 +302,32 @@ impl Worker {
                     }
                 }
                 let running = Running(telemetry);
+                let mut adaptive = budget.map(Adaptive::new);
                 let mut pending = None;
                 let mut batch = Vec::with_capacity(limit);
                 while let Some(first) = pending.take().or_else(|| rx.recv().ok()) {
+                    let batching = adaptive.as_mut().map_or(fixed, |adaptive| {
+                        let streams = counters.streams.load(Relaxed);
+                        adaptive.plan(first.arrival, Instant::now(), limit.min(streams))
+                    });
                     batch.push(first);
-                    pending = fill_batch(&rx, &mut batch, limit, wait);
+                    pending = fill_batch(&rx, &mut batch, limit, batching);
                     counters.queued.fetch_sub(batch.len(), Relaxed);
                     let start = Instant::now();
-                    *counters.inference_started.lock().unwrap() = Some(start);
+                    *counters.progress.lock().unwrap() = Progress {
+                        inference_started: Some(start),
+                        batching,
+                    };
                     let scores = infer(&batch);
-                    let finished = running.0.as_ref().map(|_| Instant::now());
-                    *counters.inference_started.lock().unwrap() = None;
+                    let finished = (running.0.is_some() || adaptive.is_some()).then(Instant::now);
+                    counters.progress.lock().unwrap().inference_started = None;
+                    if let (Some(adaptive), Some(finished)) = (&mut adaptive, finished) {
+                        for job in &batch {
+                            adaptive.arrived(job.arrival);
+                        }
+                        adaptive.inferred(finished.duration_since(start));
+                    }
+                    let finished = finished.filter(|_| running.0.is_some());
                     let timing = finished.map(|finished| {
                         let timing = BatchTiming {
                             queue: batch
@@ -296,7 +372,10 @@ impl Worker {
     pub fn stats(&self) -> WorkerStats {
         let counters = &self.sender.counters;
         let running = !self.thread.is_finished();
-        let started = *counters.inference_started.lock().unwrap();
+        let (started, batching) = {
+            let progress = counters.progress.lock().unwrap();
+            (progress.inference_started, progress.batching)
+        };
         WorkerStats {
             // A panic drops the receiver and its queued jobs without inference.
             queued: if running {
@@ -311,6 +390,7 @@ impl Worker {
                 Some(started) if running => started.elapsed(),
                 _ => Duration::ZERO,
             },
+            batching,
         }
     }
 
@@ -361,18 +441,35 @@ fn join(thread: JoinHandle<()>) -> Result<(), Error> {
         .map_err(|_| Error::new("inference worker panicked"))
 }
 
+/// The queue and its clock. Tests replace both.
+trait Inbox {
+    fn ready(&self) -> Option<Job>;
+    /// Wait for a job until `wait` has passed since `start`.
+    fn within(&self, start: Instant, wait: Duration) -> Option<Job>;
+}
+
+impl Inbox for Receiver<Job> {
+    fn ready(&self) -> Option<Job> {
+        self.try_recv().ok()
+    }
+
+    fn within(&self, start: Instant, wait: Duration) -> Option<Job> {
+        self.recv_timeout(wait.checked_sub(start.elapsed())?).ok()
+    }
+}
+
 // Once a stream repeats, hold that window for the next batch. Later
 // windows must observe the model state written by the current inference.
 fn fill_batch(
-    rx: &Receiver<Job>,
+    inbox: &impl Inbox,
     batch: &mut Vec<Job>,
     limit: usize,
-    wait: Duration,
+    batching: Batching,
 ) -> Option<Job> {
     while batch.len() < limit {
-        let next = rx.try_recv().ok().or_else(|| {
-            let left = wait.checked_sub(batch[0].arrival.elapsed())?;
-            rx.recv_timeout(left).ok()
+        let next = inbox.ready().or_else(|| {
+            (batch.len() < batching.target)
+                .then(|| inbox.within(batch[0].arrival, batching.wait))?
         })?;
         if batch.iter().any(|job| Arc::ptr_eq(&job.state, &next.state)) {
             return Some(next);
@@ -390,9 +487,11 @@ mod tests {
     #[test]
     fn observed_worker_tracks_streams_errors_and_final_delivery() {
         let worker = Worker::start_with_metrics(
+            1024,
             TelemetryMode::Callback,
             2,
             Duration::from_secs(1),
+            None,
             |_| Err(Error::new("model failure")),
             |batch| assert!(batch.timing.is_none()),
         )
@@ -459,6 +558,274 @@ mod tests {
         assert_eq!(batches[1].tokens, [3, 4, 5]);
         assert_eq!(batches[1].scores.as_ref().unwrap(), &[2.0, 1.0, 2.0]);
         assert_eq!(a.submit(6, &pcm), Err(SubmitError::Closed));
+    }
+
+    #[test]
+    fn a_budget_is_short_and_excludes_a_fixed_wait() {
+        for (budget, wait, expected) in [
+            (0, 0, "latency budget must be up to 32 ms"),
+            (33, 0, "latency budget must be up to 32 ms"),
+            (10, 1, "set either a latency budget or a maximum wait"),
+        ] {
+            let mut config = WorkerConfig::new("no-such-runtime", "no-such-model");
+            config.latency_budget = Some(Duration::from_millis(budget));
+            config.max_wait = Duration::from_millis(wait);
+            let error = Worker::new(config, |_| {}).err();
+            assert_eq!(error, Some(Error::new(expected)));
+        }
+    }
+
+    // The scheduler on a simulated clock. Each batch records when it started
+    // and ended, and the arrival of its windows, all since the epoch.
+    struct Simulation {
+        epoch: Instant,
+        now: std::cell::Cell<Instant>,
+        coming: std::cell::RefCell<std::collections::VecDeque<Job>>,
+    }
+
+    struct Ran {
+        arrivals: Vec<Duration>,
+        start: Duration,
+        end: Duration,
+        batching: Batching,
+    }
+
+    impl Inbox for Simulation {
+        fn ready(&self) -> Option<Job> {
+            let mut coming = self.coming.borrow_mut();
+            let arrived = coming.front()?.arrival <= self.now.get();
+            arrived.then(|| coming.pop_front())?
+        }
+
+        fn within(&self, start: Instant, wait: Duration) -> Option<Job> {
+            let next = self.coming.borrow().front().map(|job| job.arrival);
+            let wake = next.map_or(start + wait, |next| next.min(start + wait));
+            self.now.set(wake.max(self.now.get()));
+            self.ready()
+        }
+    }
+
+    const MS: Duration = Duration::from_millis(1);
+    const BUDGET: Duration = Duration::from_millis(10);
+
+    // Windows of `calls` with their own phase and up to 4 ms of jitter.
+    fn calls(calls: usize, from: u64, to: u64) -> Vec<(usize, Duration)> {
+        let mut random = crate::random(calls as u64 + from);
+        (0..calls)
+            .flat_map(|call| {
+                let phase = random(32_000) as u64;
+                (from * 1000 + phase..to * 1000)
+                    .step_by(32_000)
+                    .map(|at| (call, Duration::from_micros(at + random(4_000) as u64)))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    // `windows` holds pairs of stream and arrival. `cost` gets the batch size.
+    fn simulate(
+        mut windows: Vec<(usize, Duration)>,
+        budget: Option<Duration>,
+        cost: impl Fn(usize) -> Duration,
+    ) -> Vec<Ran> {
+        windows.sort_by_key(|window| window.1);
+        let epoch = Instant::now();
+        let streams = 1 + windows.iter().map(|window| window.0).max().unwrap();
+        let states: Vec<_> = (0..streams).map(|_| Arc::default()).collect();
+        // A call is open from its first window until 32 ms after its last.
+        let mut spans = vec![(epoch + Duration::from_secs(3600), epoch); streams];
+        for (stream, at) in &windows {
+            let (from, to) = spans[*stream];
+            spans[*stream] = (from.min(epoch + *at), to.max(epoch + *at + 32 * MS));
+        }
+        let open = |now| {
+            let open = spans
+                .iter()
+                .filter(|(from, to)| (*from..=*to).contains(&now));
+            open.count().clamp(1, MAX_BATCH)
+        };
+        let jobs = windows.iter().map(|(stream, at)| Job {
+            state: Arc::clone(&states[*stream]),
+            pcm: Box::default(),
+            token: 0,
+            arrival: epoch + *at,
+        });
+        let inbox = Simulation {
+            epoch,
+            now: epoch.into(),
+            coming: std::cell::RefCell::new(jobs.collect()),
+        };
+        let mut adaptive = budget.map(Adaptive::new);
+        let mut ran = Vec::new();
+        let mut pending = None;
+        let forever = Duration::from_secs(3600);
+        while let Some(first) = pending.take().or_else(|| inbox.within(epoch, forever)) {
+            let batching = adaptive.as_mut().map_or(
+                Batching {
+                    target: MAX_BATCH,
+                    ..Batching::default()
+                },
+                |a| a.plan(first.arrival, inbox.now.get(), open(inbox.now.get())),
+            );
+            let mut batch = vec![first];
+            pending = fill_batch(&inbox, &mut batch, MAX_BATCH, batching);
+            let start = inbox.now.get();
+            let took = cost(batch.len());
+            inbox.now.set(start + took);
+            if let Some(adaptive) = &mut adaptive {
+                batch.iter().for_each(|job| adaptive.arrived(job.arrival));
+                adaptive.inferred(took);
+            }
+            ran.push(Ran {
+                arrivals: batch.iter().map(|job| job.arrival - inbox.epoch).collect(),
+                start: start - inbox.epoch,
+                end: start + took - inbox.epoch,
+                batching,
+            });
+        }
+        assert_eq!(
+            ran.iter().map(|b| b.arrivals.len()).sum::<usize>(),
+            windows.len(),
+            "every window runs once"
+        );
+        ran
+    }
+
+    fn model(size: usize) -> Duration {
+        Duration::from_micros(200 + 40 * size as u64)
+    }
+
+    // The longest time from submission to score, after the first second.
+    fn slowest(ran: &[Ran]) -> Duration {
+        ran.iter()
+            .filter(|batch| batch.start > 1000 * MS)
+            .map(|batch| batch.end - batch.arrivals[0])
+            .max()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_budget_shares_more_work_without_delaying_a_few_calls() {
+        for load in [1, 2, 8, 16, 32, 64] {
+            let ready = simulate(calls(load, 0, 8000), None, model);
+            let ran = simulate(calls(load, 0, 8000), Some(BUDGET), model);
+            let share = ran.len() as f64 / ready.len() as f64;
+            assert!(slowest(&ran) <= BUDGET, "{load}: {:?}", slowest(&ran));
+            if load <= 2 {
+                assert!(ran.iter().all(|batch| batch.batching.wait.is_zero()));
+                assert_eq!(slowest(&ran), slowest(&ready));
+            } else {
+                assert!(share < 0.6, "{load} calls: {share}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_wait_follows_rising_and_falling_load() {
+        let mut windows = calls(1, 0, 9000);
+        windows.extend(calls(40, 3000, 6000).iter().map(|w| (w.0 + 1, w.1)));
+        let ran = simulate(windows, Some(BUDGET), model);
+        let waits = |from: u32, to: u32| {
+            ran.iter()
+                .filter(move |batch| batch.start >= from * MS && batch.start < to * MS)
+                .map(|batch| batch.batching.reason)
+        };
+        assert!(waits(1000, 3000).all(|reason| reason == BatchReason::Sparse));
+        assert!(waits(3500, 6000).all(|reason| reason == BatchReason::Collecting));
+        assert!(waits(7000, 9000).all(|reason| reason == BatchReason::Sparse));
+        assert!(slowest(&ran) <= BUDGET);
+    }
+
+    #[test]
+    fn calls_that_hang_up_or_rejoin_change_the_wait_at_once() {
+        // One call stays. Sixteen hang up at 3 s, and as many others join at 6 s.
+        let mut windows = calls(1, 0, 9000);
+        for (first, from) in [(1, 0), (17, 6000)] {
+            let others = calls(16, from, from + 3000);
+            windows.extend(others.iter().map(|w| (w.0 + first, w.1)));
+        }
+        let ran = simulate(windows, Some(BUDGET), model);
+        let between = |from: u32, to: u32| {
+            ran.iter()
+                .filter(move |batch| batch.start >= from * MS && batch.start < to * MS)
+        };
+        // The arrival rate still remembers the calls that left. Nobody waits
+        // for them, because they are not open any more.
+        assert!(between(3040, 6000).count() > 80);
+        assert!(between(3040, 6000).all(|batch| batch.batching.wait.is_zero()));
+        for (from, to) in [(1000, 2990), (6500, 8990)] {
+            assert!(between(from, to).all(|batch| batch.batching.target > 1));
+        }
+        assert!(slowest(&ran) <= BUDGET);
+    }
+
+    #[test]
+    fn a_burst_fills_batches_at_once() {
+        // Thirty calls that all send in the same instant.
+        let windows = (0..200)
+            .flat_map(|tick| (0..30).map(move |call| (call, tick * 32 * MS)))
+            .collect();
+        let ran = simulate(windows, Some(BUDGET), model);
+        for tick in ran.chunks(4) {
+            let sizes: Vec<_> = tick.iter().map(|batch| batch.arrivals.len()).collect();
+            assert_eq!(sizes, [8, 8, 8, 6]);
+            assert_eq!(tick[2].end - tick[0].arrivals[0], 3 * model(8));
+        }
+        // The rest cannot know that nobody else follows. It costs the budget.
+        assert_eq!(ran.last().unwrap().batching.reason, BatchReason::Collecting);
+        assert!(slowest(&ran) <= BUDGET);
+    }
+
+    #[test]
+    fn a_slow_model_is_never_delayed_further() {
+        for cost in [12 * MS, 40 * MS] {
+            let ran = simulate(calls(4, 0, 4000), Some(BUDGET), |_| cost);
+            for pair in ran.windows(2).skip(16) {
+                assert_eq!(pair[1].batching.reason, BatchReason::Late);
+                let ready = pair[0].end.max(pair[1].arrivals[0]);
+                assert_eq!(pair[1].start, ready);
+            }
+        }
+    }
+
+    #[test]
+    fn no_window_waits_longer_than_the_collection_limit() {
+        for seed in 0..200 {
+            let mut random = crate::random(seed);
+            let mut windows = Vec::new();
+            for call in 0..1 + random(40) {
+                // A call joins, stalls, catches up and leaves at random.
+                let mut at = random(2_000_000) as u64;
+                for _ in 0..random(100) {
+                    at += [32_000, 32_000, 31_000, 0, 200_000][random(5)];
+                    windows.push((call, Duration::from_micros(at)));
+                }
+            }
+            if windows.is_empty() {
+                continue;
+            }
+            let slow = random(4) == 0;
+            let cost = |size| if slow { 20 * MS } else { model(size) };
+            let ran = simulate(windows, Some(BUDGET), cost);
+            let mut free = Duration::ZERO;
+            for batch in &ran {
+                // The worker is idle by choice only until this moment.
+                let limit = batch.arrivals[0] + batch.batching.wait;
+                assert!(batch.start <= limit.max(free), "seed {seed}");
+                assert!(batch.batching.wait < BUDGET, "seed {seed}");
+                free = batch.end;
+            }
+        }
+    }
+
+    #[test]
+    fn one_stream_faster_than_real_time_is_not_held_back() {
+        let windows = (0..2000).map(|i| (0, i * MS / 2)).collect();
+        let ran = simulate(windows, Some(BUDGET), model);
+        assert!(
+            ran.iter()
+                .all(|batch| batch.end - batch.arrivals[0] == model(1))
+        );
     }
 
     #[test]
@@ -664,10 +1031,14 @@ mod tests {
         let mut random = crate::random(seed);
         let limit = 1 + random(MAX_BATCH);
         let wait = Duration::from_micros([0, 50, 500][random(3)]);
+        let budget = (random(3) == 0).then(|| Duration::from_millis(1));
         let (tx, rx) = channel();
-        let pool = Worker::start(
+        let pool = Worker::start_with_metrics(
+            1024,
+            TelemetryMode::Off,
             limit,
             wait,
+            budget,
             move |batch| {
                 assert!(batch.len() <= limit);
                 if random(100) == 0 {

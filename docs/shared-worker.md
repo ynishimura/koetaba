@@ -54,12 +54,17 @@ SIGTERM and Ctrl-C stop it. Windows that it already accepted get their
 scores first. After a crash, the next worker replaces the socket that was left
 behind. It refuses to replace a worker that still runs.
 
-| Option | Default | What it limits |
+| Option | Default | Meaning |
 | --- | ---: | --- |
 | `--max-clients` | 64 | Calls connected at the same time. |
 | `--idle-timeout` | 300 | Seconds without audio before the worker drops a call. |
 | `--timeout` | 5 | Seconds to receive a started window, to score it and to deliver the score. Also the longest shutdown. |
+| `--sample-rate` | 16000 | Rate of every call, 16000 or [8000](models.md#8-khz-audio). Clients pass the same value to `RemotePool(path, sample_rate=8000)`. |
 | `--max-batch-size`, `--max-wait-us` | 8, 0 | The same as in [`VadPool`](api.md#vadpool). |
+| `--latency-budget-ms` | | Let the worker [choose the wait](tuning.md#let-the-pool-choose) within this time, up to 32. Not together with `--max-wait-us`. |
+
+The same worker comes as a [container image](../docker/README.md) with a
+readiness check, for hosts where every process runs in a container.
 
 ## Connect
 
@@ -105,7 +110,7 @@ when the call ends. An interrupted connection still raises `StreamClosed`.
 | `InferenceError` | Yes, but the history did not advance. | Check the model. The stream still works. |
 | `PoolClosed` | No. Nothing listens on the socket, or it did not answer. | Try again later, or use another detector for this call. |
 | `StreamClosed` | Unknown. The connection ended, or the score took too long. | Open a new stream and continue with the next audio. |
-| `IncompatibleWorker` | No. The two sides speak different protocol versions. | Install the same Koetaba version on both sides. |
+| `IncompatibleWorker` | No. The two sides speak different protocol versions or use different sample rates. | The message says which. Install the same Koetaba version on both sides, or pass the same rate. |
 
 A client never sends a window twice by itself. A new connection always starts
 without history, so the worker cannot mix two calls.
@@ -114,14 +119,69 @@ If the model gets stuck or the inference thread crashes, `koetaba serve` ends
 with status 1 so that its supervisor can start a new one. Every client then
 gets `StreamClosed`.
 
+The [recovery example](../examples/recovery/README.md) has a supervisor that
+also replaces a worker that hangs. It moves calls to stock Silero during an
+outage and gives new calls the worker again when it is stable.
+
+## Watch the load
+
+```console
+$ koetaba status ~/.koetaba/vad.sock
+ready  12 of 64 calls, 0 windows waiting
+since the start  48211 windows scored, 0 refused by a full queue. Connections: 0 refused, 2 idle, 1 stalled, 0 rejected
+```
+
+The exit status is 0 when the worker can score windows, so a supervisor can
+use the command as a readiness check. It takes no place from a call and works
+when the worker is full. `--json` prints the same numbers for a program, and
+`await RemotePool(path).stats()` returns them as `WorkerStats`.
+
+| Field | Meaning |
+| --- | --- |
+| `clients`, `max_clients` | Calls that have a place, and how many there are |
+| `refused` | Connections turned away because the worker was full |
+| `idle` | Calls dropped after `--idle-timeout` without audio |
+| `stalled` | Connections dropped after `--timeout`: the client stopped in the middle of a message or did not read its score, or the score took too long |
+| `rejected` | Connections that sent something other than this protocol |
+| `pool` | [`PoolStats`](guide.md#monitor-a-pool) of the worker's pool |
+
+These are totals. The worker does not record which call or process it was.
+
+## Overload
+
+Every place in the worker is bounded, so one client cannot hold up the others.
+
+| What a client does | What happens |
+| --- | --- |
+| Sends windows faster than real time | The worker reads its next window after it has answered the last one. One call never has more than one window in the queue. |
+| Connects beyond `--max-clients` | It gets `QueueFull`. Admitted calls keep their places. When twice as many connections are open, the worker closes new ones without an answer, which a client sees as `PoolClosed`. |
+| Connects and sends nothing, or half a message | The worker drops it after `--timeout`. A connection takes no place before its hello. |
+| Does not read its scores | The worker stops scoring its audio, then drops it after `--timeout`. |
+| Reconnects in a loop | Each connection starts without history and gets no earlier score. |
+
+At worst a window waits for one window of every other call. Choose
+`--max-clients` so that this many windows still fit your latency budget.
+
+Tell these cases apart before you restart anything.
+
+| What you see | Cause | What helps |
+| --- | --- | --- |
+| `QueueFull`, `refused` or `pool.queue_full` rises | Overload | Fewer calls, or another worker. A restart drops the calls that work. |
+| `stalled` rises, `koetaba status` says ready | Slow clients | Look at the clients. |
+| `koetaba status` fails several times in a row | The worker is gone or stuck | Restart it. |
+
+`benchmarks/pipecat/overload.py` runs eight healthy calls next to processes
+that do all of this at once, and fails if a healthy call loses a window or
+waits longer than its budget.
+
 ## Run it inside your own process
 
 ```text
 serve(path, pool, *, max_clients=64, idle_timeout=300.0, timeout=5.0)
 ```
 
-`async with koetaba.shared.serve(path, pool):` accepts clients until the block
-ends. The pool can serve local streams at the same time. If the pool fails,
+`async with koetaba.shared.serve(path, pool) as worker:` accepts clients until
+the block ends. `worker.stats()` returns `WorkerStats`. The pool can serve local streams at the same time. If the pool fails,
 the block is cancelled and an `ExceptionGroup` with `PoolClosed` leaves it.
 
 ## Who can connect
@@ -146,10 +206,14 @@ one call.
 | Request | sequence (u32), flags (u8), size in bytes (u16), PCM16LE |
 | Reply | sequence (u32), status (u8), score (f32) |
 
-- The sample rate is 16,000 and a window has 512 samples, so the size is 1,024.
+- A window has 512 samples at 16,000 Hz and 256 at 8,000 Hz, so the size is
+  1,024 or 512. The worker accepts the rate of its pool only.
 - Sequences start at 0 and count every request, including failed ones. A client
   waits for the reply before it sends the next request.
 - Flag 1 forgets the earlier audio before scoring. The first request needs it.
 - Status 0 is success, 1 a full queue or worker, 2 a failed inference and 3 a
   request that this worker does not support. The worker closes the connection
   after status 3, and after status 1 in its hello.
+- A hello with sample rate 0 and 0 samples asks for the statistics. After its
+  own hello the worker sends their size in bytes (u16) and a JSON object with
+  the fields above, then closes the connection.

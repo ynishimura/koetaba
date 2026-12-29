@@ -139,7 +139,10 @@ digests, the initial PSS, worker counters and both p99 measurements.
 
 ## Reproduce the final build
 
-Follow the [Linux setup](LINUX.md#reproduce) with the current wheels.
+The measured build is commit `25d0e7d`, before integrating the shared
+client with the 8 kHz and worker status changes on main. Build both
+wheels from that commit for the recorded source digests. Follow the
+[Linux setup](LINUX.md#reproduce) and use a fresh folder for new builds.
 Keep the controller on CPUs 1–2 for the one-vCPU replay or 8–9 for
 the eight-vCPU replay. The driver sets those masks. Run sequentially
 with fresh output directories. The previous and intermediate builds
