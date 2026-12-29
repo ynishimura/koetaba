@@ -1,0 +1,114 @@
+# Build the Go SDK archives and use each one as an application would.
+# A bindings/go/v* tag also publishes them. See RELEASING.md.
+name: Go SDK
+
+on:
+  push:
+    tags: ["bindings/go/v*"]
+  pull_request:
+    paths:
+      - .github/workflows/go.yml
+      - Cargo.*
+      - src/**
+      - bindings/go/**
+      - integrations/livekit-go/**
+      - examples/go/**
+      - scripts/*-go*
+      - scripts/third-party-licenses
+      - scripts/zig-cc-2.28
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_AUTO_INSTALL: "false"
+
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, runtime: linux-x64, library: libonnxruntime.so }
+          - { os: ubuntu-24.04-arm, runtime: linux-aarch64, library: libonnxruntime.so }
+          - { os: macos-15, runtime: osx-arm64, library: libonnxruntime.dylib }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Match the tag with the crate version
+        if: github.ref_type == 'tag'
+        run: grep -Fqx "version = \"${GITHUB_REF_NAME#bindings/go/v}\"" Cargo.toml
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: go uv
+          cache: false
+      - name: Build on Linux for glibc 2.28
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libopus-dev
+          mise install zig@0.14.1
+          mise x zig@0.14.1 -- ./scripts/package-go --glibc-2-28 dist
+      - name: Build on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install opus
+          ./scripts/package-go dist
+      - name: Get the runtime and model as in docs/models.md
+        env:
+          RUNTIME: onnxruntime-${{ matrix.runtime }}-1.32.0
+          LIBRARY: ${{ matrix.library }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$RUNTIME.tgz" | tar xz
+          curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
+          echo "ORT_LIBRARY=$PWD/$RUNTIME/lib/$LIBRARY" >> "$GITHUB_ENV"
+          echo "SILERO_MODEL=$PWD/silero_vad.onnx" >> "$GITHUB_ENV"
+      - run: ./scripts/check-go-sdk dist/*.tar.gz
+      - name: Add this revision to a new module and run the example
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.ref_name }}
+          # Keep revisions under test out of the public module proxy.
+          GOPROXY: direct
+          GONOSUMDB: "*"
+        run: |
+          app=$RUNNER_TEMP/app
+          mkdir "$app"
+          cp examples/go/main.go "$app"
+          tar -xzf dist/*.tar.gz -C "$app"
+          go -C "$app" mod init example.com/app
+          go -C "$app" get "github.com/ynishimura/koetaba/bindings/go@${REF#bindings/go/}"
+          KOETABA_LIBRARY=$(ls "$app"/koetaba-go/lib/*) go -C "$app" run . "$ORT_LIBRARY" "$SILERO_MODEL"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-sdk-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: sdk
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: go-sdk-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest=false \
+            --title "Go SDK ${GITHUB_REF_NAME#bindings/go/}" \
+            --notes "Prebuilt libraries for the Go SDK. [Install it](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/bindings/go/README.md#install) without Rust."
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

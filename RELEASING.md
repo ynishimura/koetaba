@@ -36,7 +36,7 @@ series that the example supports.
 
 1. Set the same version in `Cargo.toml`, `bindings/python/Cargo.toml` and
    `bindings/python/pyproject.toml`. Keep the Python binding crate private.
-   Run `cargo check` to update `Cargo.lock`.
+   Run `cargo check` here and in `bindings/go` to update both lockfiles.
 2. Move the changelog entries under `## <version>`. Name every requirement
    that the version does not meet.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
@@ -51,6 +51,18 @@ series that the example supports.
    from PyPI on each platform, and the documentation site is deployed. You can
    also run that check by hand. A `v*` tag cannot be moved or deleted. To fix a
    failed release, use the next version.
+
+## The Go SDK
+
+Update the version in the [Go readme](bindings/go/README.md#install) and the
+changelog. After the crate of that version is out, tag the merged commit
+`bindings/go/v<version>`. **The tag itself publishes the Go module.** Anyone can
+`go get` it at once, and the public module proxy keeps it for good. Check that
+[`go.yml`](.github/workflows/go.yml) passed on the pull request first.
+
+The tag runs the same checks again. After approval, it adds the archives to a
+GitHub Release of their own. Until then the readme's download link fails.
+Follow the readme in a new module once the release is out.
 
 ## Supporting a new Pipecat release
 

@@ -180,8 +180,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Go and LiveKit
 
-- The experimental [Go SDK](bindings/go/README.md) builds with Go and cgo.
-  Use a prebuilt library at runtime without installing Rust. The
+- Add the experimental [Go SDK](bindings/go/README.md#install) with
+  `go get github.com/ynishimura/koetaba/bindings/go`. It builds with cgo and
+  loads a prebuilt library, so you do not need Rust. The
   [Go example](examples/go/README.md#feed-short-frames-from-an-rtc-track)
   accepts 10 ms and 20 ms PCM packets per track.
 - Forward Opus packets from your existing LiveKit room to the

@@ -12,8 +12,10 @@ Use Go 1.24 or newer with cgo, a C compiler and libopus headers and library.
 The macOS arm64 build checks Homebrew's default prefix. Set `CGO_CFLAGS`
 and `CGO_LDFLAGS` for a different prefix. At runtime use trusted absolute
 paths to the Koetaba library, ONNX Runtime library and compatible Silero
-model. The local SDK archive includes the Koetaba library for its host.
+model. The [Go SDK archive](../../bindings/go/README.md#install) includes the
+Koetaba library and this adapter.
 
+The adapter has no release tag yet, so `go get` cannot add it by version.
 In your application's module, set `KOETABA_DIR` to the absolute path of the
 unpacked `koetaba-go` folder or checkout. Go uses the main module's
 replacements, so specify both paths there.

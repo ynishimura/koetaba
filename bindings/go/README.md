@@ -4,47 +4,41 @@ Import `github.com/ynishimura/koetaba/bindings/go` as package `koetaba`.
 Each worker owns one Rust CPU inference thread and one ONNX Runtime
 session. Each stream has separate audio history and recurrent state.
 
-## Use a prebuilt SDK
+## Install
 
-Use Go 1.24 or newer with cgo enabled and a C compiler on macOS or Linux.
-The Go module builds without Rust or any Koetaba binary. It loads the
-shared library when you create the first worker. Use a trusted archive
-matching your OS and CPU. Private builds have been exercised on
-macOS arm64 and on Linux arm64 and amd64 with glibc. Choose
-`linux-amd64` for an x86_64 Linux guest, including on an Intel Mac.
-
-Verify the checksum against a trusted copy and extract the archive. This
-example assumes a macOS arm64 build. Substitute your filename on Linux.
+Use Go 1.24 or newer with cgo and a C compiler, on Linux (x86_64 or ARM64,
+glibc 2.28 or newer) or macOS on Apple silicon. Rust is not needed. In your
+application's module, add the package:
 
 ```sh
-archive=koetaba-go-0.1.0-darwin-arm64.tar.gz
+go get github.com/ynishimura/koetaba/bindings/go@v0.1.0
+```
+
+The package loads a native library when you create the first worker.
+Download the [release archive](https://github.com/ynishimura/koetaba/releases/tag/bindings/go/v0.1.0)
+of the same version for your platform:
+
+```sh
+release=https://github.com/ynishimura/koetaba/releases/download/bindings/go/v0.1.0
+archive=koetaba-go-0.1.0-$(go env GOOS)-$(go env GOARCH).tar.gz
+curl -fL -O "$release/$archive" -O "$release/$archive.sha256"
 shasum -a 256 -c "$archive.sha256"
 tar -xzf "$archive"
-export KOETABA_DIR="$PWD/koetaba-go"
-case "$(uname -s)" in
-    Darwin) export KOETABA_LIBRARY="$KOETABA_DIR/lib/libkoetaba_go.dylib" ;;
-    Linux)  export KOETABA_LIBRARY="$KOETABA_DIR/lib/libkoetaba_go.so" ;;
-esac
+export KOETABA_LIBRARY="$(ls "$PWD"/koetaba-go/lib/*)"
 ```
 
-The [included demo](BUNDLE.md) runs offline with your own model and ONNX
-Runtime library. Keep the Koetaba shared library alongside your deployment.
-For process-specific configuration, use
-`NewWorkerWithLibrary(library, runtime, model, streams)` with an absolute
-path. The loader checks ABI version 1 and its required symbols. A new
-native library requires a process restart. Never accept paths from callers.
+Then [get ONNX Runtime and the Silero model](../../docs/models.md#with-rust-go-or-your-own-runtime)
+and run the [example below](#score-audio).
 
-In your application's module directory, add the local dependency:
+Deploy the library with your executable. `NewWorkerWithLibrary(library, runtime, model, streams)`
+takes its absolute path instead of `KOETABA_LIBRARY`. The loader checks ABI
+version 1 and its required symbols. A new native library requires a process
+restart. Never accept paths from callers.
 
-```sh
-go mod edit -require=github.com/ynishimura/koetaba/bindings/go@v0.0.0
-go mod edit -replace="github.com/ynishimura/koetaba/bindings/go=$KOETABA_DIR/bindings/go"
-```
-
-Add the import before running `go mod tidy`. The [two-stream example](../../examples/go/main.go)
-uses this arrangement with a relative path in its [go.mod](../../examples/go/go.mod).
-For LiveKit Opus packets, use the [track adapter](../../integrations/livekit-go/README.md)
-with your application's existing RTP reader.
+The archive also has the Go source and a demo for
+[building without network access](BUNDLE.md). For LiveKit Opus packets, use the
+[track adapter](../../integrations/livekit-go/README.md) with your
+application's existing RTP reader.
 
 ## Monitoring
 
@@ -150,13 +144,14 @@ go test -race -count=1 ./...
 go vet ./...
 ```
 
-## Produce a private archive
+## Build an archive
 
-Maintainers need Rust and uv on the target machine. Run
+[The Go workflow](../../.github/workflows/go.yml) builds the released archives.
+To build one yourself, you need Rust and uv on the target machine. Run
 `./scripts/package-go` from the repository root. The archive and checksum
 land in `target/go-dist/`. The archive includes the SDK source, adapter,
 PCM example, host library and licenses. It excludes model weights, ONNX
-Runtime, libopus, credentials and recordings. There is no upload step.
+Runtime, libopus, credentials and recordings.
 
 For the Linux amd64 build, put Zig (tested with 0.14.1) and GNU
 `readelf` on the Linux build host's PATH. Run
