@@ -98,7 +98,16 @@ system timer.
 koetaba benchmark --calls 1,16,64 --policies ready,wait1000us,wait3000us,budget10ms
 ```
 
-<!-- measured -->
+In [short trials on two machines](benchmarks.md#fixed-waits-and-latency-budgets)
+a budget gave a lone call its score 2 to 3 ms sooner than a fixed 3 ms wait, and
+cost about the same CPU time from 32 calls. With 8 and 16 calls a budget of
+10 ms saved a little more CPU time and made the reply p99 6 ms longer.
+
+| Your load | Start with |
+| --- | --- |
+| Few calls, or latency matters most | No wait, the default |
+| Many calls at all times | A fixed `max_wait_us`, which is easier to predict |
+| Sometimes one call, sometimes many | A budget. Measure 5 ms before 10 ms. |
 
 ## Event loop
 
