@@ -131,7 +131,7 @@ jobs:
         with:
           name: sdist
       - shell: bash
-        run: mkdir source && tar xzf koetaba-*.tar.gz -C source --strip-components 1
+        run: mkdir source dist && tar xzf koetaba-*.tar.gz -C source --strip-components 1
       - name: Keep build paths out of native diagnostics
         shell: bash
         run: |
