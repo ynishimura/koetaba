@@ -28,6 +28,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Not after a push, because it takes a quarter of an hour.
+  monitoring:
+    if: >-
+      github.repository == 'ynishimura/koetaba' &&
+      github.repository_id == '1516178804' &&
+      github.event.repository.private == false &&
+      github.event_name != 'push' &&
+      (github.event_name != 'pull_request' ||
+       (github.event.pull_request.head.repo.id == github.event.repository.id &&
+        github.event.pull_request.user.login == github.repository_owner))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: uv
+          cache: false
+      - name: Install the wheel of this checkout with both exporters
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libjpeg-dev zlib1g-dev
+          ./scripts/package target/monitoring
+          uv sync --project examples/observability --locked --python 3.13
+          uv pip install --no-deps --no-index --python examples/observability/.venv target/monitoring/*.whl
+      - name: Compare telemetry, both exporters and the earlier dual path
+        run: |
+          mkdir results
+          assets=(benchmarks/pipecat/.venv/lib/python3*/site-packages)
+          {
+            echo '## Cost of monitoring one pool on a shared runner'
+            echo 'Median of seven rounds, with the paired change and its range.'
+            echo
+            examples/observability/.venv/bin/python -I examples/observability/overhead.py \
+              "${assets[0]}"/onnxruntime/capi/libonnxruntime.so.* \
+              "${assets[0]}/pipecat/audio/vad/data/silero_vad.onnx" \
+              --json results/overhead.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monitoring-overhead-${{ github.run_id }}-${{ github.run_attempt }}
+          path: results/overhead.json
+          if-no-files-found: error
+          retention-days: 90
+
   compare:
     if: >-
       github.repository == 'ynishimura/koetaba' &&

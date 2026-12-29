@@ -29,6 +29,10 @@ step() {
             actionlint
             zizmor --offline --quiet --min-severity medium .github
             ;;
+        alerts)
+            promtool check rules --lint-fatal examples/observability/alerts.yml
+            promtool test rules examples/observability/alerts.test.yml
+            ;;
         speech)
             if [ ! -s "$bench/.audio/in.raw" ] || [ ! -s "$bench/.audio/out.raw" ]; then
                 "$bench/prepare.sh"

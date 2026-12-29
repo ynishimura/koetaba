@@ -10,6 +10,7 @@ task.output = "summary" # One line for a pass, everything for a failure
 # Python and maturin come from the uv lockfiles.
 [tools]
 actionlint = "1.7.12"
+"aqua:prometheus/prometheus" = "3.17.0" # promtool
 cargo-audit = "0.22.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 go = "1.24.13" # The oldest series that examples/go supports
@@ -43,7 +44,7 @@ run = ["mise install", "mise generate git-pre-commit --write --hook=pre-push --t
 
 [tasks.ci]
 description = "Run every check of a pull request that fits on one machine"
-depends = ["check", "pipecat", "site"]
+depends = ["check", "pipecat", "site", "alerts"]
 
 [tasks.check]
 description = "Run the quick checks, which need no speech or model"
@@ -213,6 +214,12 @@ description = "Build the documentation site and check its links"
 run = "scripts/site"
 sources = ["@group:repo"]
 outputs = ["target/site/site/**"]
+
+[tasks.alerts]
+description = "Check the example Prometheus rules and replay an outage"
+run = "scripts/ci alerts"
+sources = ["scripts/ci", "examples/observability/alerts*.yml"]
+outputs = []
 
 [tasks.figures]
 description = "Redraw the charts from the recordings"

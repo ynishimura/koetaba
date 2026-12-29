@@ -3,71 +3,68 @@
 Use [the metrics guide](../../docs/metrics.md) to wire up a Python pool,
 Rust worker or Go SDK application. Import [grafana.json](grafana.json) and
 select a Prometheus data source. The dashboard has ten panels and filters by
-job, instance and pool. Validate [the example rules](alerts.yml) with
-`promtool check rules examples/observability/alerts.yml` and run
-`promtool test rules examples/observability/alerts.test.yml` to check the five
-alerts and the 20 ms queue objective.
+job, instance and pool. `mise run alerts` validates [the example rules](alerts.yml)
+and [replays outages](alerts.test.yml) against them.
 
-## Scope of the recorded results
+## What monitoring costs
 
-The `both` mode here uses the original synchronous `register_opentelemetry`
-path. The numbers predate the [shared histogram producer](../../docs/metrics.md#shared-histograms-for-prometheus-and-opentelemetry).
-They do not estimate its CPU cost. Use `PoolMetricProducer` with a compatible
-reader to retain all three histograms in both backends without per-window
-Python SDK recording. The installed-wheel check compares every bucket.
+Seven rounds on a GitHub runner with 4 CPUs (Linux x86-64, Python 3.13), with
+64 calls in real time and one collection per second. Every value is a median.
+Changes compare the trials of one round, with the lowest and highest in
+brackets.
+
+| Mode | CPU µs/window | vs off | vs earlier path | Event loop µs/window | vs earlier path | Idle CPU ms/s | Peak MiB | Response p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No telemetry | 95.5 | | | 23.8 | | 0.08 | 83 | 2.35 |
+| Prometheus | 95.9 | +0.4% (−4.9 to +3.3) | | 23.8 | | 1.19 | 86 | 2.35 |
+| OpenTelemetry | 98.6 | +2.5% (+0.3 to +4.0) | | 25.1 | | 0.51 | 86 | 2.36 |
+| Both, earlier path | 122.0 | +24.9% (+16.5 to +28.6) | | 45.6 | | 1.66 | 88 | 2.44 |
+| **Both, shared histograms** | 98.7 | +1.5% (−1.1 to +5.8) | −18.9% (−20.3 to −12.1) | 24.9 | −45.0% (−47.3 to −41.4) | 1.34 | 88 | 2.36 |
+| … with slow exports | 97.0 | +0.6% (−0.5 to +4.1) | −19.8% (−21.2 to −14.7) | 24.8 | −45.1% (−48.7 to −41.2) | 1.40 | 88 | 2.35 |
+| … with failing exports | 97.1 | +0.6% (−5.6 to +5.2) | −19.5% (−23.1 to −13.7) | 24.2 | −45.2% (−48.3 to −43.1) | 1.36 | 88 | 2.35 |
+
+All modes except the first have the queue, inference and delivery histograms.
+The earlier path is `register_opentelemetry`, which calls the SDK three times
+per window on the event loop. [Shared histograms](../../docs/metrics.md#shared-histograms-for-prometheus-and-opentelemetry)
+use `PoolMetricProducer`, which reads the buckets that Prometheus reads.
+
+- With both backends, `PoolMetricProducer` used 12% to 20% less CPU time than
+  the earlier path in every round.
+- Next to no telemetry, its cost is close to the differences between rounds.
+  These trials cannot show a cost of 1% or tell the last three rows apart.
+- The exporters need 3 to 6 MiB, mostly for their packages. Attaching them took
+  less than 2 ms of CPU time.
+- Every window waited less than 20 ms for the model in all modes. The oldest
+  sample in an export was 1.0 seconds old, which is the sampling interval.
+
+Each trial fails unless all 19,968 windows succeed and every backend ends with
+one observation per window in each histogram. All modes returned the same scores.
+[The recording](overhead-linux.json) has every trial, the versions and the
+checksums of the model and the runtime.
+
+The numbers leave out OTLP encoding, HTTP and the backend. Collections were 15
+times as frequent as in a usual Prometheus setup, so the share of scrapes is
+smaller there. Runners are shared machines. Repeat the comparison with your own
+hardware, interval and load before sizing a service.
 
 ## Reproduce the comparison
 
-Build the wheel from the same revision and provide the trusted shared
-library and model paths. Use a fresh output directory.
+The workflow `Pipecat CPU comparison` runs it once a week and on request. To run it
+yourself, build the wheel from the same revision and provide the trusted shared
+library and model paths.
 
 ```sh
 ./scripts/package target/telemetry-dist
-uv sync --project examples/observability --locked --python 3.12
+uv sync --project examples/observability --locked --python 3.13
 python=examples/observability/.venv/bin/python
 uv pip install --no-deps --no-index --python "$python" target/telemetry-dist/*.whl
 "$python" -I examples/observability/check.py "$ORT_LIBRARY" "$SILERO_MODEL"
-"$python" -I examples/observability/overhead.py "$ORT_LIBRARY" "$SILERO_MODEL" > target/telemetry.json
+"$python" -I examples/observability/overhead.py "$ORT_LIBRARY" "$SILERO_MODEL" --json target/overhead.json
 ```
 
-On Linux the recorded run prefixed the final command with `taskset -c 6,7`.
-Choose CPUs available to your own process. All modes run in one process.
-Monitor registration, model loading and 32 warm-up waves per trial are
-outside the timed section. Each measured wave awaits eight simultaneous
-scores on separate streams, using deterministic generated PCM and a 1 ms
-maximum batch wait. The program rotates all five modes across ten rounds,
-with 1,000 waves per mode per round and one explicit refresh and scrape every
-250 waves for monitored modes. It includes serialization and in-memory SDK
-collection. It excludes network I/O, backend storage and the periodic timer.
-The comparison rejects incomplete work or a probability difference above
-0.000001 from the first trial. The disabled baseline uses the same new wheel.
-
-## Linux x86-64 measurement
-
-[Raw trials, medians, versions and asset checksums](overhead-linux.json)
-were captured on a shared Linux x86-64 environment reporting AMD EPYC 9V74,
-with CPython 3.12.16, ONNX Runtime 1.32.0, Prometheus client 0.27.0 and
-OpenTelemetry SDK 1.46.2. All 400,000 measured windows succeeded. Maximum
-absolute probability difference was zero.
-
-| Mode | Measurements | Median CPU µs/window | Median paired CPU change | Median windows/s | Median wave p99 (ms) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| off | No monitoring | 149.05 | baseline | 6,346 | 4.86 |
-| sampled | Prometheus, aggregate only | 140.14 | −3.68% | 6,975 | 4.35 |
-| prometheus | Prometheus with phase histograms | 148.82 | −1.93% | 6,526 | 4.71 |
-| aggregate | Detailed Prometheus, OTel with `latency=False` | 148.49 | −3.32% | 6,534 | 4.17 |
-| both | Both with phase histograms | 175.44 | +21.14% | 5,443 | 5.79 |
-
-The paired column is the median of ten same-round percentage differences
-against off. The JSON field `cpu_change_pct` instead compares the two
-independently computed mode medians. A wave p99 covers dispatch through
-completion of all eight scores. The CPU clock includes all process threads.
-
-The baseline alone ranged from 114 to 232 µs/window. Negative changes and
-small differences are within substantial host variability and do not show a
-speedup or prove near-zero overhead. Full synchronous OTel recording was
-expensive here. Use `latency=False` only if aggregate OpenTelemetry metrics
-are sufficient on the meter path. Repeat with your own
-hardware, collection interval and load before sizing a service. These short
-unpaced trials do not establish sustained capacity, individual request p99
-or an end-to-end service objective.
+Every trial is a new process. Its load starts after 32 windows per call for
+warm-up. Three idle seconds follow. The seven modes change places in every
+round. `check.py` compares each bucket, count and sum of both exporters
+over a known sequence with a cancelled caller, a model reset, concurrent
+collections and a shutdown. It also stops an exporter halfway, and follows two
+clients of one [shared worker](../../docs/metrics.md#shared-worker).

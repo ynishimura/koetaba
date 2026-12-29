@@ -70,3 +70,95 @@ tests:
         exp_alerts:
           - exp_labels: {instance: worker, pool: vad, severity: warning}
             exp_annotations: {summary: "VAD submissions rejected on worker (vad)"}
+  - name: Rejected windows raise an alert that clears after the load drops
+    interval: 15s
+    input_series:
+      - series: 'koetaba_pool_queue_full_windows_total{instance="worker",pool="vad"}'
+        values: '0x4 5+5x3 20x40'
+    alert_rule_test:
+      - alertname: KoetabaOverloaded
+        eval_time: 1m
+        exp_alerts: []
+      - alertname: KoetabaOverloaded
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: warning}
+            exp_annotations: {summary: "VAD submissions rejected on worker (vad)"}
+      - alertname: KoetabaOverloaded
+        eval_time: 8m
+        exp_alerts: []
+  # The worker stops with windows waiting at 1m. The service replaces it at 4m,
+  # and its counters start again from zero.
+  - name: A stopped worker is replaced
+    interval: 15s
+    input_series:
+      - series: 'koetaba_pool_worker_running{instance="worker",pool="vad"}'
+        values: '1x3 0x11 1x40'
+      - series: 'koetaba_pool_closed{instance="worker",pool="vad"}'
+        values: '0x56'
+      - series: 'koetaba_pool_sample_age_seconds{instance="worker",pool="vad"}'
+        values: '0.5x56'
+      - series: 'koetaba_pool_inflight_windows{instance="worker",pool="vad"}'
+        values: '2x3 9x11 2x40'
+      - series: 'koetaba_pool_windows_total{instance="worker",pool="vad"}'
+        values: '1000+100x3 1300x11 0+100x40'
+      - series: 'koetaba_pool_queue_full_windows_total{instance="worker",pool="vad"}'
+        values: '7x15 0x40'
+      - series: 'koetaba_pool_inference_error_windows_total{instance="worker",pool="vad"}'
+        values: '3x15 0x40'
+      - series: 'koetaba_pool_queue_seconds_bucket{instance="worker",pool="vad",le="0.02"}'
+        values: '1000+100x3 1300x11 0+50x40'
+      - series: 'koetaba_pool_queue_seconds_count{instance="worker",pool="vad"}'
+        values: '1000+100x3 1300x11 0+100x40'
+    alert_rule_test:
+      - alertname: KoetabaWorkerStopped
+        eval_time: 1m30s
+        exp_alerts: []
+      - alertname: KoetabaWorkerStopped
+        eval_time: 3m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: critical}
+            exp_annotations: {summary: "VAD worker stopped on worker (vad)"}
+      - alertname: KoetabaNoProgress
+        eval_time: 3m30s
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: critical}
+            exp_annotations: {summary: "Pending VAD windows without progress on worker (vad)"}
+      # Both clear once the new worker makes progress. Counters that went back
+      # to zero look neither like rejections nor like errors.
+      - alertname: KoetabaWorkerStopped
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: KoetabaNoProgress
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: KoetabaOverloaded
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: KoetabaInferenceErrors
+        eval_time: 5m
+        exp_alerts: []
+    promql_expr_test:
+      # The totals of the old worker do not hide what the new one does.
+      - expr: koetaba_pool:queue_within_20ms:ratio5m
+        eval_time: 13m
+        exp_samples:
+          - labels: 'koetaba_pool:queue_within_20ms:ratio5m{instance="worker",pool="vad"}'
+            value: 0.5
+  - name: A sampler that hangs and continues
+    interval: 15s
+    input_series:
+      - series: 'koetaba_pool_sample_age_seconds{instance="worker",pool="vad"}'
+        values: '0.5x3 10+15x7 0.5x20'
+    alert_rule_test:
+      - alertname: KoetabaSamplerStale
+        eval_time: 1m15s
+        exp_alerts: []
+      - alertname: KoetabaSamplerStale
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: warning}
+            exp_annotations: {summary: "VAD statistics are stale on worker (vad)"}
+      - alertname: KoetabaSamplerStale
+        eval_time: 4m
+        exp_alerts: []
