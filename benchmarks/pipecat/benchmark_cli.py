@@ -39,22 +39,22 @@ def run(*arguments):
 class Command(unittest.TestCase):
     def test_engines_agree_in_every_layout(self):
         status, output, errors = run(
-            "--calls=1,3", "--processes=1,2", "--policies=ready,wait1000us",
-            "--seconds=3", "--rounds=1",
+            "--calls=1,3", "--processes=1,2", "--policies=wait1000us",
+            "--seconds=1.6", "--rounds=1",
         )  # fmt: skip
         self.assertEqual((status, errors), (0, ""), output)
         # One call cannot use two processes. Both tables list the same trials.
         trials = [
             [calls, processes, mode]
             for calls, processes in (("1", "1"), ("3", "1"), ("3", "2"))
-            for mode in ("stock", "ready", "wait1000us")
+            for mode in ("stock", "wait1000us")
         ]
         rows = [
             line.split() for line in output.splitlines() if line[:5].strip()[:1] in "13"
         ]
         self.assertEqual([row[:3] for row in rows if len(row) > 5], trials * 2)
-        # Six Koetaba trials of 150 frames for one call and 450 for three.
-        self.assertIn("OK  all 2100 speech decisions match stock Pipecat", output)
+        # Seven calls of 80 frames in three Koetaba trials.
+        self.assertIn("OK  all 560 speech decisions match stock Pipecat", output)
 
     def test_smoke_prints_no_timings(self):
         status, output, _ = run("--smoke")

@@ -553,8 +553,8 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(caught.exception.exceptions[0], PoolClosed)
 
     async def test_replaced_pipelines_can_be_collected_while_pool_stays_open(self):
-        from measure import Call
-        from traffic import media
+        from koetaba._benchmark.server import Call
+        from koetaba._benchmark.traffic import media
 
         async def exercise(index):
             analyzer = pool.analyzer()
@@ -616,9 +616,9 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
 
 class CallSetup(unittest.IsolatedAsyncioTestCase):
     async def test_worker_wraps_only_the_stage(self):
-        from measure import Call
+        from koetaba._benchmark.server import Call
+        from koetaba._benchmark.traffic import media
         from pipecat.pipeline.base_pipeline import BasePipeline
-        from traffic import media
 
         call = Call(0, None)
         self.assertIsInstance(call.stage, BasePipeline)
@@ -630,11 +630,10 @@ class CallSetup(unittest.IsolatedAsyncioTestCase):
             await call.close()
 
     async def test_replacement_matches_nested_pipeline(self):
-        from compare import Trace
         from koetaba import SharedVADAnalyzer
-        from measure import Call, PipelineWorker
+        from koetaba._benchmark.server import Call, PipelineWorker, Trace
+        from koetaba._benchmark.traffic import media
         from pipecat.pipeline.pipeline import Pipeline
-        from traffic import media
 
         class Meter(Trace, SharedVADAnalyzer):
             def voice_confidence(self, buffer):
@@ -646,7 +645,7 @@ class CallSetup(unittest.IsolatedAsyncioTestCase):
 
         async def exercise(factory, direct):
             meter = Meter(pool)
-            with patch("measure.PipelineWorker", factory):
+            with patch("koetaba._benchmark.server.PipelineWorker", factory):
                 call = Call(7, meter, direct_vad=direct, turn_tracking=not direct)
             if factory is PipelineWorker:
                 self.assertIs(call.worker.pipeline.processors[1], call.stage)

@@ -25,9 +25,9 @@ def replay(enabled):
 
 class LocalCalls(unittest.TestCase):
     def test_hangup_releases_stock_session_before_cyclic_gc(self):
-        from measure import Call
+        from koetaba._benchmark.server import Call
+        from koetaba._benchmark.traffic import media
         from pipecat.audio.vad.silero import SileroVADAnalyzer
-        from traffic import media
 
         async def exercise():
             call = Call(0, SileroVADAnalyzer(), direct_vad=True, turn_tracking=False)

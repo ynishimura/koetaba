@@ -141,9 +141,9 @@ def evaluate(rows):
 
 
 async def server(pipe, args):
-    from compare import Trace
-    from measure import Call
-    from traffic import AUDIO, WARMUP, packets
+    from koetaba._benchmark.server import Call, Trace
+    from koetaba._benchmark.traffic import WARMUP, packets
+    from traffic import AUDIO
     from websockets.asyncio.server import serve
 
     # Keep the Python and native ONNX runtimes in separate processes.
@@ -236,7 +236,8 @@ async def wait_until(due):
 
 
 async def client(pipe, args, ports, offset, sends, replies):
-    from traffic import AUDIO, WARMUP, media, packets
+    from koetaba._benchmark.traffic import WARMUP, media, packets
+    from traffic import AUDIO
     from websockets.asyncio.client import connect
 
     messages = prepare_media(packets((AUDIO / "in.raw").read_bytes(), 160, b"\xff"))
