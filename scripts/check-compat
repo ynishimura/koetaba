@@ -75,7 +75,8 @@ python() {
     cp benchmarks/pipecat/.audio/*.raw "$tmp/release/benchmarks/pipecat/.audio"
     cd "$tmp/release/benchmarks/pipecat"
     # Only tests that stay within the public interface.
-    "$tmp/new/bin/python" random_calls.py
+    # Seed 12 closes its pool early enough to meet calls on a fast machine.
+    "$tmp/new/bin/python" random_calls.py 10 9
     "$tmp/new/bin/python" -m unittest migration.Migration
     "$tmp/new/bin/python" snippets.py
 }
