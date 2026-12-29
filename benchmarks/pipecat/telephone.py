@@ -80,7 +80,12 @@ async def score(stream, windows):
 
 class Telephone(unittest.IsolatedAsyncioTestCase):
     async def test_calls_at_both_rates_do_not_affect_each_other(self):
-        with VadPool(sample_rate=8000) as phone, VadPool() as wide:
+        # The four calls of a pool always meet in one batch.
+        batches = {"max_batch_size": 4, "max_wait_us": 50_000}
+        with (
+            VadPool(sample_rate=8000, **batches) as phone,
+            VadPool(**batches) as wide,
+        ):
             pools = {8000: phone, 16000: wide}
             calls = [(rate, seed) for rate in pools for seed in range(4)]
             together = await asyncio.gather(
