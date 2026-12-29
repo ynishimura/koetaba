@@ -66,29 +66,40 @@ Look elsewhere when you have
 
 ## Install
 
-**Koetaba is a source alpha.** Packages on PyPI and crates.io are pending.
-With Rust 1.92+ and [uv](https://docs.astral.sh/uv/), build the Python adapter
-and use the locked Pipecat environment in a POSIX shell.
+**Try it in one command.** With [uv](https://docs.astral.sh/uv/), Git and
+[Rust 1.92+](https://rustup.rs/), run this from any directory. It builds
+the source alpha in isolation and scores generated silence on two streams.
+No microphone, audio file or API key is needed.
 
 ```sh
-git clone https://github.com/ynishimura/koetaba.git
-cd koetaba
-./scripts/build-python
-export PYTHONPATH="$PWD/bindings/python/python"
-. benchmarks/pipecat/.venv/bin/activate
+uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python" python -m koetaba
 ```
 
-For an isolated install, [build and test a local wheel](examples/pipecat/README.md#test-a-wheel-built-from-source).
-For Rust, run `cargo test --locked -p koetaba`. For inference, see
-[the runtime and model guide](docs/models.md).
+Look for `OK  2 windows on two streams`. The first run downloads Python
+3.13 if needed, builds the Rust extension and installs Pipecat with its
+model and ONNX Runtime. It leaves your project's dependencies alone.
 
-Check the installation with generated silence. No microphone, API key or
-audio file is needed. Add `--model silero_vad.onnx` when running without Pipecat.
+**Add to a Python app.** In an activated CPython 3.11–3.14 virtual
+environment with pip, run the following. The same Git and Rust prerequisites
+apply. Keep the quotes around the package specification.
 
-```console
-$ python -m koetaba
-OK  2 windows on two streams, silence score 0.001670
+```sh
+python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+python -m koetaba
 ```
+
+**Add to a Rust app.** Run this in your Cargo project and follow the
+[runtime and model guide](docs/models.md) before scoring audio.
+
+```sh
+cargo add koetaba --git https://github.com/ynishimura/koetaba.git
+```
+
+Both commands use the public default branch. To pin a revision, put
+`@<full-commit-sha>` before `#subdirectory` in Python or append
+`--rev <full-commit-sha>` for Cargo. PyPI and crates.io releases are pending.
+For Python without Pipecat, [build a local wheel](examples/pipecat/README.md#test-a-wheel-built-from-source)
+and [supply your own model](docs/models.md#with-python-only).
 
 ## Quick start
 

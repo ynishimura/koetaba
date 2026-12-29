@@ -57,7 +57,11 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     steps:
-      - *checkout
+      # The clean Git installation test clones this checkout with Cargo.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.2
@@ -76,6 +80,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg libjpeg-dev zlib1g-dev
       - run: mise run --continue-on-error ci
+      - name: Check the documented Git installs outside the working tree
+        run: |
+          cd "$RUNNER_TEMP"
+          uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+file://$GITHUB_WORKSPACE#subdirectory=bindings/python" python -m koetaba
+          cargo new --quiet --vcs none koetaba-consumer
+          cd koetaba-consumer
+          cargo add koetaba --git "file://$GITHUB_WORKSPACE"
+          echo 'fn main() { let _ = koetaba::WorkerConfig::new("runtime", "model"); }' > src/main.rs
+          cargo check
       # release.yml deploys this artifact.
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -96,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, macos-15, windows-2025]
+        os: [ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - *checkout
@@ -112,25 +125,43 @@ jobs:
       - run: rustup toolchain install 1.92 --profile minimal
       - run: cargo +1.92 test --locked -p koetaba
 
+  # Check each built wheel immediately, even while other runners are queued.
   wheel:
-    needs: sdist
+    needs: [sdist, speech]
+    env:
+      UV_PYTHON: "3.13"
+      PIPECAT: "1.19.0"
+      LOGURU_LEVEL: WARNING
     strategy:
       fail-fast: false
       matrix:
         # The platforms with an ONNX Runtime wheel.
         include:
+          - { os: macos-15, target: aarch64 }
           - { os: ubuntu-24.04, target: x86_64 }
           - { os: ubuntu-24.04-arm, target: aarch64 }
-          - { os: macos-15, target: aarch64 }
           - { os: windows-2025, target: x64 }
           - { os: windows-11-arm, target: aarch64 }
     runs-on: ${{ matrix.os }}
     steps:
+      - *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sdist
+      # Run all Apple Silicon checks on the same runner.
+      - name: Rust on macOS
+        if: runner.os == 'macOS'
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked -p koetaba
       - shell: bash
-        run: mkdir source && tar xzf koetaba-*.tar.gz -C source --strip-components 1
+        run: mkdir source dist && tar xzf koetaba-*.tar.gz -C source --strip-components 1
+      - name: Keep build paths out of native diagnostics
+        shell: bash
+        run: |
+          build_home="$HOME"
+          if [[ "$RUNNER_OS" == Windows ]]; then build_home="$USERPROFILE"; fi
+          echo "RUSTFLAGS=--remap-path-prefix=$build_home=/build/home --remap-path-prefix=$GITHUB_WORKSPACE=/build/src" >> "$GITHUB_ENV"
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           maturin-version: v1.17.0
@@ -138,11 +169,45 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: 2_28
           args: --release --locked --out ../dist
+      - name: Use portable IDs for workspace components in the wheel SBOM
+        shell: bash
+        run: python benchmarks/pipecat/portable_wheel.py dist/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.os }}
           path: dist/*.whl
           if-no-files-found: error
+      - *uv
+      - &get-speech
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speech
+          path: benchmarks/pipecat/.audio
+      - &check-wheel
+        name: Check the installed wheel against Pipecat
+        shell: bash
+        run: |
+          uv venv
+          # loudness 0.2.0 uses ARM inline assembly unsupported by MSVC.
+          if [[ "$RUNNER_OS" == Windows && "$RUNNER_ARCH" == ARM64 ]]; then
+            export CMAKE_GENERATOR="Visual Studio 18 2026"
+            export CMAKE_GENERATOR_TOOLSET=ClangCL
+          fi
+          uv pip install "$(ls dist/*.whl)[pipecat]" "pipecat-ai==$PIPECAT"
+          uv run --no-project python -m koetaba
+          uv run --no-project python benchmarks/pipecat/compatibility.py
+          uv run --no-project python benchmarks/pipecat/migration.py
+          uv run --no-project python benchmarks/pipecat/snippets.py
+      - name: Installed wheel observability
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          uv run --no-project python -c '
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "benchmarks/pipecat")
+          from quality import check_observability, wheel_assets
+          check_observability(next(Path("dist").glob("*.whl")), sys.executable, *wheel_assets(Path(".venv")))
+          '
 
   # The same check that release.yml repeats before it uploads.
   archives:
@@ -162,9 +227,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
-        python: ["3.13"]
-        pipecat: ["1.19.0"]
         include:
           # Both ends of the supported range.
           - { os: ubuntu-24.04, python: "3.11", pipecat: "1.13.0" }
@@ -184,27 +246,8 @@ jobs:
         with:
           name: wheel-${{ matrix.os }}
           path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: speech
-          path: benchmarks/pipecat/.audio
-      - run: |
-          uv venv
-          uv pip install "$(ls dist/*.whl)[pipecat]" "pipecat-ai==$PIPECAT"
-          uv run --no-project python -m koetaba
-          uv run --no-project python benchmarks/pipecat/compatibility.py
-          uv run --no-project python benchmarks/pipecat/migration.py
-          uv run --no-project python benchmarks/pipecat/snippets.py
-      - name: Installed wheel observability
-        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.13'
-        run: |
-          uv run --no-project python -c '
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "benchmarks/pipecat")
-          from quality import check_observability, wheel_assets
-          check_observability(next(Path("dist").glob("*.whl")), sys.executable, *wheel_assets(Path(".venv")))
-          '
+      - *get-speech
+      - *check-wheel
 
   # The one check that .github/rulesets/main.json requires.
   passed:

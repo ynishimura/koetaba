@@ -1,7 +1,8 @@
 # Koetaba
 
-Keep GitHub Actions disabled until the repository is public. After that, Actions only
-checks pull requests and publishes releases. Load trials stay local. See `RELEASING.md`.
+Keep Actions disabled on private copies. The public repository runs PR checks,
+release workflows and short paired comparisons. Run one-hour capacity and endurance
+trials on a dedicated host. See `RELEASING.md` and `benchmarks/pipecat/COMPARISON.md`.
 Run `mise run check` locally before pushing. `mise.toml` defines the tasks and `scripts/ci`
 holds their commands, which must also run offline and without mise for `scripts/linux-soak`.
 

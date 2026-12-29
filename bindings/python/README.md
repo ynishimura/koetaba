@@ -9,12 +9,23 @@ from asyncio.
 
 ## Install
 
-This is a source alpha. [Build a local wheel](https://github.com/ynishimura/koetaba/blob/main/examples/pipecat/README.md#test-a-wheel-built-from-source)
-and install it in a fresh virtual environment with the `pipecat` extra.
-Run `python -m koetaba` in that environment. It scores generated silence on
-two streams and prints `OK` without a microphone, recording or API key.
+Try the source alpha from any directory with [uv](https://docs.astral.sh/uv/),
+Git and [Rust 1.92+](https://rustup.rs/). This isolated check scores generated
+silence on two streams. Look for `OK`.
 
-For Python without Pipecat, use the same wheel with ONNX Runtime and
+```sh
+uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python" python -m koetaba
+```
+
+To keep Koetaba in a CPython 3.11–3.14 virtual environment, activate it
+and run these commands with the same Git and Rust prerequisites.
+
+```sh
+python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+python -m koetaba
+```
+
+For Python without Pipecat, [build a local wheel](https://github.com/ynishimura/koetaba/blob/main/examples/pipecat/README.md#test-a-wheel-built-from-source), install ONNX Runtime and
 [download the Silero model](https://github.com/ynishimura/koetaba/blob/main/docs/models.md).
 Then run `python -m koetaba --model silero_vad.onnx`.
 

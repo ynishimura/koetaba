@@ -7,6 +7,25 @@ the default and measure your deployment before increasing it.
 
 See the [Linux follow-up](LINUX.md) for the 64-call investigation and current completion delivery.
 
+## Continuous comparison
+
+[GitHub Actions](https://github.com/ynishimura/koetaba/actions/workflows/benchmark.yml)
+runs a short comparison on the public repository after relevant changes to
+`main`, on Mondays at 07:17 JST (Sunday 22:17 UTC), or manually on `main`.
+Owner-authored pull requests from this repository that edit the workflow
+also run a preview. Check the event and commit in the run before comparing
+a preview with a result on the default branch.
+The job uses a single standard Ubuntu runner, generated speech and the
+original model. It alternates stock Pipecat and the default ready worker
+over four pairs at each of 1, 16 and 32 calls, with 240 frames per call.
+
+Look at the job summary for paired CPU savings, pipeline and reply p99,
+and trials over 20 ms. Download the JSONL, summary JSON and environment
+information within 90 days. Compare runs with matching fixture hashes,
+versions and hardware. A busy runner can shift timings, so the comparison
+does not block merges or establish release capacity. Mismatched work,
+missing controls and state differences fail the comparison itself.
+
 ## Reproduce locally
 
 From the repository root, prepare a local fixture as described in the
