@@ -153,11 +153,11 @@ land in `target/go-dist/`. The archive includes the SDK source, adapter,
 PCM example, host library and licenses. It excludes model weights, ONNX
 Runtime, libopus, credentials and recordings.
 
-For the Linux amd64 build, put Zig (tested with 0.14.1) and GNU
-`readelf` on the Linux build host's PATH. Run
-`./scripts/package-go --glibc-2-28` to target glibc 2.28. The build checks
-the linked library's symbol versions before writing the archive. Without
-this option the host linker may require a newer glibc. Check the
+On Linux, run `./scripts/package-go --glibc-2-28` to target glibc 2.28. It
+needs GNU `readelf` and checks the linked library's symbol versions before
+writing the archive. The released archives are built on a glibc 2.28 image. On
+a newer amd64 host, the option links with Zig (tested with 0.14.1). Without
+it the host linker may require a newer glibc. Check the
 requirements of ONNX Runtime and libopus separately.
 
 ### Check an archive on a second machine
