@@ -54,13 +54,16 @@ series that the example supports.
 
 ## The Go SDK
 
-Update the version in the [Go readme](bindings/go/README.md#install) and the
+Update the version in every `go.mod` that requires Koetaba, the
+[Go readme](bindings/go/README.md#install), its [archive readme](bindings/go/BUNDLE.md),
+the [LiveKit adapter's readme](integrations/livekit-go/README.md#install) and the
 changelog. After the crate of that version is out, tag the merged commit
-`bindings/go/v<version>`. **The tag itself publishes the Go module.** Anyone can
-`go get` it at once, and the public module proxy keeps it for good. Check that
+`bindings/go/v<version>`, then `integrations/livekit-go/v<version>`. **The tags
+themselves publish the Go modules.** Anyone can `go get` them at once, and the
+public module proxy keeps them for good. Check that
 [`go.yml`](.github/workflows/go.yml) passed on the pull request first.
 
-The tag runs the same checks again. After approval, it adds the archives to a
+The SDK's tag runs the same checks again. After approval, it adds the archives to a
 GitHub Release of their own. Until then the readme's download link fails.
 Follow the readme in a new module once the release is out.
 

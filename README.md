@@ -186,7 +186,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   [Go example](examples/go/README.md#feed-short-frames-from-an-rtc-track)
   accepts 10 ms and 20 ms PCM packets per track.
 - Forward Opus packets from your existing LiveKit room to the
-  [Go adapter](integrations/livekit-go/README.md), or try the
+  [Go adapter](integrations/livekit-go/README.md#install), added with
+  `go get github.com/ynishimura/koetaba/integrations/livekit-go`, or try the
   [standalone subscriber](examples/livekit-go/README.md).
   When the same RTP source resumes, `track.ResetAudio()` resets the Opus
   decoder in place and discards stale scores. If a new source reuses the

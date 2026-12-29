@@ -126,7 +126,7 @@ asyncio.run(main())
 ## Go と LiveKit
 
 - 実験段階の [Go SDK](bindings/go/README.md#install) は `go get github.com/ynishimura/koetaba/bindings/go` で追加できます。cgo でビルドし、実行時にビルド済みの共有ライブラリを読み込むので、Rust は不要です。[Go の例](examples/go/README.md#feed-short-frames-from-an-rtc-track)では、10 ms・20 ms の PCM をトラックごとにまとめます。
-- 既存の LiveKit ルームから受け取った Opus パケットを [Go アダプター](integrations/livekit-go/README.md)に渡せます。単独でルームに接続する[サンプル](examples/livekit-go/README.md)もあります。
+- 既存の LiveKit ルームから受け取った Opus パケットを [Go アダプター](integrations/livekit-go/README.md#install)に渡せます。`go get github.com/ynishimura/koetaba/integrations/livekit-go` で追加でき、libopus が必要です。単独でルームに接続する[サンプル](examples/livekit-go/README.md)もあります。
   同じ RTP 送信元が復帰したら、`track.ResetAudio()` で Opus デコーダーをそのまま初期化し、古い判定結果を破棄します。別の送信元がトラックを引き継ぐ場合は、以前の読み取り処理を止めてから [`track.Reset()`](integrations/livekit-go/README.md#loss-pauses-and-reconnects) を呼びます。
   [ローカルルームでの接続試験](examples/livekit-go/LOOPBACK.md)では、シグナリング再接続、パケット欠落、Opus DTX 有効時の無音からの復帰を確認できます。
 - [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は追加の wheel として導入し、Python の `AgentSession` に組み込めます。同じホストで別プロセスのジョブを実行するときは、Unix ソケット経由で[推論ワーカーを共有](examples/shared-worker/README.md)できます。

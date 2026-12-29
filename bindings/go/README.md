@@ -36,8 +36,8 @@ version 1 and its required symbols. A new native library requires a process
 restart. Never accept paths from callers.
 
 The archive also has the Go source and a demo for
-[building without network access](BUNDLE.md). For LiveKit Opus packets, use the
-[track adapter](../../integrations/livekit-go/README.md) with your
+[building without network access](BUNDLE.md). For LiveKit Opus packets, add the
+[track adapter](../../integrations/livekit-go/README.md#install) to your
 application's existing RTP reader.
 
 ## Monitoring

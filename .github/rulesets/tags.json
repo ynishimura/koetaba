@@ -2,6 +2,6 @@
   "name": "tags",
   "target": "tag",
   "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/bindings/go/v*"], "exclude": [] } },
+  "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/bindings/go/v*", "refs/tags/integrations/livekit-go/v*"], "exclude": [] } },
   "rules": [{ "type": "deletion" }, { "type": "update" }, { "type": "non_fast_forward" }]
 }

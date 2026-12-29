@@ -26,6 +26,8 @@ when changing its dependency range.
 - Add the experimental [Go SDK](bindings/go/README.md#install) with `go get` and
   download a prebuilt library for Linux or macOS. Rust is not needed. The
   library is built from the 0.1.0 crate.
+- Add the experimental [LiveKit adapter](integrations/livekit-go/README.md#install)
+  with `go get`. It has the same version and needs libopus.
 
 ## 0.1.0
 
