@@ -104,8 +104,10 @@ records support boundaries and outstanding verification.
 
 ## Platform checks
 
-The table describes the scope of local functional checks. The ABI tag
-alone does not establish interpreter or adapter compatibility.
+The table describes the scope of the functional checks. Rows marked
+“Actions” run on GitHub-hosted machines for every pull request and
+release. The others ran on local machines. The ABI tag alone does not
+establish interpreter or adapter compatibility.
 
 | Target | Base wheel, standard CPython | Pipecat 1.19.0 and LiveKit RTC 1.2.1 |
 | --- | --- | --- |
@@ -113,7 +115,18 @@ alone does not establish interpreter or adapter compatibility.
 | Linux aarch64 in a local VM | 3.13, 3.14, 3.15 | 3.13 |
 | Linux x86_64 under Rosetta in a local VM | 3.13, 3.14, 3.15 | 3.13 |
 | Linux x86_64 in a VM on an Intel CPU | 3.13 | Base wheel only |
-| Windows x86_64 MSVC | Cross-compiled Rust core and checked Python binding sources only | No runtime verification |
+| Linux x86_64 on Actions | 3.11, 3.13, 3.14 | 3.11, 3.13, 3.14, Pipecat only |
+| Linux ARM64 on Actions | 3.13 | 3.13, Pipecat only |
+| Windows x86_64 on Actions | 3.13 | 3.13, Pipecat only |
+| Windows ARM64 on Actions | 3.13 | 3.13, Pipecat only |
+
+Each Actions check installs a wheel built on the same system in a new
+environment. It compares scores and speech states with stock Pipecat, then
+runs the migration and documentation examples. The Python 3.11 check
+uses Pipecat 1.13.0. The Rust unit tests also run on Windows x86_64 and
+Linux ARM64. After each release, [another workflow](.github/workflows/install.yml)
+installs the published package on these systems. On Windows ARM64 it
+installs Koetaba without Pipecat.
 
 The Intel Linux check used Debian trixie, the manylinux 2.28 wheel and
 the Linux amd64 Go SDK. Both Python delivery paths matched the same three
@@ -147,7 +160,7 @@ PYO3_CROSS_PYTHON_VERSION=3.13 cargo clippy --locked --workspace --all-targets \
 cargo build --locked --release --target x86_64-pc-windows-msvc -p koetaba
 ```
 
-For a future Windows runtime check, use a Windows-built wheel and the
+To check a wheel on your own Windows machine, build it there and use the
 locked benchmark environment. Run `benchmarks\pipecat\.venv\Scripts\python.exe
 benchmarks\pipecat\check_wheel.py PATH_TO_WHEEL 3.13` from the checkout.
 The checker looks under `Lib\site-packages` for the model and
