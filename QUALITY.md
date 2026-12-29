@@ -125,8 +125,9 @@ environment. It compares scores and speech states with stock Pipecat, then
 runs the migration and documentation examples. The Python 3.11 check
 uses Pipecat 1.13.0. The Rust unit tests also run on Windows x86_64 and
 Linux ARM64. After each release, [another workflow](.github/workflows/install.yml)
-installs the published package on these systems. On Windows ARM64 it
-installs Koetaba without Pipecat.
+installs the published package on these systems and on macOS ARM64. On Windows
+ARM64 it installs Koetaba without Pipecat. The published crate is checked on
+Linux x86_64, and the Go SDK on Linux and macOS.
 
 The Intel Linux check used Debian trixie, the manylinux 2.28 wheel and
 the Linux amd64 Go SDK. Both Python delivery paths matched the same three

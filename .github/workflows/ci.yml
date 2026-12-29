@@ -66,7 +66,7 @@ jobs:
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.2
-          install_args: uv ruff shellcheck actionlint zizmor
+          install_args: uv ruff shellcheck actionlint zizmor aqua:prometheus/prometheus
           cache: false
       # Later pushes to a pull request reuse its builds. Releases never do.
       - &cargo-cache
@@ -317,9 +317,7 @@ jobs:
           name: wheel-${{ matrix.os }}
           path: dist
       - name: Download the model and check it
-        run: |
-          curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
-          echo "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3  silero_vad.onnx" | sha256sum --check
+        run: ./scripts/get-runtime --model .
       - run: docker build --tag koetaba:tested --file docker/Dockerfile .
       - name: Start the image, connect clients, break it and restart it
         run: |

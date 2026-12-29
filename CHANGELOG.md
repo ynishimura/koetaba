@@ -36,6 +36,8 @@ when changing its dependency range.
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
   socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the
   load. Experimental.
+- Say [what a shared worker counts](docs/metrics.md#shared-worker), and
+  replay outages against the example Prometheus alerts.
 - Add an example that [recovers from a failed worker](examples/recovery/README.md)
   and uses stock Silero in the meantime. Experimental.
 - Add [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,
@@ -46,6 +48,9 @@ when changing its dependency range.
   load. Off by default. `PoolStats` and the metrics show the current choice.
 - Add a [container image](docker/README.md) of that worker for Linux x86_64 and
   ARM64. It runs without root, network or a bundled model.
+- Check the CPU, checksums and exact contents of every wheel and Go archive
+  before a release, and add provenance to the Go archives. The release notes
+  and files on GitHub now appear after all other uploads.
 
 ## LiveKit Agents plugin 0.1.1
 

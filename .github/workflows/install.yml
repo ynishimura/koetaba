@@ -1,12 +1,26 @@
-# Install the published package as a new user would, without building Koetaba.
-# release.yml runs this after each upload. Run it by hand at any other time.
+# Install the published packages as a new user would, without building Koetaba.
+# release.yml and go.yml run this after each upload. Run it by hand at any other
+# time, also for an older version. No job here has permission to change anything.
 name: Install
 
 on:
   workflow_call:
+    inputs:
+      packages: { type: string, default: python }
   workflow_dispatch:
+    inputs:
+      version:
+        description: A published version. Empty for the one in the checkout
+        type: string
+      packages:
+        description: Any of python, rust and go
+        type: string
+        default: python rust go
   pull_request:
-    paths: [.github/workflows/install.yml]
+    paths:
+      - .github/workflows/install.yml
+      - scripts/check-published
+      - scripts/get-runtime
 
 permissions:
   contents: read
@@ -15,38 +29,87 @@ env:
   MISE_AUTO_INSTALL: "false"
 
 jobs:
-  install:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.os }}
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      # Only mise.toml and the version are used, not the source.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: plan
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PACKAGES: ${{ inputs.packages || 'python rust go' }}
+          # See the rule about macOS in ci.yml.
+          MACOS: ${{ github.event_name != 'pull_request' }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_OUTPUT"
+          import json, os, re, tomllib
+          linux = ["ubuntu-24.04", "ubuntu-24.04-arm"]
+          systems = {
+              "python": [*linux, "macos-15", "windows-2025", "windows-11-arm"],
+              "rust": ["ubuntu-24.04"],
+              "go": [*linux, "macos-15"],
+          }
+          version = os.environ["VERSION"]
+          if not version:
+              with open("Cargo.toml", "rb") as file:
+                  version = tomllib.load(file)["package"]["version"]
+          if not re.fullmatch(r"\d+(\.\d+){2}", version):
+              raise SystemExit("Expected a version such as 0.1.0")
+          print(f"version={version}")
+          jobs = [
+              {"package": package, "os": system}
+              for package in os.environ["PACKAGES"].split()
+              for system in systems[package]
+              if system != "macos-15" or os.environ["MACOS"] == "true"
+          ]
+          print(f"matrix={json.dumps({'include': jobs})}")
+          PY
+
+  install:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.package }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      # For the scripts, the examples and mise.toml. Nothing is built from it.
+      - *checkout
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.2
-          install_args: uv
+          install_args: ${{ matrix.package == 'go' && 'go' || 'uv' }}
           cache: false
       - shell: bash
+        run: ./scripts/check-published "$PACKAGE" "$VERSION"
+        env:
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+
+  # A machine that GitHub never provided says nothing about the package.
+  result:
+    if: always()
+    needs: [plan, install]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - shell: bash
         run: |
-          uv --version
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' bindings/python/pyproject.toml)
-          with=(--with "koetaba[pipecat]==$version")
-          check=(python -m koetaba)
-          # Pipecat compiles some of its own dependencies here.
-          if [[ "$RUNNER_OS-$RUNNER_ARCH" == Windows-ARM64 ]]; then
-            curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
-            with=(--with "koetaba==$version" --with "onnxruntime>=1.24.3,<2")
-            check+=(--model silero_vad.onnx)
-          fi
-          # PyPI can take a moment to list a new version everywhere.
-          for _ in {1..10}; do
-            uv run --no-project --isolated --python 3.13 --refresh-package koetaba \
-              --no-build-package koetaba "${with[@]}" "${check[@]}" && exit
-            sleep 30
-          done
-          exit 1
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '
+            .jobs[] | select(.name | test("(python|rust|go) \\(")) |
+            if .conclusion == "success" then "- \(.name): works"
+            elif (.steps | length) == 0 then "- \(.name): no runner (\(.conclusion)). Not tested"
+            else "- \(.name): \(.conclusion) in \([.steps[] | select(.conclusion != "success" and .conclusion != "skipped") | .name] | first)"
+            end' | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$RESULTS" = "success success" ]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
