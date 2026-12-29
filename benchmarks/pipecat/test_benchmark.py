@@ -254,6 +254,17 @@ class Advice(unittest.TestCase):
         )
         self.assertEqual((item["mode"], item["processes"]), ("ready", 2))
 
+    def test_a_clock_that_did_not_move_shows_no_savings(self):
+        for stock, ready in ((0, 0), (0, 1), (1, 0)):
+            with self.subTest(stock=stock, ready=ready):
+                trials = *three(cpu=stock), *three("ready", cpu=ready)
+                item, line = self.advice(*trials)
+                self.assertIsNone(item["mode"])
+                self.assertIn("used too little CPU time to measure", line)
+                found = document(*trials)
+                self.assertEqual(report.cost(found["summary"][1])[2:4], ["-", "-"])
+                self.assertNotIn("Server CPU time saved", report.html(found))
+
     def test_too_few_rounds_and_smoke_tests_give_no_advice(self):
         pair = trial(), trial("ready", cpu_ns=1)
         item, line = self.advice(*pair, rounds=1)

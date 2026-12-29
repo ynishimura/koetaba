@@ -66,6 +66,8 @@ def rejection(row, rows, rounds):
             f"had a reply p99 above {BUDGET_MS} ms in "
             f"{row['slow_trials']} of {rounds} rounds"
         )
+    if row["cpu_saved_range"] is None:
+        return "used too little CPU time to measure"
     if row["cpu_saved_range"][0] < MIN_SAVED_PERCENT:
         return f"did not save {MIN_SAVED_PERCENT}% CPU time in every round"
     for other in rows:
@@ -151,8 +153,8 @@ def cost(row):
     cells = [number(row["cpu_seconds"], ".2f"), number(row["cores"], ".2f"), "", ""]
     memory = [number(row["peak_rss_mib"], ".0f"), ""]
     if "cpu_saved_percent" in row:
-        low, high = row["cpu_saved_range"]
-        cells[2:] = number(row["cpu_saved_percent"], ".1f", "%"), f"{low} to {high}"
+        spread = " to ".join(map(str, row["cpu_saved_range"] or ["-"]))
+        cells[2:] = number(row["cpu_saved_percent"], ".1f", "%"), spread
         memory[1] = number(row["rss_saved_percent"], ".0f", "%")
     return [*cells, *memory, str(row["windows"]), number(row["mean_batch"], ".2f")]
 
@@ -374,7 +376,7 @@ def html(report):
             "seconds do not show how many calls a server can hold.</p>"
         )
     middle = f"median of {plural(rounds, 'round')}"
-    compared = [row for row in shown if row["mode"] != STOCK]
+    compared = [row for row in shown if row.get("cpu_saved_range")]
     if compared:
         values = [value for row in compared for value, *_ in saved(row)]
         body.append(
