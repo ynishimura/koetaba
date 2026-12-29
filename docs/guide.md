@@ -14,7 +14,8 @@
 2. Open one stream or analyzer per call. It holds that call's audio history
    and model state. Never share it between calls.
 3. Submit 16 kHz mono PCM16LE in order. A window is 512 samples, 32 ms or
-   1,024 bytes. Analyzers accept chunks of any length.
+   1,024 bytes. Analyzers accept chunks of any length. A pool can also take
+   [8 kHz audio](models.md#8-khz-audio).
 4. Drop the stream at hangup. Open a new one after a reconnect or a
    cancelled score, because the model may already have advanced.
 5. Finish the calls, then close the pool on the event loop that owns it.

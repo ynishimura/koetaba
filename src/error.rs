@@ -9,7 +9,8 @@ use std::fmt;
 pub enum SubmitError {
     /// Too many windows are waiting. Retry this one before any later window.
     QueueFull,
-    /// The window was not exactly 512 PCM16LE samples (1,024 bytes).
+    /// The window was not exactly 512 PCM16LE samples (1,024 bytes), or 256
+    /// samples (512 bytes) for a worker at 8 kHz.
     WindowSize,
     /// The worker closed or stopped. Its streams accept no more work.
     Closed,
@@ -19,7 +20,7 @@ impl fmt::Display for SubmitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::QueueFull => "inference queue full",
-            Self::WindowSize => "expected 512 PCM16LE samples",
+            Self::WindowSize => "expected 512 PCM16LE samples, or 256 at 8 kHz",
             Self::Closed => "worker closed",
         })
     }

@@ -74,12 +74,13 @@ class Child:
         self.log.close()
 
 
-async def trial(calls, processes, frames, mode):
+async def trial(calls, processes, frames, mode, *, sample_rate=16000):
     """Replay calls against fresh server processes and return the counters."""
     record = {"calls": calls, "processes": processes, "frames": frames, "mode": mode}
     engine = {"engine": "stock"} if mode == STOCK else {"engine": "koetaba"}
     if mode != STOCK:
         engine |= policy(mode)
+    engine["sample_rate"] = sample_rate
     limit = round(STARTUP_SECONDS + 4 * frames * INTERVAL)
     children = []
     try:
@@ -123,7 +124,7 @@ def merge(servers):
     }
 
 
-async def compare(loads, modes, frames, rounds, progress):
+async def compare(loads, modes, frames, rounds, progress, sample_rate=16000):
     trials = []
     for pair in range(1, rounds + 1):
         # Reverse the loads and rotate the modes so that a slow moment of the
@@ -132,7 +133,9 @@ async def compare(loads, modes, frames, rounds, progress):
             first = (pair - 1) % len(modes)
             for mode in modes[first:] + modes[:first]:
                 progress(len(trials) + 1, calls, processes, mode)
-                record = await trial(calls, processes, frames, mode)
+                record = await trial(
+                    calls, processes, frames, mode, sample_rate=sample_rate
+                )
                 trials.append(record | {"pair": pair})
     return trials
 
@@ -188,6 +191,10 @@ def add_arguments(parser):
     parser.add_argument(
         "--rounds", type=positive(int), default=3,
         help="trials of each configuration (default: 3)",
+    )  # fmt: skip
+    parser.add_argument(
+        "--sample-rate", type=int, choices=(8000, 16000), default=16000,
+        help="rate at which both engines hear the calls (default: 16000)",
     )  # fmt: skip
     parser.add_argument(
         "--smoke", action="store_true",
@@ -288,7 +295,9 @@ def main(args):
     modes = [STOCK, *args.policies]
     total = len(loads) * len(modes) * args.rounds
     print(environment())
-    print(f"Generated speech, SHA-256 {speech_sha256()}")
+    print(
+        f"Generated speech, SHA-256 {speech_sha256()}, heard at {args.sample_rate} Hz"
+    )
     minutes = total * (args.seconds + 4) / 60
     print(f"{total} trials, about {minutes:.1f} minutes")
 
@@ -298,7 +307,9 @@ def main(args):
             print(f"\r{line:<60}", end="", file=sys.stderr, flush=True)
 
     try:
-        trials = asyncio.run(compare(loads, modes, frames, args.rounds, progress))
+        trials = asyncio.run(
+            compare(loads, modes, frames, args.rounds, progress, args.sample_rate)
+        )
     except KeyboardInterrupt:
         print("\nStopped", file=sys.stderr)
         return 130

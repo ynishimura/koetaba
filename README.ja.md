@@ -40,7 +40,7 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 次の場合は、ほかの方法を検討してください。
 
 - 同時通話が数件だけの場合。削減できる処理が少なく、バッチを待つ設定では遅延が増えることがあります。
-- 音声を 16 kHz、モノラルの PCM16LE に変換できない場合。
+- 音声を 16 kHz、モノラルの PCM16LE に変換できない場合。0.1.1 からは [8 kHz](docs/models.md#8-khz-audio) にも対応します。
 - GPU で推論したい場合。Koetaba は CPU だけを使います。
 - 話者交代の判定、話者分離、文字起こしが必要な場合。Koetaba が返すのは発話確率か、Pipecat の発話状態です。
 
@@ -149,7 +149,7 @@ Python の `VadPool` を使う場合は、次の点に注意してください�
 
 | | 対応範囲 |
 | --- | --- |
-| 音声 | 16 kHz、モノラル、PCM16LE |
+| 音声 | 16 kHz、モノラル、PCM16LE。0.1.1 からは [8 kHz](docs/models.md#8-khz-audio) も可 |
 | Python | CPython 3.11 以降。`pipecat` 付きは 3.11〜3.14 |
 | Rust | 1.92 以降 |
 | Pipecat | 1.13〜1.19 |

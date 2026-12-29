@@ -196,6 +196,7 @@ jobs:
           uv pip install "$(ls dist/*.whl)[pipecat]" "pipecat-ai==$PIPECAT"
           uv run --no-project python -m koetaba
           uv run --no-project python benchmarks/pipecat/compatibility.py
+          uv run --no-project python benchmarks/pipecat/telephone.py
           uv run --no-project python benchmarks/pipecat/migration.py
           uv run --no-project python benchmarks/pipecat/doctor.py
           uv run --no-project python benchmarks/pipecat/benchmark_cli.py

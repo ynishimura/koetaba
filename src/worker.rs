@@ -2,7 +2,7 @@
 use crate::{
     Error, MAX_BATCH, SubmitError,
     metrics::{BatchTiming, Telemetry, TelemetryMode},
-    silero::{Silero, State},
+    silero::{Rate, Silero, State},
 };
 use std::{
     fmt,
@@ -30,6 +30,9 @@ pub struct WorkerConfig {
     pub runtime: PathBuf,
     /// Trusted Silero ONNX model.
     pub model: PathBuf,
+    /// Sample rate of every stream, 16000 (the default) or 8000. A worker
+    /// has one rate, so open another worker for calls at the other one.
+    pub sample_rate: u32,
     /// Most streams in one inference, from 1 to [`MAX_BATCH`] (the default).
     pub max_batch_size: usize,
     /// How long the oldest queued window may wait for other streams.
@@ -45,6 +48,7 @@ impl WorkerConfig {
         Self {
             runtime: runtime.into(),
             model: model.into(),
+            sample_rate: 16000,
             max_batch_size: MAX_BATCH,
             max_wait: Duration::ZERO,
             telemetry: TelemetryMode::Off,
@@ -84,6 +88,7 @@ pub(crate) struct Counters {
 #[derive(Debug)]
 struct Queue {
     tx: SyncSender<Job>,
+    window_bytes: usize,
     counters: Arc<Counters>,
     telemetry: Option<Telemetry>,
 }
@@ -103,7 +108,7 @@ pub struct BatchResult {
 
 pub(crate) struct Job {
     pub state: Arc<Mutex<State>>,
-    pub pcm: Box<[u8; 1024]>,
+    pub pcm: Box<[u8]>,
     token: u64,
     arrival: Instant,
 }
@@ -131,18 +136,21 @@ impl Drop for Stream {
 }
 
 impl Stream {
-    /// Queue one mono 16 kHz PCM16LE window without blocking the caller.
+    /// Queue 32 ms of mono PCM16LE at the worker's rate without blocking the caller.
     ///
     /// # Errors
     ///
-    /// A closed worker, a window other than 1024 bytes or a full queue
-    /// rejects the submission. A rejected token produces no completion.
+    /// A closed worker, a window other than 1024 bytes (512 at 8 kHz) or a
+    /// full queue rejects the submission. A rejected token produces no completion.
     /// Retry a full queue in order, before submitting the next window.
     pub fn submit(&self, token: u64, pcm: &[u8]) -> Result<(), SubmitError> {
         let sender = self.sender.upgrade().ok_or(SubmitError::Closed)?;
+        if pcm.len() != sender.window_bytes {
+            return Err(SubmitError::WindowSize);
+        }
         let job = Job {
             state: self.state.clone(),
-            pcm: Box::new(pcm.try_into().map_err(|_| SubmitError::WindowSize)?),
+            pcm: pcm.into(),
             token,
             arrival: Instant::now(),
         };
@@ -185,7 +193,8 @@ impl Worker {
     /// # Errors
     ///
     /// Fails for a batch size outside `1..=MAX_BATCH`, a runtime or model that
-    /// does not load, or a runtime that differs from the first one.
+    /// does not load, a model without the sample rate, or a runtime that
+    /// differs from the first one.
     pub fn new(
         config: WorkerConfig,
         complete: impl FnMut(BatchResult) + Send + 'static,
@@ -193,8 +202,12 @@ impl Worker {
         if !(1..=MAX_BATCH).contains(&config.max_batch_size) {
             return Err(Error::new(format!("batch size must be 1..={MAX_BATCH}")));
         }
-        let mut engine = Silero::load(&config.runtime, &config.model).map_err(Error::new)?;
+        let rate = Rate::new(config.sample_rate)
+            .ok_or_else(|| Error::new("sample rate must be 8000 or 16000"))?;
+        let window_bytes = rate.window * 2;
+        let mut engine = Silero::load(&config.runtime, &config.model, rate).map_err(Error::new)?;
         Self::start_with_metrics(
+            window_bytes,
             config.telemetry,
             config.max_batch_size,
             config.max_wait,
@@ -210,10 +223,11 @@ impl Worker {
         infer: impl FnMut(&[Job]) -> Result<Vec<f32>, Error> + Send + 'static,
         complete: impl FnMut(BatchResult) + Send + 'static,
     ) -> Result<Self, Error> {
-        Self::start_with_metrics(TelemetryMode::Off, limit, wait, infer, complete)
+        Self::start_with_metrics(1024, TelemetryMode::Off, limit, wait, infer, complete)
     }
 
     fn start_with_metrics(
+        window_bytes: usize,
         mode: TelemetryMode,
         limit: usize,
         wait: Duration,
@@ -226,6 +240,7 @@ impl Worker {
         let sender = Arc::new(Queue {
             telemetry: telemetry.clone(),
             tx,
+            window_bytes,
             counters: counters.clone(),
         });
         let thread = thread::Builder::new()
@@ -390,6 +405,7 @@ mod tests {
     #[test]
     fn observed_worker_tracks_streams_errors_and_final_delivery() {
         let worker = Worker::start_with_metrics(
+            1024,
             TelemetryMode::Callback,
             2,
             Duration::from_secs(1),

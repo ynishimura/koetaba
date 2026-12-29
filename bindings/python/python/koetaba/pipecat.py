@@ -18,25 +18,24 @@ import numpy as np
 
 from . import InferenceError, PoolClosed, QueueFull, StreamClosed
 
-_SILENT_WINDOW = bytes(512 * 2)
-_METER_BYTES = VOLUME_WINDOW_SECS * 16000 * 2
-
 
 class SharedVADAnalyzer(VADAnalyzer):
     """Preserve Pipecat 1.19's VAD and reset policy without a session per call."""
 
     def __init__(self, pool, *, params=None):
-        super().__init__(sample_rate=16000, params=params)
+        super().__init__(sample_rate=pool.sample_rate, params=params)
         self._pool = pool
         self._stream = pool._open()
         self._windows_since_reset = self._low_confidence_windows = 0
+        self._silent_window = bytes(pool._window)
+        self._meter_bytes = VOLUME_WINDOW_SECS * pool.sample_rate * 2
         self._silent_bytes = 0
         self._lock = asyncio.Lock()
         self._score = None
-        self.set_sample_rate(16000)
+        self.set_sample_rate(pool.sample_rate)
 
     def num_frames_required(self):
-        return 512
+        return self._pool._window // 2
 
     @property
     def closed(self) -> bool:
@@ -47,22 +46,22 @@ class SharedVADAnalyzer(VADAnalyzer):
         # Only a full meter of digital silence has known loudness. Keep
         # updating the rolling buffer and smoothing on every model window.
         self._silent_bytes = (
-            self._silent_bytes + len(audio) if audio == _SILENT_WINDOW else 0
+            self._silent_bytes + len(audio) if audio == self._silent_window else 0
         )
-        if self._silent_bytes < _METER_BYTES:
+        if self._silent_bytes < self._meter_bytes:
             return super()._get_smoothed_volume(audio)
         self._volume_tracker.update(audio, self.sample_rate)
         return exp_smoothing(0.0, self._prev_volume, self._smoothing_factor)
 
     def _maybe_reset_model(self, score):
-        # Pipecat 1.19 resets only after two seconds of audio and five
+        # Pipecat 1.19 resets only after two seconds of 32 ms windows and five
         # low-confidence windows, and only while the prior state is quiet.
         self._windows_since_reset += 1
         self._low_confidence_windows = (
             self._low_confidence_windows + 1 if score < 0.1 else 0
         )
         if (
-            self._windows_since_reset * 512 >= 32000
+            self._windows_since_reset * 32 >= 2000
             and self._low_confidence_windows >= 5
             and self._vad_state == VADState.QUIET
         ):
@@ -70,8 +69,12 @@ class SharedVADAnalyzer(VADAnalyzer):
             self._windows_since_reset = 0
 
     def set_sample_rate(self, sample_rate):
-        if sample_rate != 16000:
-            raise ValueError("Koetaba requires 16 kHz mono PCM16LE")
+        if sample_rate != self._pool.sample_rate:
+            raise ValueError(
+                f"This pool scores audio at {self._pool.sample_rate} Hz, not "
+                f"{sample_rate} Hz. Use the same value for audio_in_sample_rate "
+                "in PipelineParams and for sample_rate in the pool"
+            )
         super().set_sample_rate(sample_rate)
 
     def _check_open(self):

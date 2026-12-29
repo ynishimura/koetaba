@@ -55,6 +55,8 @@ asyncio.run(main(sys.argv[1], int(sys.argv[2])))
 class Fake:
     """A pool whose streams wait on b"x" windows and count the others."""
 
+    sample_rate = 16000
+
     def __init__(self, outcomes=()):
         self.opened = self.held = 0
         self.outcomes = iter(outcomes)
@@ -620,7 +622,8 @@ class Stream:
 shared.VadPool = Pool
 options = dict(zip(("runtime", "model"), sys.argv[2:]))
 options = {name: value or None for name, value in options.items()}
-sys.exit(shared.main(sys.argv[1], **options, max_batch_size=8, max_wait_us=0))
+options |= {"sample_rate": 16000, "max_batch_size": 8, "max_wait_us": 0}
+sys.exit(shared.main(sys.argv[1], **options))
 """
         with TemporaryDirectory(dir="/tmp") as folder:
             path = Path(folder) / "vad.sock"

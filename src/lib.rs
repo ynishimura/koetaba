@@ -1,7 +1,8 @@
 //! Shared inference and FIFO scheduling for stateful Silero voice activity detection.
 //!
 //! Open one [`Stream`] per call on a shared [`Worker`]. Submit mono 16 kHz
-//! PCM16LE as 512-sample windows. For arbitrary chunk sizes, keep one
+//! PCM16LE as 512-sample windows, or 8 kHz as 256-sample windows after
+//! setting [`WorkerConfig::sample_rate`]. For arbitrary chunk sizes, keep one
 //! [`PcmFramer`] per call. Each accepted token identifies one window in a
 //! [`BatchResult`], including completions that arrive after hangup.
 //!

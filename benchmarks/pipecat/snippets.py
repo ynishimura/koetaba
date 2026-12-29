@@ -15,6 +15,7 @@ PAGES = (
     "bindings/python/README.md",
     "docs/api.md",
     "docs/guide.md",
+    "docs/models.md",
     "docs/tuning.md",
 )
 

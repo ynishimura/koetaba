@@ -37,7 +37,7 @@ class PublicApiPage(unittest.TestCase):
         fields = re.findall(r"^    (\w+): ", stub, re.MULTILINE)
         methods = re.findall(r"^    (?:async )?def ([a-z]\w+)", stub, re.MULTILINE)
         parameters = re.findall(r"^        (\w+): .* = (\S+),$", stub, re.MULTILINE)
-        self.assertEqual((len(exported), len(parameters)), (7, 6))
+        self.assertEqual((len(exported), len(parameters)), (7, 7))
         for name in exported + fields + methods:
             with self.subTest(name):
                 self.assertRegex(page, rf"\b{name}\b")
