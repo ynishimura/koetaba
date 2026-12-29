@@ -12,6 +12,9 @@ See the [Linux follow-up](LINUX.md) for the 64-call investigation and current co
 [GitHub Actions](https://github.com/ynishimura/koetaba/actions/workflows/benchmark.yml)
 runs a short comparison on the public repository after relevant changes to
 `main`, on Mondays at 07:17 JST (Sunday 22:17 UTC), or manually on `main`.
+Owner-authored pull requests from this repository that edit the workflow
+also run a preview. Check the event and commit in the run before comparing
+a preview with a result on the default branch.
 The job uses a single standard Ubuntu runner, generated speech and the
 original model. It alternates stock Pipecat and the default ready worker
 over four pairs at each of 1, 16 and 32 calls, with 240 frames per call.
