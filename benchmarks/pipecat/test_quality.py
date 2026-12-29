@@ -29,18 +29,26 @@ class Quality(unittest.TestCase):
                 self.assertEqual(wheel_assets(Path(temp)), (runtime, model))
 
     def test_python_and_rust_versions_must_agree(self):
-        from check_dist import ROOT, check_versions
+        from check_dist import GO_FILES, ROOT, check_versions
 
         with TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "bindings/python").mkdir(parents=True)
-            for path in ("Cargo.toml", "bindings/python/Cargo.toml", "bindings/python/pyproject.toml"):
+            manifests = ("Cargo.toml", "bindings/python/Cargo.toml", "bindings/python/pyproject.toml")
+            for path in (*manifests, *GO_FILES):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_bytes((ROOT / path).read_bytes())
             check_versions(root)
             for path in ("bindings/python/Cargo.toml", "bindings/python/pyproject.toml"):
                 original = (root / path).read_text()
                 with self.subTest(path=path), self.assertRaisesRegex(ValueError, "version"):
                     (root / path).write_text(original.replace('version = "', 'version = "99.', 1))
+                    check_versions(root)
+                (root / path).write_text(original)
+            version = check_versions(root)
+            for path in GO_FILES:
+                original = (root / path).read_text()
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, path):
+                    (root / path).write_text(original.replace(version, "99.0.0", 1))
                     check_versions(root)
                 (root / path).write_text(original)
 

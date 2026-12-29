@@ -1,6 +1,10 @@
 """Inspect local Python distributions against the checkout, without installing them."""
 
 import argparse
+import base64
+import csv
+import hashlib
+import re
 import tarfile
 import tomllib
 import zipfile
@@ -9,6 +13,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BINDING = ROOT / "bindings/python"
+# Release validation runs on Linux and also inspects the other builders.
+HOMES = (
+    bytes(Path.home()) + b"/",
+    b"/home/runner/",
+    b"/Users/runner/",
+    b"C:\\Users\\runneradmin\\",
+)
+# These name the version of the Go module or its archive.
+GO_FILES = (
+    "bindings/go/BUNDLE.md",
+    "bindings/go/README.md",
+    "examples/go/go.mod",
+    "examples/livekit-go/go.mod",
+    "integrations/livekit-go/README.md",
+    "integrations/livekit-go/go.mod",
+)
+GO_VERSION = re.compile(
+    r"koetaba/(?:bindings/go|integrations/livekit-go)[@/ ]v([\d.]+\d)"
+    r"|koetaba-go-([\d.]+\d)-"
+)
 
 
 def check_versions(root):
@@ -22,7 +46,40 @@ def check_versions(root):
     }
     if len(versions) != 1:
         raise ValueError(f"Rust and Python package versions differ: {sorted(versions)}")
-    return versions.pop()
+    version = versions.pop()
+    for name in GO_FILES:
+        text = (root / name).read_text(encoding="utf-8")
+        found = {a or b for a, b in GO_VERSION.findall(text)}
+        if found != {version}:
+            raise ValueError(f"{name} names {sorted(found)} instead of {version}")
+    return version
+
+
+def machine(data):
+    """Return the system and CPU that a shared library was built for."""
+    if data[:4] == b"\x7fELF":
+        cpus = {62: "x86_64", 183: "aarch64"}
+        return "linux", cpus.get(int.from_bytes(data[18:20], "little"))
+    if data[:4] == b"\xcf\xfa\xed\xfe":
+        cpus = {0x01000007: "x86_64", 0x0100000C: "arm64"}
+        return "macosx", cpus.get(int.from_bytes(data[4:8], "little"))
+    if data[:2] == b"MZ":
+        header = int.from_bytes(data[60:64], "little")
+        cpus = {0x8664: "amd64", 0xAA64: "arm64"}
+        return "win", cpus.get(int.from_bytes(data[header + 4 : header + 6], "little"))
+    return None, None
+
+
+def check_record(archive, name):
+    """Compare every member with its checksum, like an installer does."""
+    rows = list(csv.reader(archive.read(name).decode().splitlines()))
+    check_members([row[0] for row in rows], set(archive.namelist()))
+    for member, digest, size in rows:
+        data = archive.read(member)
+        found = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=")
+        wanted = f"sha256={found.decode()}", str(len(data))
+        if member != name and (digest, size) != wanted:
+            raise ValueError(f"Incorrect checksum for {member}")
 
 
 def package_inputs():
@@ -116,13 +173,6 @@ def check_wheel(path, version):
         f"{info}/entry_points.txt",
         f"{info}/sboms/koetaba-python.cyclonedx.json",
     }
-    # Release validation runs on Linux and also inspects the other builders.
-    homes = (
-        bytes(Path.home()) + b"/",
-        b"/home/runner/",
-        b"/Users/runner/",
-        b"C:\\Users\\runneradmin\\",
-    )
     with zipfile.ZipFile(path) as archive:
         check_members(archive.namelist(), expected)
         for name in archive.namelist():
@@ -131,13 +181,19 @@ def check_wheel(path, version):
                 raise ValueError(f"Stale wheel member: {name}")
             if name.endswith(".cyclonedx.json") and b"path+file:" in data:
                 raise ValueError(f"Workspace path embedded in {name}")
-            if any(home in data for home in homes):
+            if any(home in data for home in HOMES):
                 raise ValueError(f"Build home directory embedded in {name}")
         check_metadata(archive.read(f"{info}/METADATA"), version)
         wheel = BytesHeaderParser().parsebytes(archive.read(f"{info}/WHEEL"))
         platforms = path.stem.rsplit("-", 1)[1].split(".")
         if set(wheel.get_all("Tag", [])) != {f"cp311-abi3-{p}" for p in platforms}:
             raise ValueError(f"Wheel tags differ from {path.name}")
+        system, cpu = machine(archive.read(f"koetaba/{native}"))
+        for platform in platforms:
+            # manylinux_2_28_x86_64, macosx_11_0_arm64, win_amd64
+            if not (system and system in platform and platform.endswith(cpu or "?")):
+                raise ValueError(f"{path.name} has a library for {system} {cpu}")
+        check_record(archive, f"{info}/RECORD")
 
 
 def check_dist(directory, *, release=False):
@@ -167,10 +223,14 @@ def check_dist(directory, *, release=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
+    parser.add_argument(
+        "directory", type=Path, nargs="?", help="Omit it to print the common version"
+    )
     parser.add_argument(
         "--release", action="store_true", help="Require all release platforms"
     )
     args = parser.parse_args()
+    if not args.directory:
+        raise SystemExit(print(check_versions(ROOT)))
     for wheel in check_dist(args.directory, release=args.release):
         print(f"Verified {wheel.name} and its source distribution")

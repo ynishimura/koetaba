@@ -317,9 +317,7 @@ jobs:
           name: wheel-${{ matrix.os }}
           path: dist
       - name: Download the model and check it
-        run: |
-          curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
-          echo "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3  silero_vad.onnx" | sha256sum --check
+        run: ./scripts/get-runtime --model .
       - run: docker build --tag koetaba:tested --file docker/Dockerfile .
       - name: Start the image, connect clients, break it and restart it
         run: |

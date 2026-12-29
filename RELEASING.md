@@ -34,8 +34,11 @@ versions, run `mise lock` and then `mise run --force ci`. Leave `go` at the olde
 series that the example supports.
 
 1. Set the same version in `Cargo.toml`, `bindings/python/Cargo.toml` and
-   `bindings/python/pyproject.toml`. Keep the Python binding crate private.
+   `bindings/python/pyproject.toml`, and in the Go files that
+   [the last section](#the-go-sdk) lists. Keep the Python binding crate private.
    Run `cargo check` here and in `bindings/go` to update both lockfiles.
+   `python3 benchmarks/pipecat/check_dist.py` prints the version, or names the
+   file that differs. Every pull request runs it too.
 2. Move the changelog entries under `## <version>`. Name every requirement
    that the version does not meet.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
@@ -48,16 +51,69 @@ series that the example supports.
    registry upload. This requires one source archive and all five platform
    wheels at the same version. Update the expected platforms in that check
    when changing the build matrix. After the upload,
-   [`install.yml`](.github/workflows/install.yml) checks the documented command
-   from PyPI on each platform, and the documentation site is deployed. You can
-   also run that check by hand. The `image` job waits for a second approval, then
-   pushes the two [container images](docker/README.md) that the build tested and
-   adds their digest and package lists to the GitHub release. GitHub creates the
-   package as private. After the first release, make it public in its settings,
-   pull it without a login and run `docker/check.py` on the digest. A `v*` tag cannot be moved or deleted. To fix a
-   failed release, use the next version.
+   [`install.yml`](.github/workflows/install.yml) [installs the published
+   package](#check-a-published-version) on each platform, and the documentation
+   site is deployed. The `image` job waits for a second approval, then pushes the
+   two [container images](docker/README.md) that the build tested. The GitHub
+   release comes last, with the packages, the image digest and its package lists,
+   because nobody can add a file to it later. GitHub creates the
+   container package as private. After the first release, make it public in its
+   settings, pull it without a login and run `docker/check.py` on the digest.
+   See [below](#when-a-release-stops-halfway) if a job fails.
 5. Once the crate, the wheel and the Go SDK are out, set `baseline` in
    [`scripts/check-compat`](scripts/check-compat) to that version.
+
+## What stops a release
+
+These checks run on the files that the build tested, before the first upload.
+A cancelled or skipped platform counts as a failure, macOS included.
+
+| Files | Platforms | Rejected |
+| --- | --- | --- |
+| Source archive and five wheels, by [`check_dist.py`](benchmarks/pipecat/check_dist.py) | Linux x86_64 and ARM64, macOS ARM64, Windows x86_64 and ARM64 | A missing platform, a library for another CPU, another version, a member that is missing, stale or not listed, a wrong checksum, a missing license, a path from the build machine |
+| Three Go archives, by [`check_go_dist.py`](benchmarks/pipecat/check_go_dist.py) and `scripts/check-go-sdk` | Linux x86_64 and ARM64, macOS ARM64 | The same, and a library without the functions or the ABI version that the Go loader needs |
+| Crate, by `cargo publish --dry-run` and `scripts/check-compat` | | Contents that do not build alone, or that break the public API |
+
+PyPI, the Go archives and the container image also carry a provenance
+attestation that names the workflow and the commit.
+
+## Check a published version
+
+```sh
+scripts/check-published python 0.1.0
+scripts/check-published rust 0.1.0
+scripts/check-published go 0.1.0
+```
+
+Each command installs that version from its registry in a new folder, follows
+the documented steps and scores generated audio. It compares ONNX Runtime and the
+model with known digests first. The [Install workflow](.github/workflows/install.yml)
+runs the same script on every platform and can take an older version. It has
+read permission only, so repeating it cannot upload a file or move a tag:
+
+```sh
+gh workflow run install.yml -f version=0.1.0 -f packages="python rust go"
+```
+
+Its summary lists a platform for which GitHub had no machine as "no runner",
+apart from an installation that failed. Neither counts as a pass. Repeat only
+the unfinished jobs with `gh run rerun RUN_ID --failed`.
+
+## When a release stops halfway
+
+A `v*` tag cannot be moved or deleted, and a published file cannot be
+replaced. First look at which job failed.
+
+| Stopped | What to do |
+| --- | --- |
+| `build`, no machine or a download failed | Run the failed jobs again. Nothing is published yet. |
+| `build`, a check failed | Fix it and release the next version. |
+| `publish`, before or between the uploads | Run the failed jobs again. [`published.py`](benchmarks/pipecat/published.py) compares each registry with the files of this run and uploads only what is missing. If a published file differs, the job stops. Release the next version then. |
+| `install` | Read its summary. Run a platform without a machine again. If the package itself does not work, yank the version on PyPI and crates.io and release the next one. |
+| `image` or `github` | Run the failed jobs again. The packages stay as they are. Delete an unfinished draft of the GitHub release first. |
+
+Use "Re-run failed jobs", never "Re-run all jobs". The second builds the
+wheels again. They differ from the published ones, and the release stops.
 
 ## The LiveKit Agents plugin
 
@@ -98,9 +154,10 @@ public module proxy keeps them for good. Run
 [`go.yml`](.github/workflows/go.yml) by hand on `main` first, or run
 `scripts/check-go-sdk` on a Mac, because pull requests skip macOS.
 
-The SDK's tag runs the same checks again. After approval, it adds the archives to a
-GitHub Release of their own. Until then the readme's download link fails.
-Follow the readme in a new module once the release is out.
+The SDK's tag runs the same checks again. After approval, it adds the archives and
+their provenance to a GitHub Release of their own. Until then the readme's
+download link fails. Then `scripts/check-published go` follows the readme in a
+new module on each platform.
 
 ## Supporting a new Pipecat release
 

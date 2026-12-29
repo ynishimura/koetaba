@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Install a published version as a new user would and score synthetic audio.
+# It only downloads. Nothing here can upload a file or move a tag, so run it
+# again at any time, also for an older version.
+# Usage: scripts/check-published python|rust|go VERSION
+set -euo pipefail
+if [ "$#" -ne 2 ]; then
+    echo "Usage: $0 python|rust|go VERSION" >&2
+    exit 2
+fi
+package=$1 version=$2
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'chmod -R u+w "$tmp"; rm -rf "$tmp"' EXIT
+
+# A registry can take a moment to list a new version everywhere.
+retry() {
+    for _ in {1..10}; do
+        "$@" && return
+        sleep "${RETRY_SECONDS:-30}"
+    done
+    echo "$package $version cannot be installed" >&2
+    exit 1
+}
+
+# Both examples score three windows.
+scores() {
+    "$@" | tee "$tmp/scores"
+    [ "$(wc -l < "$tmp/scores")" -eq 3 ]
+}
+
+install_python() {
+    uv run --no-project --isolated --python 3.13 --refresh-package koetaba \
+        --no-build-package koetaba "$@" python -c "
+from importlib.metadata import version
+assert version('koetaba') == '$version'"
+}
+
+python() {
+    local with=(--with "koetaba[pipecat]==$version") check=(python -m koetaba)
+    # Pipecat compiles some of its own dependencies here.
+    if [[ "${RUNNER_OS:-}-${RUNNER_ARCH:-}" == Windows-ARM64 ]]; then
+        "$root/scripts/get-runtime" --model "$tmp"
+        with=(--with "koetaba==$version" --with "onnxruntime>=1.24.3,<2")
+        check+=(--model "$(cygpath -m "$tmp/silero_vad.onnx")")
+    fi
+    retry install_python "${with[@]}"
+    uv run --no-project --isolated --python 3.13 --no-build-package koetaba \
+        "${with[@]}" "${check[@]}"
+}
+
+rust() {
+    cargo new --quiet --vcs none "$tmp/app"
+    cd "$tmp/app"
+    retry cargo add --quiet "koetaba@=$version"
+    cp "$root/examples/pcm.rs" src/main.rs
+    cargo build --quiet
+    scores cargo run --quiet --locked -- "$ORT_LIBRARY" "$SILERO_MODEL"
+}
+
+go_() {
+    mkdir "$tmp/app"
+    cd "$tmp/app"
+    cp "$root/examples/go/main.go" .
+    go mod init example.com/app
+    # Run the commands of the readme, for the version in question.
+    awk '/^## /{on = $0 == "## Install"} /^```/{code = on && $0 == "```sh"; next} on && code' \
+        "$root/bindings/go/README.md" |
+        sed -E "s#(koetaba-go-|/v|@v)[0-9]+(\.[0-9]+)+#\1$version#g" > install.sh
+    grep -q "bindings/go@v$version" install.sh
+    grep -q "bindings/go/v$version" install.sh
+    sed -n '/^go get/p' install.sh > get.sh
+    export GOMODCACHE="$tmp/modules"
+    retry bash -e get.sh
+    # shellcheck source=/dev/null
+    . ./install.sh
+    # 0.1.0 came out before the archives had an attestation.
+    if [ -n "${GH_TOKEN:-}" ] && [ "$version" != 0.1.0 ]; then
+        gh attestation verify koetaba-go-*.tar.gz --repo ynishimura/koetaba
+    fi
+    scores go run . "$ORT_LIBRARY" "$SILERO_MODEL"
+}
+
+if [ "$package" != python ]; then
+    paths=$("$root/scripts/get-runtime" "$tmp/runtime")
+    while IFS= read -r line; do export "${line?}"; done <<< "$paths"
+fi
+case $package in
+    python | rust) "$package" ;;
+    go) go_ ;;
+    *) echo "Unknown package: $package" >&2; exit 2 ;;
+esac
+echo "$package $version works"
