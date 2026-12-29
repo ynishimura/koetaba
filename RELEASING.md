@@ -5,8 +5,8 @@ the checks before pushing a tag.
 
 ## Before the first package release
 
-The repository is a source alpha. A public checkout is independent of a
-registry release. Pushing a version tag starts the publishing workflow.
+A public checkout is independent of a registry release. Pushing a version
+tag starts the publishing workflow.
 
 1. Confirm ownership or availability of `koetaba` on both PyPI and crates.io.
 2. Check the [roadmap](PRODUCT_QUALITY_ROADMAP.md) and [quality requirements](QUALITY.md).
@@ -36,7 +36,8 @@ series that the example supports.
 1. Set the same version in `Cargo.toml`, `bindings/python/Cargo.toml` and
    `bindings/python/pyproject.toml`. Keep the Python binding crate private.
    Run `cargo check` to update `Cargo.lock`.
-2. Move the changelog entries under `## <version>`.
+2. Move the changelog entries under `## <version>`. Name every requirement
+   that the version does not meet.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
    invalidates earlier one-hour trials, so repeat the Linux trials here.
 4. Merge, then push the tag `v<version>`. [The release workflow](.github/workflows/release.yml)

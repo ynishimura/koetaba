@@ -62,7 +62,8 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token }}
       - run: |
           awk -v heading="## ${GITHUB_REF_NAME#v}" \
-            'index($0, "## ") == 1 { copy = $0 == heading; next } copy' CHANGELOG.md > notes.md
+            'index($0, "## ") == 1 { copy = $0 == heading; next } copy' CHANGELOG.md |
+            sed -E "s#\]\(([^):]+)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1)#g" > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
