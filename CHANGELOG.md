@@ -35,6 +35,8 @@ when changing its dependency range.
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
   socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the
   load. Experimental.
+- Add a [container image](docker/README.md) of that worker for Linux x86_64 and
+  ARM64. It runs without root, network or a bundled model.
 
 ## LiveKit Agents plugin 0.1.1
 

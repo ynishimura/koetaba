@@ -25,6 +25,10 @@ updates:
     ignore:
       # Extending the supported range needs the checks in RELEASING.md.
       - dependency-name: pipecat-ai
+  - package-ecosystem: docker
+    directory: "/docker"
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: monthly }

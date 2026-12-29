@@ -1,0 +1,41 @@
+# One worker and two clients in containers of their own, joined by a socket.
+# SILERO_MODEL=/path/to/silero_vad.onnx docker compose -f docker/compose.yaml up
+name: koetaba
+
+services:
+  worker: &locked
+    image: ${KOETABA_IMAGE:?Set the image, with its digest in production}
+    volumes:
+      - socket:/run/koetaba
+      - ${SILERO_MODEL:?Set the path of silero_vad.onnx}:/models/silero_vad.onnx:ro
+    restart: unless-stopped
+    # Longer than --timeout, so accepted windows get their scores.
+    stop_grace_period: 10s
+    cpus: 1
+    mem_limit: 256m
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Replace these with your own processes. They need the same user and the
+  # socket, but neither the model nor ONNX Runtime.
+  client-a: &client
+    <<: *locked
+    volumes:
+      - socket:/run/koetaba
+      - ./client.py:/client.py:ro
+    restart: "no"
+    healthcheck: { disable: true }
+    depends_on:
+      worker: { condition: service_healthy }
+    entrypoint: [python, /client.py]
+    command: ["1"]
+
+  client-b:
+    <<: *client
+    command: ["2"]
+
+volumes:
+  # Docker gives a new volume the owner and mode that the image sets.
+  socket:
