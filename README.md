@@ -196,7 +196,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   The [local room check](examples/livekit-go/LOOPBACK.md) covers signaling
   recovery, missing packets and resuming after silence with Opus DTX.
 - Install the optional [LiveKit Agents plugin](examples/livekit-agents/README.md)
-  in a Python `AgentSession`. Jobs in separate processes on one host can use
+  in a Python 3.13 `AgentSession`. From this checkout, run
+  `python -m pip install './examples/livekit-agents[silero]'` and
+  `python -m livekit.plugins.koetaba` for a local check without credentials.
+  Jobs in separate processes on one host can use
   [one shared worker](examples/shared-worker/README.md) over a Unix socket.
   Use `KoetabaVAD.silero_defaults(pool)` to try LiveKit Silero's speech
   and silence thresholds and durations.

@@ -39,7 +39,7 @@ class Replay(io.AudioInput):
         return frame
 
 
-async def replay_session(pool, rate):
+async def replay_session(pool, rate, *, on_speaking=None):
     failure = None
     closed = asyncio.Event()
     states = []
@@ -62,6 +62,8 @@ async def replay_session(pool, rate):
     @session.on("user_state_changed")
     def changed(event):
         states.append(event.new_state)
+        if states == ["speaking"] and on_speaking is not None:
+            on_speaking()
         if states[-2:] == ["speaking", "listening"] and failure is None:
             session.shutdown(drain=False)
 
