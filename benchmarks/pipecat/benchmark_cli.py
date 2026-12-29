@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import io
 import itertools
+import json
 import os
 import signal
 import subprocess
@@ -62,12 +63,40 @@ class Command(unittest.TestCase):
             for calls, processes in (("1", "1"), ("3", "1"), ("3", "2"))
             for mode in ("stock", "wait1000us")
         ]
-        rows = [
-            line.split() for line in output.splitlines() if line[:5].strip()[:1] in "13"
-        ]
-        self.assertEqual([row[:3] for row in rows if len(row) > 5], trials * 2)
+        rows = [line.split() for line in output.splitlines()]
+        shown = [row[:3] for row in rows if "".join(row[:2]).isdigit()]
+        self.assertEqual(shown, trials * 2)
+        self.assertIn("needs at least 3 rounds", output)
         # Seven calls of 80 frames in three Koetaba trials.
         self.assertIn("OK  all 560 speech decisions match stock Pipecat", output)
+
+    def test_saved_trials_show_the_same_report(self):
+        with TemporaryDirectory() as folder:
+            saved, page = Path(folder) / "result.json", Path(folder) / "report.html"
+            status, output, errors = run(
+                "--calls=2", "--seconds=0.64", "--rounds=1",
+                f"--json={saved}", f"--html={page}",
+            )  # fmt: skip
+            self.assertEqual((status, errors), (0, ""), output)
+            trials = json.loads(saved.read_text())["trials"]
+            self.assertEqual([t["order"] for t in trials], [1, 2])
+            self.assertNotIn(folder, saved.read_text() + page.read_text())
+            first = page.read_text(encoding="utf-8")
+            page.unlink()
+            status, again, _ = run(f"--from={saved}", f"--html={page}")
+            self.assertEqual(status, 0)
+            self.assertTrue(output.endswith(again), again)
+            self.assertEqual(page.read_text(encoding="utf-8"), first)
+            saved.write_text(saved.read_text().replace('"schema": 1', '"schema": 9'))
+            status, output, errors = run(f"--from={saved}")
+            self.assertEqual((status, output), (2, ""))
+            self.assertIn("schema 9", errors)
+
+    def test_an_unwritable_report_is_found_before_the_trials(self):
+        for option in ("--json", "--html"):
+            status, output, errors = run("--smoke", f"{option}=/no/such/folder/file")
+            self.assertEqual((status, output), (2, ""))
+            self.assertIn("Cannot write", errors)
 
     def test_smoke_prints_no_timings(self):
         status, output, _ = run("--smoke")

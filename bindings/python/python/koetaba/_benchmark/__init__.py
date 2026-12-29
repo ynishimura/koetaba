@@ -11,12 +11,15 @@ import re
 import sys
 import tempfile
 from array import array
+from importlib.resources import files
 from importlib.util import find_spec
+from pathlib import Path
 
 from .. import __version__
-from .._doctor import host, installed, supported
+from .._doctor import MODELS, host, installed, supported
 from .audio import little_endian, speech
-from .summary import BUDGET_MS, PERCENTILES, STAGES, STOCK, percentile, summarize
+from .report import document, html, plural, read, text, write
+from .summary import BUDGET_MS, STOCK, percentile
 
 INTERVAL = 0.020
 STARTUP_SECONDS = 60
@@ -136,7 +139,7 @@ async def compare(loads, modes, frames, rounds, progress, sample_rate=16000):
                 record = await trial(
                     calls, processes, frames, mode, sample_rate=sample_rate
                 )
-                trials.append(record | {"pair": pair})
+                trials.append(record | {"pair": pair, "order": len(trials) + 1})
     return trials
 
 
@@ -200,82 +203,58 @@ def add_arguments(parser):
         "--smoke", action="store_true",
         help="only check that both engines agree on two calls, without timings",
     )  # fmt: skip
+    parser.add_argument("--json", type=Path, metavar="FILE", help="save every trial")
+    parser.add_argument("--html", type=Path, metavar="FILE", help="save a report")
+    parser.add_argument(
+        "--from", type=Path, metavar="FILE", dest="saved",
+        help="show the trials saved with --json instead of running new ones",
+    )  # fmt: skip
 
 
-def plural(count, noun, ending="s"):
-    return f"{count} {noun}{ending if count != 1 else ''}"
-
-
-def text(value, form, unit=""):
-    return "-" if value is None else format(value, form) + unit
-
-
-def cost(row):
-    cells = [text(row["cpu_seconds"], ".2f"), text(row["cores"], ".2f"), "", ""]
-    memory = [text(row["peak_rss_mib"], ".0f"), ""]
-    if "cpu_saved_percent" in row:
-        low, high = row["cpu_saved_range"]
-        cells[2:] = text(row["cpu_saved_percent"], ".1f", "%"), f"{low} to {high}"
-        memory[1] = text(row["rss_saved_percent"], ".0f", "%")
-    return [*cells, *memory, str(row["windows"]), text(row["mean_batch"], ".2f")]
-
-
-def latency(row):
-    keys = [f"{stage}_{p}_ms" for stage in STAGES for p in PERCENTILES]
-    return [*(text(row[key], ".2f") for key in keys), str(row["replies_over_20ms"])]
-
-
-def lay_out(heads, cells):
-    """Align the first three columns, which name the trial, and the numbers."""
-    lines = [heads, *cells]
-    widths = [max(map(len, column)) for column in zip(*lines, strict=True)]
-    for line in lines:
-        yield "  ".join(
-            cell.ljust(width) if i == 2 else cell.rjust(width)
-            for i, (cell, width) in enumerate(zip(line, widths, strict=True))
-        )
-
-
-def report(rows, rounds):
-    """Return the lines to print. A row with a problem shows only the reason."""
-
-    def name(row):
-        return [str(row["calls"]), str(row["processes"]), row["mode"]]
-
-    valid = [row for row in rows if not row["problems"]]
-    trial = ["Calls", "Processes", "Mode"]
-    if valid:
-        yield f"Server CPU and memory, median of {plural(rounds, 'round')}"
-        heads = ["CPU s", "Cores", "CPU saved", "Range %", "Peak MiB", "Saved"]
-        heads += ["Windows", "Batch"]
-        yield from lay_out(trial + heads, [name(row) + cost(row) for row in valid])
-        yield ""
-        yield f"Latency in ms, median of {plural(rounds, 'round')}"
-        heads = ["Reply p50", "p95", "p99", "Pipeline p50", "p95", "p99"]
-        heads.append(f"Over {BUDGET_MS} ms")
-        yield from lay_out(trial + heads, [name(row) + latency(row) for row in valid])
-        yield ""
-    for row in rows:
-        for reason in row["problems"]:
-            calls = plural(row["calls"], "call")
-            processes = plural(row["processes"], "process", "es")
-            yield f"No result for {calls}, {processes}, {row['mode']}: {reason}"
-
-
-def speech_sha256():
-    return hashlib.sha256(little_endian(speech())).hexdigest()
+def fixture():
+    digest = hashlib.sha256(little_endian(speech())).hexdigest()
+    return {"description": "Generated speech", "sha256": digest}
 
 
 def environment():
-    packages = ("pipecat-ai", "onnxruntime")
-    versions = ", ".join(f"{name} {installed(name)}" for name in packages)
+    """Describe the machine and the software without naming either's owner."""
+    model = files("pipecat.audio.vad.data") / "silero_vad.onnx"
+    digest = hashlib.sha256(model.read_bytes()).hexdigest()
     python = f"{platform.python_implementation()} {platform.python_version()}"
-    return (
-        f"koetaba {__version__}, {versions}, {python}, {host()}, {os.cpu_count()} CPUs"
-    )
+    return {
+        "koetaba": __version__,
+        "pipecat-ai": installed("pipecat-ai"),
+        "onnxruntime": installed("onnxruntime"),
+        "Python": python,
+        "Platform": host(),
+        "CPUs": os.cpu_count(),
+        "Model": f"Silero {MODELS.get(digest, 'of an untested version')}, SHA-256 {digest}",
+    }
+
+
+def show(report, args):
+    """Print a report and write the files that were asked for."""
+    for line in text(report):
+        print(line)
+    if args.json:
+        write(args.json, report)
+    if args.html:
+        args.html.write_text(html(report), encoding="utf-8")
+    return int(any(row["problems"] for row in report["summary"]))
 
 
 def main(args):
+    for path in filter(None, (args.json, args.html)):
+        # Notice this now and not after all trials.
+        if path.is_dir() or not path.absolute().parent.is_dir():
+            print(f"Cannot write {path}", file=sys.stderr)
+            return 2
+    if args.saved:
+        try:
+            return show(read(args.saved), args)
+        except (OSError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 2
     if find_spec("pipecat") is None or find_spec("onnxruntime") is None:
         print('Install "koetaba[pipecat]" to compare with Pipecat', file=sys.stderr)
         return 1
@@ -294,9 +273,10 @@ def main(args):
         return 2
     modes = [STOCK, *args.policies]
     total = len(loads) * len(modes) * args.rounds
-    print(environment())
+    machine, audio = environment(), fixture()
+    print(", ".join(f"{k} {v}" for k, v in machine.items()))
     print(
-        f"Generated speech, SHA-256 {speech_sha256()}, heard at {args.sample_rate} Hz"
+        f"Generated speech, SHA-256 {audio['sha256']}, heard at {args.sample_rate} Hz"
     )
     minutes = total * (args.seconds + 4) / 60
     print(f"{total} trials, about {minutes:.1f} minutes")
@@ -316,14 +296,14 @@ def main(args):
     finally:
         if sys.stderr.isatty():
             print("\r" + " " * 60 + "\r", end="", file=sys.stderr)
-    rows = summarize(trials)
-    failed = any(row["problems"] for row in rows)
-    if args.smoke:
-        # Two short trials say nothing about speed.
-        rows = [row for row in rows if row["problems"]]
-    for line in report(rows, args.rounds):
-        print(line)
-    if not failed:
-        decisions = sum(t["calls"] * frames for t in trials if t["mode"] != STOCK)
-        print(f"OK  all {decisions} speech decisions match stock Pipecat")
-    return int(failed)
+    settings = {
+        "calls": args.calls,
+        "processes": args.processes,
+        "policies": {name: policy(name) for name in args.policies},
+        "seconds": args.seconds,
+        "rounds": args.rounds,
+        "sample_rate": args.sample_rate,
+        "smoke": args.smoke,
+        "budget_ms": BUDGET_MS,
+    }
+    return show(document(machine, audio, settings, trials), args)

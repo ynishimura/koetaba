@@ -30,7 +30,8 @@ when changing its dependency range.
   does not work and can print [JSON](docs/api.md#command-line).
 - Add `koetaba benchmark`, which [compares](docs/benchmarks.md#compare-on-your-machine)
   CPU time, memory and latency with stock Pipecat on your machine. It shows
-  no savings when a reply, a window or a speech decision differs.
+  no savings when a reply, a window or a speech decision differs, suggests
+  only settings that it ran, and can save a JSON file and an HTML page.
 - Add `koetaba serve` and `koetaba.shared.RemotePool`. Processes on one Linux
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
   socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the

@@ -2,9 +2,13 @@
 
 import argparse
 import hashlib
+import html
+import json
+import re
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -20,7 +24,7 @@ with (
     patch.object(sys, "path", [str(PACKAGE), *sys.path]),
 ):
     from koetaba import _benchmark
-    from koetaba._benchmark import audio
+    from koetaba._benchmark import audio, report
     from koetaba._benchmark.summary import percentile, summarize
 
 
@@ -155,6 +159,174 @@ class Statistics(unittest.TestCase):
         self.assertEqual(merged["states"], {"0": "01", "1": "01"})
         self.assertEqual(merged["pipeline_p50_ms"], 2)
         self.assertEqual(merged["pipeline_p99_ms"], 9)
+
+
+def document(*trials, rounds=3, **changes):
+    settings = {
+        "calls": [2],
+        "processes": [1],
+        "policies": {
+            "ready": {"max_batch_size": 8, "max_wait_us": 0},
+            "single": {"max_batch_size": 1, "max_wait_us": 0},
+        },
+        "seconds": 0.32,
+        "rounds": rounds,
+        "sample_rate": 16000,
+        "smoke": False,
+        "budget_ms": 20,
+    }
+    return report.document(
+        {"koetaba": "0", "Platform": "Test <x>"},
+        {"description": "Generated speech", "sha256": SPEECH},
+        settings | changes,
+        [trial | {"order": i} for i, trial in enumerate(trials, 1)],
+    )
+
+
+def three(mode="stock", cpu=2.0, **changes):
+    changes |= {"cpu_ns": round(cpu * 1e9), "elapsed_ns": 10**10}
+    return [trial(mode, pair, **changes) for pair in (1, 2, 3)]
+
+
+class Advice(unittest.TestCase):
+    def advice(self, *trials, **changes):
+        found = document(*trials, **changes)
+        return found["advice"][0], " ".join(report.suggestions(found))
+
+    def test_the_least_cpu_time_wins(self):
+        item, line = self.advice(
+            *three(), *three("ready", cpu=1), *three("single", cpu=1.5)
+        )
+        self.assertEqual((item["mode"], item["processes"]), ("ready", 1))
+        self.assertEqual(item["options"], {"max_batch_size": 8, "max_wait_us": 0})
+        self.assertIn("max_wait_us=0", line)
+        self.assertIn("saved 50.0% CPU time (50.0 to 50.0)", line)
+        self.assertIn("Tested only stock, ready, single with 1 server", line)
+
+    def test_latency_decides_between_equal_cpu_times(self):
+        item, _ = self.advice(
+            *three(),
+            *three("ready", cpu=1, reply_p99_ms=9.0),
+            *three("single", cpu=1.02, reply_p99_ms=6.0),
+        )
+        self.assertEqual(item["mode"], "single")
+
+    def test_a_fast_run_that_changed_the_work_never_wins(self):
+        for change in ({"replies": 31}, {"windows": 19}, {"states": {"0": "03" * 16}}):
+            with self.subTest(change=change):
+                broken = three("ready", cpu=0.01)
+                broken[1] |= change
+                item, line = self.advice(*three(), *broken)
+                self.assertIsNone(item["mode"])
+                self.assertIn("ready in 1 process has no valid result", line)
+                item, _ = self.advice(*three(), *broken, *three("single", cpu=1.5))
+                self.assertEqual(item["mode"], "single")
+
+    def test_a_late_tail_outweighs_a_good_median(self):
+        late = three("ready", cpu=0.01)
+        late[2]["reply_p99_ms"] = 20.1
+        item, line = self.advice(*three(), *late)
+        self.assertIsNone(item["mode"])
+        self.assertIn("reply p99 above 20 ms in 1 of 3 rounds", line)
+
+    def test_ties_slowdowns_and_unsteady_savings_change_nothing(self):
+        unsteady = three("ready", cpu=1)
+        unsteady[0]["cpu_ns"] = 1_990_000_000
+        for trials in (three("ready"), three("ready", cpu=3), unsteady):
+            item, line = self.advice(*three(), *trials)
+            self.assertIsNone(item["mode"])
+            self.assertIn("did not save 5% CPU time in every round", line)
+
+    def test_stock_with_fewer_processes_can_be_the_best(self):
+        item, line = self.advice(
+            *three(cpu=0.9),
+            *three("ready", cpu=0.9),
+            *three(processes=2),
+            *three("ready", processes=2, cpu=1),
+        )
+        self.assertIsNone(item["mode"])
+        self.assertIn("no less CPU time than stock Pipecat in 1 process", line)
+        # A stock result that is itself too late is no alternative.
+        item, _ = self.advice(
+            *three(cpu=0.9, reply_p99_ms=30.0),
+            *three(processes=2),
+            *three("ready", processes=2, cpu=1),
+        )
+        self.assertEqual((item["mode"], item["processes"]), ("ready", 2))
+
+    def test_too_few_rounds_and_smoke_tests_give_no_advice(self):
+        pair = trial(), trial("ready", cpu_ns=1)
+        item, line = self.advice(*pair, rounds=1)
+        self.assertIsNone(item["mode"])
+        self.assertIn("needs at least 3 rounds", line)
+        found = document(*pair, rounds=1, smoke=True)
+        self.assertEqual(found["advice"], [])
+        for shown in ("\n".join(report.text(found)), report.html(found)):
+            self.assertIn("ll 32 speech decisions match", shown)
+            self.assertNotIn("CPU s", shown)
+
+
+class Report(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "result.json"
+
+    def test_text_json_and_html_show_the_same_values(self):
+        saved = document(
+            *three(peak_rss=None),
+            *three("ready", cpu=2.3, peak_rss=None, reply_p99_ms=7.125),
+        )
+        report.write(self.path, saved)
+        self.assertEqual(report.read(self.path), saved)
+        row = json.loads(self.path.read_text())["summary"][1]
+        self.assertEqual(
+            (row["cpu_saved_percent"], row["reply_p99_ms"], row["peak_rss_mib"]),
+            (-15, 7.125, None),
+        )
+        page = report.html(saved)
+        cells = [
+            [html.unescape(cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", line)]
+            for line in re.findall(r"<tr>.*?</tr>", page)
+        ]
+        lines = [re.split(r"\s{2,}", line.strip()) for line in report.text(saved)]
+        for cost in (report.cost(row), report.latency(row)):
+            self.assertIn(["2", "1", "ready", *cost], cells)
+            self.assertIn(["2", "1", "ready", *cost], lines)
+        self.assertIn("-15.0%", report.cost(row))
+        self.assertEqual(report.cost(row)[4:6], ["-", "-"])
+
+    def test_the_page_escapes_names_and_loads_nothing(self):
+        evil = "<script>alert(1)</script>"
+        failed = three("ready", error=f"{evil} at /Users/someone/secret/koetaba.py")
+        saved = document(*three(), *failed)
+        self.assertNotIn("someone", json.dumps(saved))
+        page = report.html(saved)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertIn("Test &lt;x&gt;", page)
+        self.assertNotRegex(
+            page, r"<script|<link|<img|src=|href=|url\(|@import|someone"
+        )
+        self.assertIn("default-src 'none'", page)
+        self.assertIn("No result for 2 calls, 1 process, ready", page)
+        self.assertNotIn("CPU time saved", page)
+
+    def test_other_files_are_refused(self):
+        valid = document(*three(), *three("ready"))
+        for change, reason in (
+            ({"schema": 2}, "has schema 2. This version of koetaba reads schema 1"),
+            ({"kind": "other"}, "is not a Koetaba benchmark"),
+            ({"trials": [{"mode": "stock"}]}, "is incomplete"),
+            ({"settings": {}}, "is incomplete"),
+        ):
+            with self.subTest(change=change):
+                self.path.write_text(json.dumps(valid | change))
+                with self.assertRaisesRegex(ValueError, reason):
+                    report.read(self.path)
+        for content in ("[]", "no JSON"):
+            self.path.write_text(content)
+            with self.assertRaises(ValueError):
+                report.read(self.path)
 
 
 class Audio(unittest.TestCase):
