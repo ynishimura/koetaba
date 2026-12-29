@@ -105,6 +105,9 @@ class Distribution(unittest.TestCase):
             check_wheel(wheel, self.version)
 
         check(files)
+        for home in (b"/Users/runner/", b"C:\\Users\\runneradmin\\"):
+            with self.subTest(home=home), self.assertRaisesRegex(ValueError, "home"):
+                check(files | {"koetaba/_native.abi3.so": home + b".cargo"})
         for name in (
             "koetaba/pipecat.py",
             "koetaba/otel.py",

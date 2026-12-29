@@ -115,6 +115,13 @@ def check_wheel(path, version):
         f"{info}/RECORD",
         f"{info}/sboms/koetaba-python.cyclonedx.json",
     }
+    # Release validation runs on Linux and also inspects the other builders.
+    homes = (
+        bytes(Path.home()) + b"/",
+        b"/home/runner/",
+        b"/Users/runner/",
+        b"C:\\Users\\runneradmin\\",
+    )
     with zipfile.ZipFile(path) as archive:
         check_members(archive.namelist(), expected)
         for name in archive.namelist():
@@ -123,7 +130,7 @@ def check_wheel(path, version):
                 raise ValueError(f"Stale wheel member: {name}")
             if name.endswith(".cyclonedx.json") and b"path+file:" in data:
                 raise ValueError(f"Workspace path embedded in {name}")
-            if bytes(Path.home()) + b"/" in data:
+            if any(home in data for home in homes):
                 raise ValueError(f"Build home directory embedded in {name}")
         check_metadata(archive.read(f"{info}/METADATA"), version)
         wheel = BytesHeaderParser().parsebytes(archive.read(f"{info}/WHEEL"))
