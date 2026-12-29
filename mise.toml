@@ -10,6 +10,7 @@ task.output = "summary" # One line for a pass, everything for a failure
 # Python and maturin come from the uv lockfiles.
 [tools]
 actionlint = "1.7.12"
+"aqua:prometheus/prometheus" = "3.17.0" # promtool
 cargo-audit = "0.22.2"
 "github:obi1kenobi/cargo-semver-checks" = "0.52.0"
 go = "1.24.13" # The oldest series that examples/go supports
@@ -213,7 +214,6 @@ description = "Check the example Prometheus rules and replay an outage"
 run = "scripts/ci alerts"
 sources = ["scripts/ci", "examples/observability/alerts*.yml"]
 outputs = []
-tools = { "aqua:prometheus/prometheus" = "3.17.0" }
 
 [tasks.figures]
 description = "Redraw the charts from the recordings"

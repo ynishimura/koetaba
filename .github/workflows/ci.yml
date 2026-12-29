@@ -66,7 +66,7 @@ jobs:
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.2
-          install_args: uv ruff shellcheck actionlint zizmor
+          install_args: uv ruff shellcheck actionlint zizmor aqua:prometheus/prometheus
           cache: false
       # Later pushes to a pull request reuse its builds. Releases never do.
       - &cargo-cache
