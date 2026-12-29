@@ -87,20 +87,22 @@ uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat]" python -m
 **Use it without Pipecat.** Install `koetaba` with ONNX Runtime and
 [download the model](docs/models.md#with-python-only).
 
-**Use it from Rust.** The crates.io release is pending. Add the crate from Git
-and follow the [runtime and model guide](docs/models.md) before scoring audio.
+**Use it from Rust.** Add the crate and follow the
+[runtime and model guide](docs/models.md) before scoring audio.
 
 ```sh
-cargo add koetaba --git https://github.com/ynishimura/koetaba.git
+cargo add koetaba
 ```
 
 **Install unreleased source.** This needs Git and [Rust 1.92+](https://rustup.rs/).
 To pin a revision, put `@<full-commit-sha>` before `#subdirectory`, or append
 `--rev <full-commit-sha>` for Cargo. If mise provides your Rust, put
-`~/.cargo/bin` first in `PATH`. Its shims reject the downloaded `mise.toml`.
+`~/.cargo/bin` first in `PATH` for the Python build. Its shims reject the
+downloaded `mise.toml`.
 
 ```sh
 python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+cargo add koetaba --git https://github.com/ynishimura/koetaba.git
 ```
 
 ## Quick start

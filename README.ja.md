@@ -68,16 +68,17 @@ uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat]" python -m
 
 **Pipecat なしで使う。** `koetaba` と ONNX Runtime を入れ、[モデルをダウンロード](docs/models.md#with-python-only)してください。
 
-**Rust から使う。** crates.io での配布は準備中です。Git から追加してください。推論には[実行ライブラリとモデル](docs/models.md)も必要です。
+**Rust から使う。** 推論には[実行ライブラリとモデル](docs/models.md)も必要です。
 
 ```sh
-cargo add koetaba --git https://github.com/ynishimura/koetaba.git
+cargo add koetaba
 ```
 
-**リリース前のソースを入れる。** Git と [Rust 1.92 以降](https://rustup.rs/)が必要です。コミットを固定するには、`#subdirectory` の直前に `@<コミットの完全な SHA>`、Cargo では末尾に `--rev <コミットの完全な SHA>` を加えます。Rust を mise で入れている場合は、`PATH` の先頭に `~/.cargo/bin` を置いてください。mise の shim は、取得した `mise.toml` を信頼済みでないとして止まります。
+**リリース前のソースを入れる。** Git と [Rust 1.92 以降](https://rustup.rs/)が必要です。コミットを固定するには、`#subdirectory` の直前に `@<コミットの完全な SHA>`、Cargo では末尾に `--rev <コミットの完全な SHA>` を加えます。Rust を mise で入れている場合は、Python 版のビルド時に `PATH` の先頭に `~/.cargo/bin` を置いてください。mise の shim は、取得した `mise.toml` を信頼済みでないとして止まります。
 
 ```sh
 python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+cargo add koetaba --git https://github.com/ynishimura/koetaba.git
 ```
 
 ## 使い方

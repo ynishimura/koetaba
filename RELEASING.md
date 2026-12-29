@@ -19,13 +19,14 @@ tag starts the publishing workflow.
 5. After the first successful tag, run `cargo publish --locked -p koetaba`
    manually. Register `release.yml` on crates.io and set `CRATES_IO_TRUSTED`
    to `true` for later tags.
-6. Check the rendered PyPI page, API docs and Pages deployment. Install the
-   crate in a fresh project, then replace its Git installation instructions.
-   Add a `cargo-semver-checks` job once there is a published baseline.
+6. Check the rendered PyPI and crates.io pages, API docs and Pages deployment.
+   Install the crate in a fresh project. Add a `cargo-semver-checks` job once
+   there is a published baseline.
 
 PyPI freezes the [Python readme](bindings/python/README.md) with each version,
-so the tagged commit must already name the PyPI package. Those commands fail
-until the first upload. Merge them right before tagging.
+and crates.io the [main readme](README.md). The tagged commit must already name
+the published packages. Those commands fail until the first upload, so merge
+them right before tagging.
 
 ## Every release
 

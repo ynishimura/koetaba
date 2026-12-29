@@ -22,7 +22,7 @@ when changing its dependency range.
 
 ## 0.1.0
 
-First release on PyPI. This is an alpha with two known gaps.
+First release on PyPI and crates.io. This is an alpha with two known gaps.
 
 - At 256 calls the first reply after a reconnect took
   [48.5 ms at p99](docs/benchmarks.md#one-hour-at-128-and-256-calls), above the
