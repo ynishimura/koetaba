@@ -76,6 +76,12 @@ class Distribution(unittest.TestCase):
             for name in (
                 "__init__.py",
                 "__main__.py",
+                "_benchmark/__init__.py",
+                "_benchmark/__main__.py",
+                "_benchmark/audio.py",
+                "_benchmark/server.py",
+                "_benchmark/summary.py",
+                "_benchmark/traffic.py",
                 "_doctor.py",
                 "__init__.pyi",
                 "metrics.py",
@@ -124,7 +130,9 @@ class Distribution(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "metadata"):
             check(files | {f"{info}/METADATA": b"Version: 99.0.0\n"})
         with self.assertRaisesRegex(ValueError, "tag"):
-            check(files | {f"{info}/WHEEL": b"Tag: cp311-abi3-manylinux_2_28_aarch64\n"})
+            check(
+                files | {f"{info}/WHEEL": b"Tag: cp311-abi3-manylinux_2_28_aarch64\n"}
+            )
 
     def test_release_rejects_missing_platform_and_unrelated_builds(self):
         self.source.touch()

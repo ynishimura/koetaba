@@ -7,32 +7,9 @@ import json
 import sys
 from pathlib import Path
 
+from koetaba._benchmark.server import Trace
 from measure import trial
 from traffic import WARMUP
-
-
-class Trace:
-    """Identical observation points in both variants, outside model logic."""
-
-    def __init__(self, *args):
-        super().__init__(*args)
-        self.reset_counters()
-
-    def reset_counters(self):
-        self.states = bytearray()
-        self.windows = 0
-
-    def voice_confidence(self, buffer):
-        self.windows += 1
-        score = super().voice_confidence(buffer)
-        if isinstance(score, int):
-            raise TypeError("Silero inference failed")
-        return score
-
-    async def analyze_audio(self, buffer):
-        result = await super().analyze_audio(buffer)
-        self.states.append(result.value)
-        return result
 
 
 async def stock(n, frames, burst_us, *, direct_vad=False, turn_tracking=True):

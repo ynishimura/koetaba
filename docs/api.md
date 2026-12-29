@@ -96,6 +96,8 @@ failed    runtime        libonnxruntime.so is for Linux x86_64, not Linux arm64
 ```
 
 `koetaba serve SOCKET` runs a [worker for other processes](shared-worker.md).
+`koetaba benchmark` [compares Koetaba with stock Pipecat](benchmarks.md#compare-on-your-machine)
+on your machine.
 
 `koetaba doctor` accepts `--model` and `--runtime`. The exit status is 1 when a check fails.
 With `--json` it prints an object with `schema`, `ok` and `checks`. Each check

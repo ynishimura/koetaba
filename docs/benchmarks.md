@@ -113,6 +113,51 @@ the callback in one process.
 `benchmarks/pipecat/figures.py` draws every chart from the recordings in this
 repository, and a test fails when a chart and its recording disagree.
 
+## Compare on your machine
+
+From version 0.1.1, one command compares Koetaba with stock Pipecat on the
+machine it runs on. It needs no audio files, microphone or API keys.
+
+```console
+$ pip install "koetaba[pipecat]"
+$ koetaba benchmark --calls 1,8,16,32
+```
+
+It needs Pipecat 1.16 or later. Earlier versions return the audio of several
+packets at once, so the reply to one packet cannot be timed.
+
+Each trial starts new server processes and sends every call one 20 ms packet
+at a time over local WebSockets from another process. Both engines get the
+same generated speech, the same Silero model and ONNX Runtime, and 0.8
+seconds of warm-up. ONNX Runtime's telemetry is off for both. The order
+changes from round to round.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--calls` | `1,8,16,32` | Simultaneous calls |
+| `--processes` | `1` | Server processes that share the calls |
+| `--policies` | `ready` | `ready` scores the windows that are waiting, up to eight at once. `single` scores one at a time. `wait1000us` waits up to 1,000 us for more, as [`max_wait_us=1000`](tuning.md#batch-wait) does. |
+| `--seconds` | `5` | Audio per call in a trial |
+| `--rounds` | `3` | Trials of each configuration |
+| `--smoke` | | Only check that both engines agree on two calls |
+
+| Result | What it measures |
+| --- | --- |
+| CPU s, Cores | CPU time of all server processes after the warm-up, and that time divided by the elapsed time. Traffic is excluded. |
+| CPU saved, Range | Median of the savings in each round, then the lowest and highest. A negative number means that Koetaba used more. |
+| Peak MiB | Highest resident memory of each server process, added up. Memory that processes share is counted in each. Unknown on Windows. |
+| Reply | From the scheduled send of a packet to its reply, including WebSockets, codecs and VAD |
+| Pipeline | From queueing a packet in Pipecat until its last stage has processed it |
+| Batch | Windows scored per run of the model |
+
+Before it reports a saving, the command checks that every reply arrived,
+every window was scored, and every speech decision equals stock Pipecat's.
+If a trial fails one of these checks, its configuration shows the reason
+instead of numbers, and the exit status is 1.
+
+A few seconds on a busy laptop cannot show how many calls a server can hold.
+Use this command to compare settings, then replay your real load for longer.
+
 ## Measure your own service
 
 Choose a process count and batch wait for your workload before sizing a

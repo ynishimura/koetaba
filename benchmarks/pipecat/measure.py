@@ -7,126 +7,14 @@ import json
 import os
 import sys
 import time
-import weakref
-from array import array
 from pathlib import Path
 
 os.environ.setdefault("LOGURU_LEVEL", "WARNING")
 
+from koetaba._benchmark.server import Call
 from latency import tail_breakdown
-from pipecat.frames.frames import InputAudioRawFrame, OutputAudioRawFrame
-from pipecat.pipeline.base_pipeline import BasePipeline
-from pipecat.pipeline.worker import PipelineParams, PipelineWorker
-from pipecat.processors.audio.vad_processor import VADProcessor
-from pipecat.processors.frame_processor import FrameProcessor
-from pipecat.serializers.twilio import TwilioFrameSerializer
-from pipecat.workers.runner import WorkerRunner
 from traffic import AUDIO, INTERVAL, WARMUP, packets
 from websockets.asyncio.server import serve
-
-
-class PassThrough(FrameProcessor):
-    async def process_frame(self, frame, direction):
-        await super().process_frame(frame, direction)
-        await self.push_frame(frame, direction)
-
-
-class Completion(BasePipeline):
-    """A single stage with the source and sink supplied by PipelineWorker."""
-
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.done = asyncio.Event()
-
-    async def process_frame(self, frame, direction):
-        # VADProcessor forwards audio *before* analysis. A sink alone would
-        # undercount the tail. Signal only after process_frame has returned.
-        await super().process_frame(frame, direction)
-        if isinstance(frame, InputAudioRawFrame):
-            self.done.set()
-
-
-class WithVAD(Completion, VADProcessor):
-    pass
-
-
-class WithoutVAD(Completion, PassThrough):
-    pass
-
-
-class Call:
-    def __init__(
-        self, index, meter, *, trace_timing=True, direct_vad=False, turn_tracking=True
-    ):
-        self.trace_timing = trace_timing
-        self.index = index
-        self.count = 0
-        self.arrival = array("q")
-        self.finished = array("q")
-        self.delays = array("q")
-        self.meter = meter
-        # Call owns the analyzer through shutdown. Pipecat's processor
-        # graph can outlive it until the next cyclic collection.
-        self.stage = (
-            WithVAD(vad_analyzer=weakref.proxy(meter), enable_direct_mode=direct_vad)
-            if meter is not None
-            else WithoutVAD()
-        )
-        self.params = PipelineParams(
-            audio_in_sample_rate=16000, audio_out_sample_rate=24000
-        )
-        self.codec = TwilioFrameSerializer(
-            str(index), params=TwilioFrameSerializer.InputParams(auto_hang_up=False)
-        )
-        self.worker = PipelineWorker(
-            self.stage,
-            params=self.params,
-            enable_rtvi=False,
-            enable_turn_tracking=turn_tracking,
-            idle_timeout_secs=None,
-        )
-        ready = self.ready = asyncio.Event()
-
-        @self.worker.event_handler("on_pipeline_started")
-        async def started(worker, frame):
-            ready.set()
-
-    async def setup(self):
-        await self.codec.setup(self.params)
-        runner = WorkerRunner(handle_sigint=False)
-        await runner.add_workers(self.worker)
-        self.task = asyncio.create_task(runner.run())
-        await self.ready.wait()
-
-    async def handle(self, raw, outgoing, burst_us):
-        if self.trace_timing and self.count >= WARMUP:
-            self.arrival.append(time.monotonic_ns())
-        (frame,) = await self.codec.deserialize(raw)
-        # Apply the same finite amount of extra server-side work to each
-        # call, even if the handler falls behind the sender's schedule.
-        if burst_us and 100 <= self.count - WARMUP < 200:
-            until = time.thread_time_ns() + burst_us * 1000
-            while time.thread_time_ns() < until:
-                pass
-        before = time.monotonic_ns()
-        self.stage.done.clear()
-        await self.worker.queue_frame(frame)
-        await self.stage.done.wait()
-        if self.trace_timing and self.count >= WARMUP:
-            self.delays.append(time.monotonic_ns() - before)
-        # Fixed bidirectional load independent of what VAD detected.
-        pcm = outgoing[(self.count + 17 * self.index) % len(outgoing)]
-        reply = OutputAudioRawFrame(audio=pcm, num_channels=1, sample_rate=24000)
-        (message,) = await self.codec.serialize(reply)
-        if self.trace_timing and self.count >= WARMUP:
-            self.finished.append(time.monotonic_ns())
-        self.count += 1
-        return message
-
-    async def close(self):
-        if not self.task.done():
-            await self.worker.stop_when_done()
-        await self.task
 
 
 async def drive(n, frames, ports):
