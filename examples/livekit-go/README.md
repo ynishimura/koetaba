@@ -97,7 +97,9 @@ signaling recovery or `room` for a full restart. Close current speech
 segments across all tracks. The listener discards partial audio and
 pending scores, and drops packets while the SDK recovers. After
 `reconnected`, retained subscriptions use fresh model state and still
-reject previously received sequence numbers. A full restart may replace
+reject previously received sequence numbers. After a full restart the
+listener asks for every audio track again. The SDK announces them only once,
+even when that session never carries media. A full restart may replace
 subscriptions. Watch for the corresponding track events.
 
 Press Ctrl-C or send SIGTERM to close the worker and leave successfully.

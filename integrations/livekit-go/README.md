@@ -115,11 +115,20 @@ Valid [one- or two-byte Opus DTX packets](https://github.com/xiph/opus/blob/v1.5
 do not refresh the idle deadline. A timeout cannot distinguish network loss
 from a silent sender. It never sets the publication's mute flag.
 
+Every lost packet resets the track, and so does a packet that arrives
+after its successor. In [a room with an impaired network](../../examples/livekit-go/LOOPBACK.md#impair-the-network)
+1% loss reset the track about once every two seconds. Join pauses of
+a few hundred milliseconds before ending a turn. When jitter exceeds the packet
+interval, reorder packets in a jitter buffer before submitting them.
+
 During reconnection, pause input, discard old reader messages and end any
 active speech. Call `track.ResetAudio()` if signaling resumes with the same
 RTP source. It preserves the sequence guard against old packets. Call
 `track.Reset()` only after stopping an old source if a new source reuses
-the handle. It also accepts a fresh sequence counter.
+the handle. It also accepts a fresh sequence counter. After a full restart
+of the room, call `SetSubscribed(true)` on the audio publications again. Go SDK
+v2.20.1 announces them to the first new session only, and that session can
+fail before it carries media.
 
 The earlier `SubmitRTP(sequence, payload)` method remains available for
 sequence-only input. It resets on a missing sequence but cannot distinguish
