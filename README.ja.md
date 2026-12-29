@@ -129,7 +129,8 @@ asyncio.run(main())
 - 既存の LiveKit ルームから受け取った Opus パケットを [Go アダプター](integrations/livekit-go/README.md#install)に渡せます。`go get github.com/ynishimura/koetaba/integrations/livekit-go` で追加でき、libopus が必要です。単独でルームに接続する[サンプル](examples/livekit-go/README.md)もあります。
   同じ RTP 送信元が復帰したら、`track.ResetAudio()` で Opus デコーダーをそのまま初期化し、古い判定結果を破棄します。別の送信元がトラックを引き継ぐ場合は、以前の読み取り処理を止めてから [`track.Reset()`](integrations/livekit-go/README.md#loss-pauses-and-reconnects) を呼びます。
   [ローカルルームでの接続試験](examples/livekit-go/LOOPBACK.md)では、シグナリング再接続、パケット欠落、Opus DTX 有効時の無音からの復帰を確認できます。
-- [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は追加の wheel として導入し、Python の `AgentSession` に組み込めます。同じホストで別プロセスのジョブを実行するときは、Unix ソケット経由で[推論ワーカーを共有](examples/shared-worker/README.md)できます。
+- [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は Python 3.13 の `AgentSession` で使えます。リポジトリ直下で `python -m pip install './examples/livekit-agents[silero]'` を実行し、`python -m livekit.plugins.koetaba` で認証情報なしで動作を確認できます。
+  同じホストで別プロセスのジョブを実行するときは、Unix ソケット経由で[推論ワーカーを共有](examples/shared-worker/README.md)できます。
   `KoetabaVAD.silero_defaults(pool)` で、発話と無音の判定に LiveKit の Silero と同じしきい値と継続時間を指定できます。
 
 ## 運用で守ること

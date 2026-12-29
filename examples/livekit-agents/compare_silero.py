@@ -86,14 +86,41 @@ def digest(packets):
     return hashlib.sha256(b"".join(bytes(p.data) for p in packets)).hexdigest()
 
 
+def model_scores(session, packets, divisor):
+    """Independently evaluate the 16 kHz PCM with each host's input scale."""
+    import numpy as np
+    from livekit.agents.utils import ExpFilter
+    from livekit.plugins.silero.onnx_model import OnnxModel
+
+    model = OnnxModel(onnx_session=session, sample_rate=16000)
+    smoother = ExpFilter(alpha=0.35)
+    pcm = np.frombuffer(b"".join(bytes(p.data) for p in packets), dtype="<i2")
+    windows = pcm[: len(pcm) // 512 * 512].reshape(-1, 512)
+    return [
+        smoother.apply(exp=1.0, sample=model(window.astype(np.float32) / divisor))
+        for window in windows
+    ]
+
+
+def score_error(scores, replayed):
+    pairs = zip(scores, replayed["steps"], strict=True)
+    return max(abs(score - step[0]) for score, step in pairs)
+
+
 async def reference():
     from livekit.plugins import silero
+    from livekit.plugins.silero.onnx_model import new_inference_session
 
     detector = silero.VAD.load()
-    return {
-        name: {"pcm_sha256": digest(packets), **await replay(detector, packets)}
-        for name, packets in cases()
-    }
+    session = new_inference_session(force_cpu=True)
+    results = {}
+    for name, packets in cases():
+        row = {"pcm_sha256": digest(packets), **await replay(detector, packets)}
+        if name.endswith("_16000"):
+            row["livekit_scale"] = model_scores(session, packets, 32767)
+            row["koetaba_scale"] = model_scores(session, packets, 32768)
+        results[name] = row
+    return results
 
 
 def compare(stock, candidate):
@@ -133,12 +160,20 @@ async def check(stock):
                     raise AssertionError(f"{name} lacks a complete reference utterance")
             elif changes:
                 raise AssertionError(f"{name} triggered reference speech")
+            candidate = await replay(matched, packets)
             results[name] = {
                 "windows": len(expected["steps"]),
                 "official_transitions": changes,
                 "defaults": compare(expected, await replay(regular, packets)),
-                "silero_defaults": compare(expected, await replay(matched, packets)),
+                "silero_defaults": compare(expected, candidate),
             }
+            if name.endswith("_16000"):
+                results[name]["livekit_scale_error"] = score_error(
+                    expected["livekit_scale"], expected
+                )
+                results[name]["koetaba_scale_error"] = score_error(
+                    expected["koetaba_scale"], candidate
+                )
     return {
         "versions": {
             package: version(package)
@@ -160,6 +195,12 @@ async def check(stock):
         "profile_durations_match": all(
             row["silero_defaults"]["same_durations"] for row in results.values()
         ),
+        "same_scale_scores_match": all(
+            max(row["livekit_scale_error"], row["koetaba_scale_error"])
+            <= SCORE_TOLERANCE
+            for case, row in results.items()
+            if case.endswith("_16000")
+        ),
         "profile_direct_scores_match": all(
             row["silero_defaults"]["scores_within_tolerance"]
             for case, row in results.items()
@@ -173,15 +214,22 @@ if __name__ == "__main__":
     # processes. On macOS both can register the same Objective-C classes.
     if sys.argv[1:] == ["--reference"]:
         print(json.dumps(asyncio.run(reference())))
-    else:
+    elif sys.argv[1:] in ([], ["--check-scales"]):
         output = subprocess.check_output([sys.executable, __file__, "--reference"])
         report = asyncio.run(check(json.loads(output)))
         print(json.dumps(report, indent=2))
-        # Two independent RTC resamplers can produce different model inputs
-        # at 48 kHz. Report both score checks, gate only the direct 16 kHz PCM.
+        # Keep the original strict cross-host check for direct invocations.
+        # The package matrix also compares each host to independent reference
+        # inference at its exact PCM scale. Both modes require event parity.
         if not (
             report["profile_decisions_match"]
             and report["profile_durations_match"]
-            and report["profile_direct_scores_match"]
+            and report["same_scale_scores_match"]
+            and (
+                sys.argv[1:] == ["--check-scales"]
+                or report["profile_direct_scores_match"]
+            )
         ):
             raise SystemExit(1)
+    else:
+        raise SystemExit("Usage: compare_silero.py [--check-scales]")

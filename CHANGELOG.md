@@ -21,6 +21,15 @@ Private modules such as `_native`, exception text, the experimental
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
 
+## LiveKit Agents plugin 0.1.1
+
+- Package the optional [Python plugin](examples/livekit-agents/README.md)
+  independently of the core wheel. Support Koetaba 0.1.x, Python 3.13 and
+  LiveKit Agents 1.9.6 or 1.9.7.
+- Add the `silero` extra, `silero_pool()` and a local installation check.
+  The regular constructor and `silero_defaults(pool)` still accept a
+  caller-supplied pool. The shared worker remains an example.
+
 ## Go SDK 0.1.0
 
 - Add the experimental [Go SDK](bindings/go/README.md#install) with `go get` and

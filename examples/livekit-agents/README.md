@@ -9,19 +9,29 @@ The development lock uses 1.9.7.
 
 ## Install in an existing application
 
-Use a compatible pair of local wheels. The application supplies a pool,
-so the plugin never asks a package registry for Koetaba. In the application's
-Python 3.13 environment, point uv at the two files from the build below.
+The plugin targets Koetaba 0.1.x. Before its first PyPI upload, install
+from a checkout of this revision in a Python 3.13 environment. From the
+repository root, run the following commands.
 
 ```sh
-uv pip install /path/to/koetaba-*.whl /path/to/koetaba_livekit_agents-*.whl
-python -I -c 'from livekit.plugins.koetaba import KoetabaVAD'
+python -m pip install './examples/livekit-agents[silero]'
+python -I -m livekit.plugins.koetaba
 ```
 
-Install only one matching base wheel for your platform. You can run
-the application without Rust, a source checkout or a custom Python
-import path. Supply trusted ONNX Runtime and Silero model paths to
-the pool. Neither wheel includes these assets.
+After the first upload, the equivalent registry install is
+`python -m pip install 'koetaba-livekit-agents[silero]'`.
+The extra provides ONNX Runtime and the model from the LiveKit Silero
+wheel. The check processes 32 ms of silence without a room or credentials.
+Use `with silero_pool() as pool:` inside your event loop, importing
+`silero_pool` from `livekit.plugins.koetaba`. See the [complete session
+example](PYPI.md#use-in-a-session).
+
+If the application already supplies a pool, omit `[silero]`. The plugin
+installs the base Koetaba package and LiveKit Agents. It never downloads
+models at runtime. Installing Koetaba alone does not install LiveKit.
+For a custom local pool, supply trusted ONNX Runtime and Silero model paths
+as shown [below](#add-to-a-session). To test a local base wheel too, use
+`uv pip install /path/to/koetaba-*.whl /path/to/koetaba_livekit_agents-*.whl`.
 
 To migrate an earlier checkout, change the import to
 `from livekit.plugins.koetaba import KoetabaVAD`. The plugin registers
@@ -55,7 +65,7 @@ site="$bench/.venv/lib/python3.13/site-packages"
 export ORT_LIBRARY=$(echo "$site"/onnxruntime/capi/libonnxruntime.*)
 export SILERO_MODEL="$site/pipecat/audio/vad/data/silero_vad.onnx"
 venv="$PWD/target/agent-venv"
-UV_PROJECT_ENVIRONMENT="$venv" uv sync --locked --no-install-project --project examples/livekit-agents
+UV_PROJECT_ENVIRONMENT="$venv" uv sync --locked --no-install-project --no-install-package koetaba --project examples/livekit-agents
 uv pip install --no-index --no-deps --python "$venv/bin/python" "$dist"/koetaba-*.whl "$dist"/koetaba_livekit_agents-*.whl
 uv pip check --python "$venv/bin/python"
 "$venv/bin/python" -I examples/livekit-agents/check.py
@@ -84,9 +94,9 @@ silence tracks the non-speaking state, including the onset until speech
 starts. The ordinary constructor retains Koetaba's defaults.
 Both modes exclude trailing silence from the reported speech duration.
 
-The optional [comparison](compare_silero.py) uses the two local wheels
+The [comparison](compare_silero.py) uses the two local wheels
 and the speech fixture prepared above. Install the reference plugin
-in its own environment. It is not a runtime dependency of Koetaba.
+in its own environment. The base installation does not need it.
 
 ```sh
 compare="$PWD/target/agents-compare"
@@ -104,7 +114,13 @@ samples and the largest absolute probability difference for both modes.
 A difference in window count fails the check. The opt-in policy must
 match decisions, transition positions, event order and all four speech
 and silence durations (rounded to microseconds) at both rates. At 16 kHz
-probabilities must agree within 0.00001. At 48 kHz even separate runs of
+the default command requires probabilities to agree within 0.00001.
+LiveKit divides PCM by 32,767 and Koetaba by 32,768. On some inputs this
+alone exceeds that tolerance. The package matrix uses `--check-scales` to
+compare each implementation to independent Silero inference with its own
+divisor at the same 0.00001 tolerance. It reports the direct difference
+and still requires identical events, decisions and durations.
+At 48 kHz even separate runs of
 the reference resampler can yield different probabilities on identical
 PCM. The script reports
 the same tolerance check for that rate without requiring it to pass.
@@ -125,11 +141,12 @@ sh examples/livekit-agents/check_matrix.sh "$dist"/koetaba-*.whl \
   "$dist"/koetaba_livekit_agents-*.whl
 ```
 
-For each version this creates a clean Python 3.13 environment, resolves
-both local wheels with the requested Agents version, checks dependencies
-and runs the session and shared worker tests. It then installs the
-matching official Silero plugin, rechecks dependencies and runs the
-comparison above. The first run needs network access for uncached packages.
+Each Python 3.13 environment checks the base in isolation, the plugin
+without extras and the matching Silero extra. With `ORT_LIBRARY` and
+`SILERO_MODEL` set, it also exercises the application-supplied paths before
+installing the extra. CI uses `koetaba==0.1.0` in place of the first wheel
+and takes the assets from the extra. The comparison, session and Unix
+socket checks run on both versions. Uncached packages need network access.
 
 ## Add to a session
 
@@ -193,12 +210,12 @@ PYTHONPATH="$PWD/examples/shared-worker" \
   "$venv/bin/python" examples/livekit-agents/check_shared.py
 ```
 
-[check_shared.py](check_shared.py) starts one model in the parent and a
-separate agent process per input track. Each child uses
-`KoetabaVAD(RemotePool(socket_path), on_error=failed)` with the
-[shared worker example](../shared-worker/README.md). Both sessions
-must detect speech and return to listening. After worker shutdown the
-check verifies that a new session reports `StreamClosed` and closes.
+[check_shared.py](check_shared.py) runs the [shared worker example](../shared-worker/README.md)
+in the parent with one model. It stops a 16 kHz job during speech while
+a 48 kHz job is active. Each job, including the replacement, checks its
+initial silent score against fresh state on the same connection used for
+speech. Both surviving sessions must return to listening. After worker
+shutdown a new session must report `StreamClosed` and close.
 Decoded PCM crosses the socket. Keep the parent and clients inside the
 same trust boundary.
 

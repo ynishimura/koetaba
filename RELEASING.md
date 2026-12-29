@@ -54,6 +54,33 @@ series that the example supports.
    also run that check by hand. A `v*` tag cannot be moved or deleted. To fix a
    failed release, use the next version.
 
+## The LiveKit Agents plugin
+
+The optional Python plugin has an independent version. Its
+[workflow](.github/workflows/livekit-agents.yml) uses the protected
+`v-livekit-agents-*` tag prefix and the existing `release` environment.
+The core workflow excludes these tags. A plugin release only uploads
+`koetaba-livekit-agents` to PyPI.
+
+1. Before the first upload, add a [pending PyPI publisher](https://pypi.org/manage/account/publishing/)
+   for project `koetaba-livekit-agents`, owner `ynishimura`, repository
+   `koetaba`, workflow `livekit-agents.yml` and environment `release`.
+2. Set the version in `examples/livekit-agents/pyproject.toml`, run
+   `uv lock --project examples/livekit-agents` and update the changelog.
+   Review `PYPI.md` and the supported pairs in the [guide](examples/livekit-agents/README.md).
+3. Require the LiveKit Agents package job and normal checks on the same
+   revision. Manual runs validate only. The package job builds from the
+   source archive, checks both distributions and runs both Agents versions
+   against the published base. Review the SHA-256 digests in the job summary.
+4. Tag the tested merge commit on main, for example `v-livekit-agents-0.1.1`.
+   Compare the tag build with the reviewed files before approving the
+   environment. The publishing job verifies both digests with no checkout.
+5. Confirm the final clean PyPI install job passes. It compares both
+   registry hashes, installs the exact version with the Silero extra
+   outside the checkout and runs the local silence check. If only this
+   check fails, rerun the install job. Never move the tag or re-upload
+   an existing version.
+
 ## The Go SDK
 
 Update the version in every `go.mod` that requires Koetaba, the

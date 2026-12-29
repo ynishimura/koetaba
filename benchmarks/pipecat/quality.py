@@ -153,7 +153,8 @@ def check_agents(wheel, runtime, model):
     python = venv / "bin/python"
     command(
         *LINKED, f"UV_PROJECT_ENVIRONMENT={venv}",
-        "uv", "sync", "--locked", "--no-install-project", "--project", AGENTS,
+        "uv", "sync", "--locked", "--no-install-project",
+        "--no-install-package", "koetaba", "--project", AGENTS,
     )
     command(
         *LINKED,
