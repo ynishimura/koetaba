@@ -105,6 +105,10 @@ A Rust host reads the same signals from `Worker::stats()`. A crash drops the
 completion callback. A long `inference_elapsed` means that the model is
 stuck, and `Worker::close_timeout` returns without waiting for it.
 
+With a [shared worker](shared-worker.md), another process can replace the
+worker. The [recovery example](../examples/recovery/README.md) does so and uses
+stock Silero in the meantime.
+
 ## Monitor a pool
 
 Read an immutable `PoolStats` from the event loop that owns the pool. It
