@@ -178,6 +178,7 @@ when it cannot get that version.
 | --- | --- |
 | Rust | [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks) against crates.io. Then the released examples, readme and stream tests build and run in another crate. |
 | Python | Public names, signatures, defaults and base classes against the wheel on PyPI. Then the released Pipecat migration, documentation examples and random hangups, cancellations and overload run with the new wheel. |
+| Upgrade | [New calls move](docs/guide.md#upgrade-and-roll-back) from the released wheel to the new one, back and forward again while other calls are talking, with a local pool and with a shared worker. |
 | Command line | Exit status and output of `python -m koetaba` with valid, missing and unknown options |
 | Go, experimental | The released example, SDK tests and LiveKit adapter with the new SDK. The Go workflow runs `scripts/check-compat go`. |
 

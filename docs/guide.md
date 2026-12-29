@@ -146,3 +146,30 @@ It samples pool statistics on the owning loop and serves snapshots to exporter
 threads, including sample freshness and observed completion progress.
 
 To raise the load safely, continue with [choose settings](tuning.md).
+
+## Upgrade and roll back
+
+A stream lives in one pool of one process. Its history cannot move to another
+version, so let running calls end where they started and change only where new
+calls go.
+
+1. Install the new version in an environment of its own. Pin Koetaba, Pipecat
+   and the [model](models.md) together, and keep the old environment.
+2. Run `koetaba doctor` in the new one. With a
+   [shared worker](shared-worker.md), start it there and wait until
+   `koetaba status` succeeds.
+3. Start new processes for calls from the new environment and send them the new
+   calls. Stop an old process when its last call has ended.
+4. To roll back, send new calls to processes from the old environment again.
+   Calls on the new version may finish. If they cannot, end them. Opening a new
+   stream starts without history, so never replay audio that a pool accepted.
+5. Stop a shared worker when `koetaba status` shows no calls. Install the same
+   version for the worker and its clients. A new call gets `IncompatibleWorker`
+   if the two speak different protocols.
+6. Before you try again, repeat step 2 and start with two calls in two processes.
+
+Version 0.1.1 needs no change to code written for 0.1.0. New options are off
+until you set them. For every change, the project's checks take these steps with
+the last release and the new build. Calls are in the middle of their audio at
+each switch. Their speech states must match stock Pipecat, and every window must
+be scored exactly once.
