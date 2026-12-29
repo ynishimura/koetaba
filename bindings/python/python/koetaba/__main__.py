@@ -64,6 +64,7 @@ def main():
     server.add_argument("--runtime", type=Path, help="ONNX Runtime shared library")
     server.add_argument("--model", type=Path, help="Silero ONNX model")
     for option, kind, value, text in (
+        ("--sample-rate", int, 16000, "rate of the audio, 8000 or 16000"),
         ("--max-batch-size", int, 8, "windows scored together, 1 to 8"),
         ("--max-wait-us", int, 0, "time to wait for more windows"),
         ("--max-clients", int, 64, "calls connected at the same time"),
@@ -103,6 +104,7 @@ def main():
                 args.socket,
                 runtime=args.runtime,
                 model=args.model,
+                sample_rate=args.sample_rate,
                 max_batch_size=args.max_batch_size,
                 max_wait_us=args.max_wait_us,
                 max_clients=args.max_clients,

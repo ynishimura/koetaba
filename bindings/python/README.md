@@ -63,6 +63,7 @@ asyncio.run(main())
 ```
 
 Each window is 32 ms of 16 kHz mono PCM16LE, 512 samples or 1,024 bytes.
+With `VadPool(sample_rate=8000)` it is 256 samples or 512 bytes.
 
 ## Compatibility
 

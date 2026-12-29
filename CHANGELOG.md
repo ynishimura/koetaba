@@ -35,6 +35,9 @@ when changing its dependency range.
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
   socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the
   load. Experimental.
+- Add [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,
+  `RemotePool(path, sample_rate=8000)` and `WorkerConfig::sample_rate`. The
+  default stays 16 kHz.
 - Add a [container image](docker/README.md) of that worker for Linux x86_64 and
   ARM64. It runs without root, network or a bundled model.
 

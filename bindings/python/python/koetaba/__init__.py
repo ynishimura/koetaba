@@ -58,6 +58,18 @@ def _runtime():
     raise RuntimeError("Could not locate the ONNX Runtime library in the Python wheel")
 
 
+def _window_bytes(sample_rate):
+    """Return the size of 32 ms of mono PCM16LE."""
+    if sample_rate not in (8000, 16000):
+        raise ValueError("sample_rate must be 8000 or 16000")
+    return sample_rate * 32 // 1000 * 2
+
+
+def _check_window(pcm, size):
+    if len(pcm) != size:
+        raise ValueError(f"expected {size // 2} PCM16LE samples ({size} bytes)")
+
+
 class PoolStats(NamedTuple):
     """Pool state and cumulative window counts since startup.
 
@@ -95,12 +107,15 @@ class VadPool:
         *,
         model_path=None,
         runtime_path=None,
+        sample_rate=16000,
         max_batch_size=8,
         max_wait_us=0,
         use_reader=True,
         telemetry=False,
     ):
         self.loop = asyncio.get_running_loop()
+        self.sample_rate = sample_rate
+        self._window = _window_bytes(sample_rate)
         if not 1 <= max_batch_size <= 8:
             raise ValueError("max_batch_size must be between 1 and 8")
         if not 0 <= max_wait_us < 2**64:
@@ -121,10 +136,11 @@ class VadPool:
             if find_spec("pipecat") is None:
                 raise RuntimeError("Supply model_path or install the pipecat extra")
             model_path = files("pipecat.audio.vad.data") / "silero_vad.onnx"
-        config = (runtime_path or _runtime(), model_path, max_batch_size, max_wait_us)
+        runtime = runtime_path or _runtime()
+        config = (runtime, model_path, sample_rate, max_batch_size, max_wait_us)
         self._reader = None
         if use_reader and hasattr(NativePool, "fileno"):
-            self._native = NativePool(*config, None, telemetry)
+            self._native = NativePool(config, None, telemetry)
             fd = self._native.fileno()
             try:
                 self.loop.add_reader(fd, self._drain)
@@ -134,7 +150,7 @@ class VadPool:
                 self._reader = fd
                 return
         notify = partial(self.loop.call_soon_threadsafe, self._deliver)
-        self._native = NativePool(*config, notify, telemetry)
+        self._native = NativePool(config, notify, telemetry)
 
     def _drain(self):
         for result in self._native.drain():
@@ -317,9 +333,11 @@ class VadStream:
         self._lock = asyncio.Lock()
 
     async def score(self, pcm: bytes) -> float:
-        """Return a speech probability for exactly 32 ms of mono 16 kHz PCM16LE."""
-        if len(pcm) != 1024:
-            raise ValueError("expected 512 PCM16LE samples (1024 bytes)")
+        """Return a speech probability for exactly 32 ms of mono PCM16LE.
+
+        That is 1024 bytes at 16 kHz and 512 bytes at 8 kHz.
+        """
+        _check_window(pcm, self._pool._window)
         self._pool._check_loop()
         async with self._lock:
             if self._stream is None:

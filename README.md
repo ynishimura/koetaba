@@ -53,7 +53,8 @@ Look elsewhere when you have
 
 - a handful of calls. Sharing a session saves little, and waiting for a
   batch can add latency.
-- audio that you cannot resample to 16 kHz mono PCM16LE.
+- audio that you cannot convert to 16 kHz mono PCM16LE. Version 0.1.1 adds
+  [8 kHz](docs/models.md#8-khz-audio).
 - a GPU to run the model on. Koetaba uses the CPU only.
 - a need for turn detection, diarization or transcription. Koetaba returns
   speech probabilities, or Pipecat speech states through its adapter.
@@ -208,7 +209,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | | Supported |
 | --- | --- |
-| Audio | 16 kHz mono PCM16LE |
+| Audio | 16 kHz mono PCM16LE. From version 0.1.1 also [8 kHz](docs/models.md#8-khz-audio) |
 | Python | CPython 3.11 or newer. The `pipecat` extra covers 3.11 to 3.14. |
 | Rust | 1.92 or newer |
 | Pipecat | 1.13 to 1.19 |

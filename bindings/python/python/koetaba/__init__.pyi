@@ -41,6 +41,7 @@ class PoolStats(NamedTuple):
 
 class VadPool:
     loop: AbstractEventLoop
+    sample_rate: int
     batches: int
     windows: int
     active_streams: int = 0
@@ -51,6 +52,7 @@ class VadPool:
         *,
         model_path: str | PathLike[str] | None = None,
         runtime_path: str | PathLike[str] | None = None,
+        sample_rate: int = 16000,
         max_batch_size: int = 8,
         max_wait_us: int = 0,
         use_reader: bool = True,

@@ -71,10 +71,7 @@ impl NativePool {
     #[new]
     fn new(
         py: Python<'_>,
-        runtime: PathBuf,
-        model: PathBuf,
-        limit: usize,
-        wait_us: u64,
+        config: (PathBuf, PathBuf, u32, usize, u64),
         callback: Option<Py<PyAny>>,
         telemetry: bool,
     ) -> PyResult<Self> {
@@ -92,10 +89,12 @@ impl NativePool {
                 "a callback is required on this platform",
             ));
         }
+        let (runtime, model, sample_rate, limit, wait_us) = config;
         let mut config = WorkerConfig::new(runtime, model);
         if telemetry {
             config.telemetry = TelemetryMode::Deferred;
         }
+        config.sample_rate = sample_rate;
         config.max_batch_size = limit;
         config.max_wait = Duration::from_micros(wait_us);
         let notification_failed = Arc::new(AtomicBool::new(false));

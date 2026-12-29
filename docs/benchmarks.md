@@ -139,6 +139,7 @@ changes from round to round.
 | `--policies` | `ready` | `ready` scores the windows that are waiting, up to eight at once. `single` scores one at a time. `wait1000us` waits up to 1,000 us for more, as [`max_wait_us=1000`](tuning.md#batch-wait) does. |
 | `--seconds` | `5` | Audio per call in a trial |
 | `--rounds` | `3` | Trials of each configuration |
+| `--sample-rate` | `16000` | Rate at which both engines hear the calls. With `8000`, Pipecat does not convert them to 16 kHz. |
 | `--smoke` | | Only check that both engines agree on two calls |
 
 | Result | What it measures |

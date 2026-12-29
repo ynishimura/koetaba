@@ -27,6 +27,8 @@ from . import (
     QueueFull,
     StreamClosed,
     VadPool,
+    _check_window,
+    _window_bytes,
 )
 
 if sys.platform == "win32":
@@ -43,8 +45,6 @@ __all__ = ["IncompatibleWorker", "RemotePool", "RemoteStream", "WorkerStats", "s
 
 _MAGIC = b"KOETABA\0"
 _VERSION = 1
-_RATE, _SAMPLES = 16000, 512
-_WINDOW = _SAMPLES * 2
 _HELLO = struct.Struct("!8sHIH")  # magic, version, sample rate, samples per window
 _WELCOME = struct.Struct("!8sHB")  # magic, version, status
 _REQUEST = struct.Struct("!IBH")  # sequence, flags, size of the PCM that follows
@@ -135,6 +135,7 @@ def _check_seconds(**limits):
 class _Server:
     def __init__(self, pool, max_clients, idle_timeout, timeout):
         self.pool = pool
+        self.window = _window_bytes(pool.sample_rate)
         self.max_clients = max_clients
         self.idle_timeout = idle_timeout
         self.timeout = timeout
@@ -173,7 +174,7 @@ class _Server:
 
     def admit(self, hello):
         """Give a new call a place, or say why not."""
-        if hello != (_MAGIC, _VERSION, _RATE, _SAMPLES):
+        if hello != (_MAGIC, _VERSION, self.pool.sample_rate, self.window // 2):
             self.rejected += 1
             return _UNSUPPORTED
         if len(self.admitted) >= self.max_clients:
@@ -218,12 +219,12 @@ class _Server:
                     if flags == _FRESH:
                         stream = self.pool.stream()
                     valid = stream is not None and flags in (0, _FRESH)
-                    if not valid or (sequence, size) != (expected, _WINDOW):
+                    if not valid or (sequence, size) != (expected, self.window):
                         self.rejected += 1
                         writer.write(_REPLY.pack(sequence, _UNSUPPORTED, 0))
                         await writer.drain()
                         return
-                    pcm = await reader.readexactly(_WINDOW)
+                    pcm = await reader.readexactly(self.window)
                     self.busy.add(task)
                     status, score = await self.infer(stream, pcm)
                     writer.write(_REPLY.pack(sequence, status, score))
@@ -285,7 +286,7 @@ async def serve(
             state.connect(group, reader, writer)
 
         server = await asyncio.start_unix_server(
-            connect, sock=listener, limit=_REQUEST.size + _WINDOW
+            connect, sock=listener, limit=_REQUEST.size + state.window
         )
         try:
             yield state
@@ -315,7 +316,9 @@ async def _connect(pool, rate, samples):
             raise QueueFull("the shared worker has no room for another client")
         if status != _OK:
             raise IncompatibleWorker(
-                f"the worker speaks protocol {version}, this client {_VERSION}. "
+                f"the worker's pool does not score audio at {rate} Hz"
+                if version == _VERSION
+                else f"the worker speaks protocol {version}, this client {_VERSION}. "
                 "Use the same Koetaba version for both"
             )
     except (OSError, asyncio.IncompleteReadError) as exc:
@@ -333,8 +336,16 @@ async def _connect(pool, rate, samples):
 class RemotePool:
     """Open streams on the worker that listens at a Unix socket path."""
 
-    def __init__(self, path: str | PathLike[str], *, timeout: float = _TIMEOUT):
+    def __init__(
+        self,
+        path: str | PathLike[str],
+        *,
+        sample_rate: int = 16000,
+        timeout: float = _TIMEOUT,
+    ):
         _check_seconds(timeout=timeout)
+        self._window = _window_bytes(sample_rate)
+        self.sample_rate = sample_rate
         self.path = Path(path)
         self.timeout = timeout
 
@@ -370,6 +381,7 @@ class _AnalyzerPool:
 
     def __init__(self, pool):
         self._open = pool.stream
+        self.sample_rate, self._window = pool.sample_rate, pool._window
         self.loop = asyncio.get_running_loop()
         self._loop_thread = threading.get_ident()
 
@@ -399,22 +411,23 @@ class RemoteStream:
         self._closed = False
 
     async def score(self, pcm: bytes) -> float:
-        """Return a speech probability for exactly 32 ms of mono 16 kHz PCM16LE.
+        """Return a speech probability for exactly 32 ms of mono PCM16LE.
+
+        That is 1024 bytes at 16 kHz and 512 bytes at 8 kHz.
 
         QueueFull, InferenceError and PoolClosed leave the stream as it was.
         After StreamClosed the worker may have scored the window. Open a new
         stream and continue with the next audio.
         """
         pcm = memoryview(pcm).cast("B")
-        if len(pcm) != _WINDOW:
-            raise ValueError("expected 512 PCM16LE samples (1024 bytes)")
+        _check_window(pcm, self._pool._window)
         async with self._lock:
             if self._closed:
                 raise StreamClosed("stream closed")
             try:
                 if self._writer is None:
                     self._reader, self._writer = await _connect(
-                        self._pool, _RATE, _SAMPLES
+                        self._pool, self._pool.sample_rate, len(pcm) // 2
                     )
                 return await self._exchange(pcm)
             except asyncio.CancelledError:
@@ -455,18 +468,21 @@ class RemoteStream:
             self._close()
 
 
-async def _run(path, runtime, model, max_batch_size, max_wait_us, **limits):
+async def _run(
+    path, runtime, model, sample_rate, max_batch_size, max_wait_us, **limits
+):
     stop = asyncio.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(number, stop.set)
     with VadPool(
         runtime_path=runtime,
         model_path=model,
+        sample_rate=sample_rate,
         max_batch_size=max_batch_size,
         max_wait_us=max_wait_us,
     ) as pool:
         # Do not listen before a window has gone through the model.
-        await pool.stream().score(bytes(_WINDOW))
+        await pool.stream().score(bytes(pool._window))
         async with serve(path, pool, **limits):
             print(f"Listening on {path}", flush=True)
             await stop.wait()

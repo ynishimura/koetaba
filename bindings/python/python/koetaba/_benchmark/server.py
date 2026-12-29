@@ -76,7 +76,14 @@ class Trace:
 
 class Call:
     def __init__(
-        self, index, meter, *, trace_timing=True, direct_vad=False, turn_tracking=True
+        self,
+        index,
+        meter,
+        *,
+        sample_rate=16000,
+        trace_timing=True,
+        direct_vad=False,
+        turn_tracking=True,
     ):
         self.trace_timing = trace_timing
         self.index = index
@@ -93,7 +100,7 @@ class Call:
             else WithoutVAD()
         )
         self.params = PipelineParams(
-            audio_in_sample_rate=16000, audio_out_sample_rate=24000
+            audio_in_sample_rate=sample_rate, audio_out_sample_rate=24000
         )
         self.codec = TwilioFrameSerializer(
             str(index), params=TwilioFrameSerializer.InputParams(auto_hang_up=False)
@@ -164,7 +171,7 @@ def peak_rss():
     return None
 
 
-def analyzers(engine, max_batch_size, max_wait_us):
+def analyzers(engine, sample_rate, **policy):
     """Return the pool, if any, and a function that creates one analyzer."""
     if engine == "stock":
         from pipecat.audio.vad.silero import SileroVADAnalyzer
@@ -178,18 +185,18 @@ def analyzers(engine, max_batch_size, max_wait_us):
     class Shared(Trace, SharedVADAnalyzer):
         pass
 
-    pool = VadPool(max_batch_size=max_batch_size, max_wait_us=max_wait_us)
+    pool = VadPool(sample_rate=sample_rate, **policy)
     return pool, lambda: Shared(pool)
 
 
-async def run(send, *, indexes, frames, engine, max_batch_size=8, max_wait_us=0):
+async def run(send, *, indexes, frames, engine, sample_rate, **policy):
     """Serve some of the calls. Send the port, and the counters when they end."""
-    context, analyzer = analyzers(engine, max_batch_size, max_wait_us)
+    context, analyzer = analyzers(engine, sample_rate, **policy)
     outgoing = packets(little_endian(x for x in speech() for _ in range(3)), 960, b"\0")
     stopped = asyncio.Event()
     report = {}
     with context as pool:
-        calls = {i: Call(i, analyzer()) for i in indexes}
+        calls = {i: Call(i, analyzer(), sample_rate=sample_rate) for i in indexes}
         await asyncio.gather(*(call.setup() for call in calls.values()))
 
         async def handler(ws):

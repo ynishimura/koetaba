@@ -12,17 +12,20 @@ os.environ.setdefault("LOGURU_LEVEL", "WARNING")
 import numpy as np
 
 
-def chunks(i):
+def chunks(i, rate=16000):
     # Identical PCM in both processes. Interleave different offsets, levels,
     # silence, odd byte splits and chunks spanning several model windows.
     raw = np.fromfile(Path(__file__).parent / ".audio" / "out.raw", dtype="<i2")
-    speech = raw[np.arange(len(raw) * 2 // 3) * 3 // 2]
+    speech = raw[np.arange(len(raw) * rate // 24000) * 24000 // rate]
     utterance = (
         (speech.astype(np.float32) * (0 if i == 0 else 1 / (1 + i % 4)))
         .astype("<i2")
         .tobytes()
     )
-    data = bytes(1600 * i) + utterance + bytes(96000) + utterance[:16000] + bytes(24000)
+    second = rate * 2
+    silence = bytes(3 * second)
+    data = silence[: second // 20 * i] + utterance + silence
+    data += utterance[: second // 2] + silence[: second * 3 // 4]
     sizes = [(640,), (1024,), (1, 237, 640, 80, 1023), (1920, 128, 3200, 640)][i % 4]
     start = 0
     for n in itertools.cycle(sizes):
@@ -33,8 +36,8 @@ def chunks(i):
         start = end
 
 
-async def stream(analyzer, packets):
-    analyzer.set_sample_rate(16000)
+async def stream(analyzer, packets, rate=16000):
+    analyzer.set_sample_rate(rate)
     scores = []
     resets = []
     states = []
@@ -56,22 +59,22 @@ async def stream(analyzer, packets):
         await analyzer.cleanup()
 
 
-async def reference():
+async def reference(rate):
     from pipecat.audio.vad.silero import SileroVADAnalyzer
 
-    return [await stream(SileroVADAnalyzer(), chunks(i)) for i in range(10)]
+    return [await stream(SileroVADAnalyzer(), chunks(i, rate), rate) for i in range(10)]
 
 
-async def check(baseline, *, model_path=None):
+async def check(baseline, *, model_path=None, rate=16000):
     from koetaba import VadPool
 
     for wait in (0, 1000):
-        with VadPool(max_wait_us=wait, model_path=model_path) as pool:
+        with VadPool(max_wait_us=wait, model_path=model_path, sample_rate=rate) as pool:
             # A fresh analyzer in the second group can reuse an application ID.
             observed = await asyncio.gather(
-                *(stream(pool.analyzer(), chunks(i)) for i in range(10))
+                *(stream(pool.analyzer(), chunks(i, rate), rate) for i in range(10))
             )
-            reopened = await stream(pool.analyzer(), chunks(1))
+            reopened = await stream(pool.analyzer(), chunks(1, rate), rate)
             observed.append(reopened)
             max_error = 0.0
             for i, (actual, expected) in enumerate(
@@ -104,6 +107,7 @@ async def check(baseline, *, model_path=None):
             print(
                 json.dumps(
                     {
+                        "sample_rate": rate,
                         "wait_us": wait,
                         "windows": pool.windows,
                         "batches": pool.batches,
@@ -116,10 +120,11 @@ async def check(baseline, *, model_path=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--reference"]:
-        print(json.dumps(asyncio.run(reference())))
+    if sys.argv[1:2] == ["--reference"]:
+        rate = int(sys.argv[2]) if sys.argv[2:] else 16000
+        print(json.dumps(asyncio.run(reference(rate))))
     else:
-        baseline = json.loads(
-            subprocess.check_output([sys.executable, __file__, "--reference"])
-        )
-        asyncio.run(asyncio.wait_for(check(baseline), 90))
+        for rate in (16000, 8000):
+            command = [sys.executable, __file__, "--reference", str(rate)]
+            baseline = json.loads(subprocess.check_output(command))
+            asyncio.run(asyncio.wait_for(check(baseline, rate=rate), 90))
