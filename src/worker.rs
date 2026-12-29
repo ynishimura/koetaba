@@ -632,6 +632,18 @@ mod tests {
         let epoch = Instant::now();
         let streams = 1 + windows.iter().map(|window| window.0).max().unwrap();
         let states: Vec<_> = (0..streams).map(|_| Arc::default()).collect();
+        // A call is open from its first window until 32 ms after its last.
+        let mut spans = vec![(epoch + Duration::from_secs(3600), epoch); streams];
+        for (stream, at) in &windows {
+            let (from, to) = spans[*stream];
+            spans[*stream] = (from.min(epoch + *at), to.max(epoch + *at + 32 * MS));
+        }
+        let open = |now| {
+            let open = spans
+                .iter()
+                .filter(|(from, to)| (*from..=*to).contains(&now));
+            open.count().clamp(1, MAX_BATCH)
+        };
         let jobs = windows.iter().map(|(stream, at)| Job {
             state: Arc::clone(&states[*stream]),
             pcm: Box::default(),
@@ -653,7 +665,7 @@ mod tests {
                     target: MAX_BATCH,
                     ..Batching::default()
                 },
-                |a| a.plan(first.arrival, inbox.now.get(), MAX_BATCH.min(streams)),
+                |a| a.plan(first.arrival, inbox.now.get(), open(inbox.now.get())),
             );
             let mut batch = vec![first];
             pending = fill_batch(&inbox, &mut batch, MAX_BATCH, batching);
@@ -721,6 +733,29 @@ mod tests {
         assert!(waits(1000, 3000).all(|reason| reason == BatchReason::Sparse));
         assert!(waits(3500, 6000).all(|reason| reason == BatchReason::Collecting));
         assert!(waits(7000, 9000).all(|reason| reason == BatchReason::Sparse));
+        assert!(slowest(&ran) <= BUDGET);
+    }
+
+    #[test]
+    fn calls_that_hang_up_or_rejoin_change_the_wait_at_once() {
+        // One call stays. Sixteen hang up at 3 s, and as many others join at 6 s.
+        let mut windows = calls(1, 0, 9000);
+        for (first, from) in [(1, 0), (17, 6000)] {
+            let others = calls(16, from, from + 3000);
+            windows.extend(others.iter().map(|w| (w.0 + first, w.1)));
+        }
+        let ran = simulate(windows, Some(BUDGET), model);
+        let between = |from: u32, to: u32| {
+            ran.iter()
+                .filter(move |batch| batch.start >= from * MS && batch.start < to * MS)
+        };
+        // The arrival rate still remembers the calls that left. Nobody waits
+        // for them, because they are not open any more.
+        assert!(between(3040, 6000).count() > 80);
+        assert!(between(3040, 6000).all(|batch| batch.batching.wait.is_zero()));
+        for (from, to) in [(1000, 2990), (6500, 8990)] {
+            assert!(between(from, to).all(|batch| batch.batching.target > 1));
+        }
         assert!(slowest(&ran) <= BUDGET);
     }
 
