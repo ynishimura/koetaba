@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import os
 import sys
 from importlib.util import find_spec
 from pathlib import Path
@@ -77,6 +78,8 @@ def main():
     )
     _benchmark.add_arguments(benchmark)
     args = parser.parse_args()
+    # Official ONNX Runtime builds send an event before a library can object.
+    os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
     if args.command == "benchmark":
         return _benchmark.main(args)
     if args.command == "doctor":

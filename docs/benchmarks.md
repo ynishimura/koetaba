@@ -123,10 +123,14 @@ $ pip install "koetaba[pipecat]"
 $ koetaba benchmark --calls 1,8,16,32
 ```
 
+It needs Pipecat 1.16 or later. Earlier versions return the audio of several
+packets at once, so the reply to one packet cannot be timed.
+
 Each trial starts new server processes and sends every call one 20 ms packet
 at a time over local WebSockets from another process. Both engines get the
 same generated speech, the same Silero model and ONNX Runtime, and 0.8
-seconds of warm-up. The order changes from round to round.
+seconds of warm-up. ONNX Runtime's telemetry is off for both. The order
+changes from round to round.
 
 | Option | Default | Meaning |
 | --- | --- | --- |

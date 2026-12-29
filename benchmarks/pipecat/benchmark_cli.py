@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 from koetaba import _benchmark
 from koetaba.__main__ import main
+from koetaba._doctor import installed, supported
 
 CHILD = _benchmark.Child
 
@@ -36,6 +37,18 @@ def run(*arguments):
     return status, output.getvalue(), errors.getvalue()
 
 
+SUPPORTED = supported(installed("pipecat-ai"), _benchmark.PIPECAT)
+
+
+class EarlierPipecat(unittest.TestCase):
+    def test_the_command_names_the_version_it_needs(self):
+        with patch.object(_benchmark, "installed", lambda package: "1.15.2"):
+            status, output, errors = run("--smoke")
+        self.assertEqual((status, output), (1, ""))
+        self.assertEqual(errors, "The benchmark needs Pipecat>=1.16, not 1.15.2\n")
+
+
+@unittest.skipUnless(SUPPORTED, "needs a later Pipecat")
 class Command(unittest.TestCase):
     def test_engines_agree_in_every_layout(self):
         status, output, errors = run(
@@ -61,6 +74,8 @@ class Command(unittest.TestCase):
         self.assertEqual(status, 0, output)
         self.assertIn("all 320 speech decisions match", output)
         self.assertNotIn("saved", output)
+        # Its uploads would cost only the stock engine CPU time.
+        self.assertEqual(os.environ["ORT_DISABLE_TELEMETRY"], "1")
 
     def test_changed_results_have_no_savings(self):
         def lose_window(role, engine, message):
@@ -141,6 +156,7 @@ class Command(unittest.TestCase):
                 self.assertTrue(errors)
 
 
+@unittest.skipUnless(SUPPORTED, "needs a later Pipecat")
 @unittest.skipIf(sys.platform == "win32", "uses POSIX signals")
 class Interruption(unittest.TestCase):
     def children(self, marker):

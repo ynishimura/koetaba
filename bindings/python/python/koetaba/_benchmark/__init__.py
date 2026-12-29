@@ -14,12 +14,15 @@ from array import array
 from importlib.util import find_spec
 
 from .. import __version__
-from .._doctor import host, installed
+from .._doctor import host, installed, supported
 from .audio import little_endian, speech
 from .summary import BUDGET_MS, PERCENTILES, STAGES, STOCK, percentile, summarize
 
 INTERVAL = 0.020
 STARTUP_SECONDS = 60
+# Earlier versions return the audio of several packets at once, so there is no
+# reply to each packet that could be timed.
+PIPECAT = ">=1.16"
 
 
 class Failed(Exception):
@@ -267,6 +270,10 @@ def environment():
 def main(args):
     if find_spec("pipecat") is None or find_spec("onnxruntime") is None:
         print('Install "koetaba[pipecat]" to compare with Pipecat', file=sys.stderr)
+        return 1
+    pipecat = installed("pipecat-ai")
+    if not supported(pipecat, PIPECAT):
+        print(f"The benchmark needs Pipecat{PIPECAT}, not {pipecat}", file=sys.stderr)
         return 1
     if args.smoke:
         args.calls, args.processes, args.policies = [2], [1], ["ready"]

@@ -113,3 +113,4 @@ Koetaba makes no network requests and turns ONNX Runtime telemetry off.
 Official ONNX Runtime builds [report usage to Microsoft by default](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md)
 and can send one initialization event before any library can turn it off.
 Set `ORT_DISABLE_TELEMETRY=1` before the process starts to stop that too.
+From version 0.1.1 the `koetaba` commands set it themselves.
