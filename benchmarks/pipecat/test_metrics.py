@@ -223,7 +223,7 @@ class MonitorTests(unittest.IsolatedAsyncioTestCase):
                 for scope in resource.scope_metrics
                 for item in scope.metrics
             }
-            self.assertEqual(len(found), 18)
+            self.assertEqual(len(found), 21)
             for metric in metrics._METRICS:
                 suffix = (
                     metric.name.removesuffix("_seconds")
