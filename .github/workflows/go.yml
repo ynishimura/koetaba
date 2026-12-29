@@ -3,6 +3,7 @@
 name: Go SDK
 
 on:
+  workflow_dispatch:
   push:
     tags: ["bindings/go/v*"]
   pull_request:
@@ -31,10 +32,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, runtime: linux-x64, library: libonnxruntime.so }
-          - { os: ubuntu-24.04-arm, runtime: linux-aarch64, library: libonnxruntime.so }
-          - { os: macos-15, runtime: osx-arm64, library: libonnxruntime.dylib }
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        # See the same rule in ci.yml.
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,19 +68,21 @@ jobs:
           brew install opus
           ./scripts/package-go dist
       - name: Get the runtime and model as in docs/models.md
-        env:
-          RUNTIME: onnxruntime-${{ matrix.runtime }}-1.32.0
-          LIBRARY: ${{ matrix.library }}
         run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) runtime=onnxruntime-linux-x64-1.32.0 library=libonnxruntime.so ;;
+            Linux-ARM64) runtime=onnxruntime-linux-aarch64-1.32.0 library=libonnxruntime.so ;;
+            macOS-ARM64) runtime=onnxruntime-osx-arm64-1.32.0 library=libonnxruntime.dylib ;;
+          esac
           cd "$RUNNER_TEMP"
-          curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$RUNTIME.tgz" | tar xz
+          curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$runtime.tgz" | tar xz
           curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
-          echo "ORT_LIBRARY=$PWD/$RUNTIME/lib/$LIBRARY" >> "$GITHUB_ENV"
+          echo "ORT_LIBRARY=$PWD/$runtime/lib/$library" >> "$GITHUB_ENV"
           echo "SILERO_MODEL=$PWD/silero_vad.onnx" >> "$GITHUB_ENV"
       - run: ./scripts/check-go-sdk dist/*.tar.gz
       - name: Add this revision to a new module and run the example
         env:
-          REF: ${{ github.event.pull_request.head.sha || github.ref_name }}
+          REF: ${{ github.event.pull_request.head.sha || github.ref_type == 'tag' && github.ref_name || github.sha }}
           # Keep revisions under test out of the public module proxy.
           GOPROXY: direct
           GONOSUMDB: "*"

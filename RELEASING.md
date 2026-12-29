@@ -41,7 +41,9 @@ series that the example supports.
    that the version does not meet.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
    invalidates earlier one-hour trials, so repeat the Linux trials here.
-4. Merge, then push the tag `v<version>`. [The release workflow](.github/workflows/release.yml)
+4. Merge. Pull requests skip macOS, so check it on a Mac with
+   `mise run --force ci` and run the CI workflow by hand on `main`. Then push the
+   tag `v<version>`. [The release workflow](.github/workflows/release.yml)
    builds and tests every wheel. After approval, it runs
    `python3 benchmarks/pipecat/check_dist.py dist --release` before any
    registry upload. This requires one source archive and all five platform
@@ -60,8 +62,9 @@ the [LiveKit adapter's readme](integrations/livekit-go/README.md#install) and th
 changelog. After the crate of that version is out, tag the merged commit
 `bindings/go/v<version>`, then `integrations/livekit-go/v<version>`. **The tags
 themselves publish the Go modules.** Anyone can `go get` them at once, and the
-public module proxy keeps them for good. Check that
-[`go.yml`](.github/workflows/go.yml) passed on the pull request first.
+public module proxy keeps them for good. Run
+[`go.yml`](.github/workflows/go.yml) by hand on `main` first, or run
+`scripts/check-go-sdk` on a Mac, because pull requests skip macOS.
 
 The SDK's tag runs the same checks again. After approval, it adds the archives to a
 GitHub Release of their own. Until then the readme's download link fails.

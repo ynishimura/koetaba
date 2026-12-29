@@ -24,7 +24,7 @@ order. It needs rustfmt, Clippy and uv.
 | Command | What it does |
 | --- | --- |
 | `mise run check` | Runs the quick checks, which need no speech or model. |
-| `mise run ci` | Adds the real Pipecat pipelines and the documentation site. Pull requests run this too. |
+| `mise run ci` | Adds the real Pipecat pipelines and the documentation site. Pull requests run this too, but not on macOS. |
 | `mise run clippy` | Runs one check. `mise tasks` lists them all. |
 | `mise run --force ci` | Runs everything again, even without changes. |
 | `mise run random_calls` | Hangs up, cancels and overloads at random, and compares every score with stock Pipecat. A failure names its seed. |

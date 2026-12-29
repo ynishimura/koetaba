@@ -5,6 +5,7 @@ name: CI
 on:
   pull_request:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -136,12 +137,11 @@ jobs:
       fail-fast: false
       matrix:
         # The platforms with an ONNX Runtime wheel.
-        include:
-          - { os: macos-15, target: aarch64 }
-          - { os: ubuntu-24.04, target: x86_64 }
-          - { os: ubuntu-24.04-arm, target: aarch64 }
-          - { os: windows-2025, target: x64 }
-          - { os: windows-11-arm, target: aarch64 }
+        os: [macos-15, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+        # Pull requests skip macOS, whose hosted runners are often unavailable.
+        # Releases need it. Run this workflow by hand before tagging one.
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' }}
     runs-on: ${{ matrix.os }}
     steps:
       - *checkout
@@ -166,7 +166,7 @@ jobs:
         with:
           maturin-version: v1.17.0
           working-directory: source
-          target: ${{ matrix.target }}
+          target: ${{ (matrix.os == 'macos-15' || endsWith(matrix.os, '-arm')) && 'aarch64' || 'x86_64' }}
           manylinux: 2_28
           args: --release --locked --out ../dist
       - name: Use portable IDs for workspace components in the wheel SBOM
@@ -220,7 +220,16 @@ jobs:
           pattern: "{sdist,wheel-*}"
           path: dist
           merge-multiple: true
-      - run: python3 benchmarks/pipecat/check_dist.py dist --release
+      - if: github.event_name != 'pull_request'
+        run: python3 benchmarks/pipecat/check_dist.py dist --release
+      - name: Check each wheel without the macOS one
+        if: github.event_name == 'pull_request'
+        run: |
+          for wheel in dist/*.whl; do
+            rm -rf pair && mkdir pair
+            cp dist/*.tar.gz "$wheel" pair
+            python3 benchmarks/pipecat/check_dist.py pair
+          done
 
   parity:
     needs: [wheel, speech]
