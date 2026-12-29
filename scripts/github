@@ -44,11 +44,14 @@ JSON
 api PUT environments/github-pages --input - <<JSON
 {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 JSON
-for environment in release github-pages; do
-  policies=environments/$environment/deployment-branch-policies
-  gh api "repos/$repo/$policies" -q '.branch_policies[].name' | grep -qxF 'v*' ||
-    api POST "$policies" -f name='v*' -f type=tag
-done
+allow_tags() {
+  policies=environments/$1/deployment-branch-policies
+  gh api "repos/$repo/$policies" -q '.branch_policies[].name' | grep -qxF "$2" ||
+    api POST "$policies" -f name="$2" -f type=tag
+}
+allow_tags release 'v*'
+allow_tags release 'bindings/go/v*'
+allow_tags github-pages 'v*'
 
 for name in main tags; do
   id=$(gh api "repos/$repo/rulesets" -q ".[] | select(.name == \"$name\") | .id")

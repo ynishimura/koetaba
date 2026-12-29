@@ -1,5 +1,5 @@
 #!/usr/bin/env -S uv run --no-project --python 3.13 python
-"""Build a local Go SDK archive for the Rust host. Never upload artifacts."""
+"""Build the Go SDK archive for the Rust host. .github/workflows/go.yml publishes it."""
 
 import argparse
 import hashlib
@@ -62,10 +62,12 @@ def build(output, glibc_2_28):
     if glibc_2_28:
         if system != "linux":
             raise SystemExit("--glibc-2-28 requires a Linux GNU host")
-        if not shutil.which("zig") or not shutil.which("readelf"):
-            raise SystemExit("--glibc-2-28 requires zig and readelf on PATH")
-        key = f"CARGO_TARGET_{host.upper().replace('-', '_')}_LINKER"
-        env[key] = str(ROOT / "scripts/zig-cc-2.28")
+        glibc = os.confstr("CS_GNU_LIBC_VERSION").split()[1]
+        if tuple(map(int, glibc.split("."))) > (2, 28):
+            if not shutil.which("zig"):
+                raise SystemExit(f"--glibc-2-28 requires zig on glibc {glibc}")
+            key = f"CARGO_TARGET_{host.upper().replace('-', '_')}_LINKER"
+            env[key] = str(ROOT / "scripts/zig-cc-2.28")
     subprocess.run(
         [
             "cargo",
@@ -125,7 +127,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--glibc-2-28",
         action="store_true",
-        help="Link with Zig and check glibc symbols",
+        help="Check glibc symbols. A newer host links with Zig",
     )
     parser.add_argument("output", type=Path, nargs="?", default=ROOT / "target/go-dist")
     args = parser.parse_args()

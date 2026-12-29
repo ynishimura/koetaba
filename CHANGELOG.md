@@ -3,7 +3,8 @@
 ## Version policy
 
 The Rust crate and the Python wheel share one version. Check an installation
-with `python -m koetaba --version` or `koetaba.__version__`.
+with `python -m koetaba --version` or `koetaba.__version__`. The Go SDK uses
+the version of the crate it is built from.
 
 Patch releases preserve documented call signatures, input formats and stream
 lifecycle. Until 1.0, a minor release can change them, with a migration
@@ -19,6 +20,14 @@ Private modules such as `_native`, exception text, the experimental
 [Go SDK](bindings/go/README.md) and example code can change independently. The Pipecat adapter
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
+
+## Go SDK 0.1.0
+
+- Add the experimental [Go SDK](bindings/go/README.md#install) with `go get` and
+  download a prebuilt library for Linux or macOS. Rust is not needed. The
+  library is built from the 0.1.0 crate.
+- Add the experimental [LiveKit adapter](integrations/livekit-go/README.md#install)
+  with `go get`. It has the same version and needs libopus.
 
 ## 0.1.0
 

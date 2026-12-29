@@ -1,0 +1,122 @@
+# Build the Go SDK archives and use each one as an application would.
+# A bindings/go/v* tag also publishes them. See RELEASING.md.
+name: Go SDK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["bindings/go/v*"]
+  pull_request:
+    paths:
+      - .github/workflows/go.yml
+      - Cargo.*
+      - src/**
+      - bindings/go/**
+      - integrations/livekit-go/**
+      - examples/go/**
+      - scripts/*-go*
+      - scripts/third-party-licenses
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_AUTO_INSTALL: "false"
+
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        # See the same rule in ci.yml.
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Match the tag with the crate and the LiveKit adapter
+        if: github.ref_type == 'tag'
+        run: |
+          version=${GITHUB_REF_NAME#bindings/go/v}
+          grep -Fqx "version = \"$version\"" Cargo.toml
+          grep -Fqx "require github.com/ynishimura/koetaba/bindings/go v$version" integrations/livekit-go/go.mod
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: go uv
+          cache: false
+      # Zig cannot apply the Cortex-A53 fix that Rust asks for on ARM64. Use the
+      # system linker of a glibc 2.28 image, like the Python wheels.
+      - name: Build on Linux for glibc 2.28
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libopus-dev
+          docker run --rm --user "$(id -u)" --env HOME --env "TOOLS=$HOME/.cargo/bin:$(dirname "$(mise which uv)")" \
+            --volume "$HOME:$HOME" --workdir "$PWD" "quay.io/pypa/manylinux_2_28_$(uname -m):2026.12.26-1" \
+            sh -c "PATH=\$TOOLS:\$PATH ./scripts/package-go --glibc-2-28 dist"
+      - name: Build on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install opus
+          ./scripts/package-go dist
+      - name: Get the runtime and model as in docs/models.md
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) runtime=onnxruntime-linux-x64-1.32.0 library=libonnxruntime.so ;;
+            Linux-ARM64) runtime=onnxruntime-linux-aarch64-1.32.0 library=libonnxruntime.so ;;
+            macOS-ARM64) runtime=onnxruntime-osx-arm64-1.32.0 library=libonnxruntime.dylib ;;
+          esac
+          cd "$RUNNER_TEMP"
+          curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/$runtime.tgz" | tar xz
+          curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
+          echo "ORT_LIBRARY=$PWD/$runtime/lib/$library" >> "$GITHUB_ENV"
+          echo "SILERO_MODEL=$PWD/silero_vad.onnx" >> "$GITHUB_ENV"
+      - run: ./scripts/check-go-sdk dist/*.tar.gz
+      - name: Add this revision to a new module and run the example
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.ref_type == 'tag' && github.ref_name || github.sha }}
+          # Keep revisions under test out of the public module proxy.
+          GOPROXY: direct
+          GONOSUMDB: "*"
+        run: |
+          app=$RUNNER_TEMP/app
+          mkdir "$app"
+          cp examples/go/main.go "$app"
+          tar -xzf dist/*.tar.gz -C "$app"
+          go -C "$app" mod init example.com/app
+          go -C "$app" get "github.com/ynishimura/koetaba/bindings/go@${REF#bindings/go/}"
+          KOETABA_LIBRARY=$(ls "$app"/koetaba-go/lib/*) go -C "$app" run . "$ORT_LIBRARY" "$SILERO_MODEL"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-sdk-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: sdk
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: go-sdk-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest=false \
+            --title "Go SDK ${GITHUB_REF_NAME#bindings/go/}" \
+            --notes "Prebuilt libraries for the Go SDK. [Install it](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/bindings/go/README.md#install) without Rust."
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

@@ -27,11 +27,15 @@ The demo prints three scores across two independent streams.
 
 ## Embed in another Go module
 
-Keep the extracted directory available at build time. From the application
+With network access, run
+`go get github.com/ynishimura/koetaba/bindings/go` at the version in the
+archive's name. You then need only `lib/` from this archive.
+
+Without it, keep the extracted directory available at build time. From the application
 module directory, run these commands with `KOETABA_DIR` set as above.
 
 ```sh
-go mod edit -require=github.com/ynishimura/koetaba/bindings/go@v0.0.0
+go mod edit -require=github.com/ynishimura/koetaba/bindings/go@v0.1.0
 go mod edit -replace="github.com/ynishimura/koetaba/bindings/go=$KOETABA_DIR/bindings/go"
 ```
 
@@ -45,7 +49,7 @@ contain the inference engine.
 For Opus packets, also install libopus and its headers, then run:
 
 ```sh
-go mod edit -require=github.com/ynishimura/koetaba/integrations/livekit-go@v0.0.0
+go mod edit -require=github.com/ynishimura/koetaba/integrations/livekit-go@v0.1.0
 go mod edit -replace="github.com/ynishimura/koetaba/integrations/livekit-go=$KOETABA_DIR/integrations/livekit-go"
 ```
 

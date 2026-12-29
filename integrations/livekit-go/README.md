@@ -6,26 +6,21 @@ subscription policy, callbacks, logging and reader goroutines. Each track
 has a decoder, partial PCM window, inference history and speaking state.
 One detector shares a single Koetaba worker across those tracks.
 
-## Add the module
+## Install
 
-Use Go 1.24 or newer with cgo, a C compiler and libopus headers and library.
-The macOS arm64 build checks Homebrew's default prefix. Set `CGO_CFLAGS`
-and `CGO_LDFLAGS` for a different prefix. At runtime use trusted absolute
-paths to the Koetaba library, ONNX Runtime library and compatible Silero
-model. The local SDK archive includes the Koetaba library for its host.
-
-In your application's module, set `KOETABA_DIR` to the absolute path of the
-unpacked `koetaba-go` folder or checkout. Go uses the main module's
-replacements, so specify both paths there.
+Use Go 1.24 or newer with cgo, a C compiler and the libopus headers and
+library (`apt-get install libopus-dev` or `brew install opus`). The macOS
+arm64 build checks Homebrew's default prefix. Set `CGO_CFLAGS` and
+`CGO_LDFLAGS` for a different prefix. In your application's module, run:
 
 ```sh
-go mod edit -require=github.com/ynishimura/koetaba/integrations/livekit-go@v0.0.0
-go mod edit -replace="github.com/ynishimura/koetaba/integrations/livekit-go=$KOETABA_DIR/integrations/livekit-go"
-go mod edit -replace="github.com/ynishimura/koetaba/bindings/go=$KOETABA_DIR/bindings/go"
+go get github.com/ynishimura/koetaba/integrations/livekit-go@v0.1.0
 ```
 
-After adding the import, run `go mod tidy`. No Rust build is needed when
-using a matching SDK archive.
+This also adds the matching Go SDK. Download its
+[prebuilt library](../../bindings/go/README.md#install), ONNX Runtime and a
+compatible Silero model. At runtime use trusted absolute paths to all three.
+To build without network access, use the [SDK archive](../../bindings/go/BUNDLE.md#embed-in-another-go-module).
 
 ## Feed your existing RTP packets
 

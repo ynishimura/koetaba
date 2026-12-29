@@ -36,12 +36,14 @@ series that the example supports.
 
 1. Set the same version in `Cargo.toml`, `bindings/python/Cargo.toml` and
    `bindings/python/pyproject.toml`. Keep the Python binding crate private.
-   Run `cargo check` to update `Cargo.lock`.
+   Run `cargo check` here and in `bindings/go` to update both lockfiles.
 2. Move the changelog entries under `## <version>`. Name every requirement
    that the version does not meet.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
    invalidates earlier one-hour trials, so repeat the Linux trials here.
-4. Merge, then push the tag `v<version>`. [The release workflow](.github/workflows/release.yml)
+4. Merge. Pull requests skip macOS, so check it on a Mac with
+   `mise run --force ci` and run the CI workflow by hand on `main`. Then push the
+   tag `v<version>`. [The release workflow](.github/workflows/release.yml)
    builds and tests every wheel. After approval, it runs
    `python3 benchmarks/pipecat/check_dist.py dist --release` before any
    registry upload. This requires one source archive and all five platform
@@ -51,6 +53,22 @@ series that the example supports.
    from PyPI on each platform, and the documentation site is deployed. You can
    also run that check by hand. A `v*` tag cannot be moved or deleted. To fix a
    failed release, use the next version.
+
+## The Go SDK
+
+Update the version in every `go.mod` that requires Koetaba, the
+[Go readme](bindings/go/README.md#install), its [archive readme](bindings/go/BUNDLE.md),
+the [LiveKit adapter's readme](integrations/livekit-go/README.md#install) and the
+changelog. After the crate of that version is out, tag the merged commit
+`bindings/go/v<version>`, then `integrations/livekit-go/v<version>`. **The tags
+themselves publish the Go modules.** Anyone can `go get` them at once, and the
+public module proxy keeps them for good. Run
+[`go.yml`](.github/workflows/go.yml) by hand on `main` first, or run
+`scripts/check-go-sdk` on a Mac, because pull requests skip macOS.
+
+The SDK's tag runs the same checks again. After approval, it adds the archives to a
+GitHub Release of their own. Until then the readme's download link fails.
+Follow the readme in a new module once the release is out.
 
 ## Supporting a new Pipecat release
 
