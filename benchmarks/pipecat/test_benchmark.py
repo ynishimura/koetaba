@@ -365,7 +365,9 @@ class Arguments(unittest.TestCase):
         return parser.parse_args(values)
 
     def test_valid_values(self):
-        args = self.parse("--calls", "1,8", "--policies", "single,wait3000us")
+        args = self.parse(
+            "--calls", "1,8", "--policies", "single,wait3000us,budget10ms"
+        )
         self.assertEqual(args.calls, [1, 8])
         policies = [_benchmark.policy(name) for name in args.policies]
         self.assertEqual(
@@ -373,6 +375,7 @@ class Arguments(unittest.TestCase):
             [
                 {"max_batch_size": 1, "max_wait_us": 0},
                 {"max_batch_size": 8, "max_wait_us": 3000},
+                {"max_batch_size": 8, "latency_budget_ms": 10},
             ],
         )
 
@@ -380,7 +383,15 @@ class Arguments(unittest.TestCase):
         for option, *values in (
             ("--calls", "0", "1,1", "a", "", "-3"),
             ("--processes", "0"),
-            ("--policies", "wait0us", "wait1ms", "ready,ready", ""),
+            (
+                "--policies",
+                "wait0us",
+                "wait1ms",
+                "budget0ms",
+                "budget33ms",
+                "ready,ready",
+                "",
+            ),
             ("--seconds", "0", "nan", "inf", "-1"),
             ("--rounds", "0", "1.5"),
         ):

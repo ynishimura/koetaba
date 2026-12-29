@@ -469,7 +469,14 @@ class RemoteStream:
 
 
 async def _run(
-    path, runtime, model, sample_rate, max_batch_size, max_wait_us, **limits
+    path,
+    runtime,
+    model,
+    sample_rate,
+    max_batch_size,
+    max_wait_us,
+    latency_budget_ms=None,
+    **limits,
 ):
     stop = asyncio.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
@@ -480,6 +487,7 @@ async def _run(
         sample_rate=sample_rate,
         max_batch_size=max_batch_size,
         max_wait_us=max_wait_us,
+        latency_budget_ms=latency_budget_ms,
     ) as pool:
         # Do not listen before a window has gone through the model.
         await pool.stream().score(bytes(pool._window))

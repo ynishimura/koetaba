@@ -1,4 +1,5 @@
 from asyncio import AbstractEventLoop
+from enum import IntEnum
 from os import PathLike
 from types import TracebackType
 from typing import NamedTuple, Self
@@ -10,6 +11,7 @@ from .pipecat import SharedVADAnalyzer as SharedVADAnalyzer
 __version__: str
 
 __all__ = [
+    "BatchReason",
     "InferenceError",
     "PoolClosed",
     "PoolStats",
@@ -23,6 +25,13 @@ class InferenceError(RuntimeError): ...
 class PoolClosed(RuntimeError): ...
 class QueueFull(RuntimeError): ...
 class StreamClosed(RuntimeError): ...
+
+class BatchReason(IntEnum):
+    FIXED = 0
+    LEARNING = 1
+    SPARSE = 2
+    COLLECTING = 3
+    LATE = 4
 
 class PoolStats(NamedTuple):
     closed: bool
@@ -38,6 +47,9 @@ class PoolStats(NamedTuple):
     active_streams: int = 0
     accepted: int = 0
     resets: int = 0
+    batch_target: int = 8
+    batch_wait_us: int = 0
+    batch_reason: int = 0
 
 class VadPool:
     loop: AbstractEventLoop
@@ -55,6 +67,7 @@ class VadPool:
         sample_rate: int = 16000,
         max_batch_size: int = 8,
         max_wait_us: int = 0,
+        latency_budget_ms: float | None = None,
         use_reader: bool = True,
         telemetry: bool = False,
     ) -> None: ...

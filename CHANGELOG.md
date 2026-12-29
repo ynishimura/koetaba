@@ -43,6 +43,9 @@ when changing its dependency range.
 - Add [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,
   `RemotePool(path, sample_rate=8000)` and `WorkerConfig::sample_rate`. The
   default stays 16 kHz.
+- Add `VadPool(latency_budget_ms=...)` and `WorkerConfig::latency_budget`, which
+  [choose the batch wait](docs/tuning.md#let-the-pool-choose) from the recent
+  load. Off by default. `PoolStats` and the metrics show the current choice.
 - Add a [container image](docker/README.md) of that worker for Linux x86_64 and
   ARM64. It runs without root, network or a bundled model.
 - Describe how to [upgrade and roll back](docs/guide.md#upgrade-and-roll-back)

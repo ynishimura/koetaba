@@ -25,14 +25,18 @@ async def stock(n, frames, burst_us, *, direct_vad=False, turn_tracking=True):
 
 
 async def native(
-    n, frames, burst_us, limit, wait, use_reader=True, *, offset=0, port_pipe=None
+    n, frames, burst_us, limit, wait, use_reader=True, budget_ms=None,
+    *, offset=0, port_pipe=None,
 ):
     from koetaba import SharedVADAnalyzer, VadPool
 
     class SharedTrace(Trace, SharedVADAnalyzer):
         pass
 
-    with VadPool(max_batch_size=limit, max_wait_us=wait, use_reader=use_reader) as pool:
+    with VadPool(
+        max_batch_size=limit, max_wait_us=wait, latency_budget_ms=budget_ms,
+        use_reader=use_reader,
+    ) as pool:
 
         def factory():
             return SharedTrace(pool)
@@ -67,6 +71,9 @@ async def run(args):
         "single": (1, 0),
         "ready": (8, 0),
         "wait1": (8, 1000),
+        "wait3": (8, 3000),
+        "budget5": (8, 0, True, 5),
+        "budget10": (8, 0, True, 10),
         "callback": (8, 1000, False),
     }
     with args.out.open("x") as out:

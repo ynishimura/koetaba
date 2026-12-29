@@ -30,6 +30,7 @@ behind. It refuses to replace a worker that still runs.
 | `--timeout` | 5 | Seconds to receive a started window, to score it and to deliver the score. Also the longest shutdown. |
 | `--sample-rate` | 16000 | Rate of every call, 16000 or [8000](models.md#8-khz-audio). Clients pass the same value to `RemotePool(path, sample_rate=8000)`. |
 | `--max-batch-size`, `--max-wait-us` | 8, 0 | The same as in [`VadPool`](api.md#vadpool). |
+| `--latency-budget-ms` | | Let the worker [choose the wait](tuning.md#let-the-pool-choose) within this time, up to 32. Not together with `--max-wait-us`. |
 
 The same worker comes as a [container image](../docker/README.md) with a
 readiness check, for hosts where every process runs in a container.

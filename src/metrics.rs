@@ -184,6 +184,7 @@ impl Telemetry {
         let accepted = self.0.accepted.load(Relaxed) as u64;
         let delivered = t.latency[2].histogram.count();
         let outstanding = accepted.saturating_sub(delivered);
+        let batching = c.batching();
         let gauges = [
             ("worker_running", u64::from(running), "1"),
             (
@@ -214,6 +215,8 @@ impl Telemetry {
                 t.last_progress / 1_000_000_000,
                 "s",
             ),
+            ("batch_target_windows", batching.target as u64, "{window}"),
+            ("batch_reason", batching.reason as u64, "1"),
         ];
         let counters = [
             ("accepted_windows", accepted, "{window}"),
@@ -237,6 +240,7 @@ impl Telemetry {
             ("resets", self.0.resets.load(Relaxed) as u64, "{reset}"),
         ];
         Ok(Snapshot {
+            wait: batching.wait.as_secs_f64(),
             gauges,
             counters,
             latency: t.latency.map(|d| d.histogram),
@@ -261,6 +265,13 @@ impl Telemetry {
                 .unwrap();
             }
         }
+        let name = "koetaba_pool_batch_wait_seconds";
+        writeln!(
+            out,
+            "# TYPE {name} gauge\n{name}{{pool=\"{pool}\"}} {}",
+            s.wait
+        )
+        .unwrap();
         for (phase, h) in PHASES.iter().zip(s.latency) {
             let name = format!("koetaba_pool_{phase}_seconds");
             writeln!(out, "# TYPE {name} histogram").unwrap();
@@ -300,6 +311,8 @@ impl Telemetry {
             metrics.push(json!({"name":format!("koetaba.pool.{}",field.trim_end_matches("_seconds")), "unit":unit,
                 "gauge":{"dataPoints":[{"attributes":attr,"timeUnixNano":now,"asInt":value.to_string()}]}}));
         }
+        metrics.push(json!({"name":"koetaba.pool.batch_wait","unit":"s",
+            "gauge":{"dataPoints":[{"attributes":attr,"timeUnixNano":now,"asDouble":s.wait}]}}));
         for (field, value, unit) in s.counters {
             metrics.push(json!({"name":format!("koetaba.pool.{field}"),"unit":unit,
                 "sum":{"aggregationTemporality":2,"isMonotonic":true,"dataPoints":[
@@ -319,7 +332,8 @@ impl Telemetry {
 
 type Measurement = (&'static str, u64, &'static str);
 struct Snapshot {
-    gauges: [Measurement; 5],
+    gauges: [Measurement; 7],
+    wait: f64,
     counters: [Measurement; 7],
     latency: [Histogram; 3],
 }
@@ -357,8 +371,10 @@ mod tests {
         {
             let payload: serde_json::Value =
                 serde_json::from_str(&m.otlp_json("vad").unwrap()).unwrap();
-            let point = &payload["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][14]["histogram"]
-                ["dataPoints"][0];
+            let metrics = &payload["resourceMetrics"][0]["scopeMetrics"][0]["metrics"];
+            let mut metrics = metrics.as_array().unwrap().iter();
+            let delivery = metrics.find(|m| m["name"] == "koetaba.pool.delivery");
+            let point = &delivery.unwrap()["histogram"]["dataPoints"][0];
             assert_eq!(point["count"], "2");
             assert_eq!(point["bucketCounts"][2], "2");
             assert_eq!(point["bucketCounts"][3], "0");

@@ -74,6 +74,12 @@ def main():
         server.add_argument(
             option, type=kind, default=value, help=f"{text} (default: {value})"
         )
+    server.add_argument(
+        "--latency-budget-ms",
+        type=float,
+        default=None,
+        help="let the worker choose the wait within this time, up to 32",
+    )
     load = commands.add_parser(
         "status", help="show the load of a worker started with koetaba serve"
     )
@@ -107,6 +113,7 @@ def main():
                 sample_rate=args.sample_rate,
                 max_batch_size=args.max_batch_size,
                 max_wait_us=args.max_wait_us,
+                latency_budget_ms=args.latency_budget_ms,
                 max_clients=args.max_clients,
                 idle_timeout=args.idle_timeout,
                 timeout=args.timeout,
