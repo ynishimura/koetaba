@@ -36,8 +36,25 @@ async def process(*args, expected_exit=0, stdin=None, **variables):
         raise RuntimeError(f"{args[0]} exited with status {child.returncode}")
 
 
+def access(keys, identity, *, publish, minutes=2):
+    return (
+        api.AccessToken(*keys)
+        .with_identity(identity)
+        .with_ttl(timedelta(minutes=minutes))
+        .with_grants(
+            api.VideoGrants(
+                room_join=True,
+                room="local-test",
+                can_publish=publish,
+                can_subscribe=not publish,
+            )
+        )
+        .to_jwt()
+    )
+
+
 @asynccontextmanager
-async def server(executable, *, keys=None):
+async def server(executable, *, keys=None, rtc=()):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -49,25 +66,10 @@ async def server(executable, *, keys=None):
             "tcp_port": 0,
             "node_ip": "127.0.0.1",
             "enable_loopback_candidate": True,
+            **dict(rtc),
         },
         "logging": {"level": "error"},
     }
-
-    def token(identity, publish):
-        return (
-            api.AccessToken(key, secret)
-            .with_identity(identity)
-            .with_ttl(timedelta(minutes=2))
-            .with_grants(
-                api.VideoGrants(
-                    room_join=True,
-                    room="local-test",
-                    can_publish=publish,
-                    can_subscribe=not publish,
-                )
-            )
-            .to_jwt()
-        )
 
     async with process(
         executable, "--config-body", json.dumps(config), LIVEKIT_KEYS=f"{key}: {secret}"
@@ -82,7 +84,9 @@ async def server(executable, *, keys=None):
             await writer.wait_closed()
             url = f"ws://127.0.0.1:{port}"
             async with api.LiveKitAPI(url, key, secret) as admin:
-                yield url, token("publisher", True), token("listener", False), admin
+                sender = access((key, secret), "publisher", publish=True)
+                listener = access((key, secret), "listener", publish=False)
+                yield url, sender, listener, admin
             return
         raise RuntimeError("The loopback server failed to start")
 

@@ -50,8 +50,9 @@ type message struct {
 // Reconnect callbacks and RTP arrive from separate goroutines. Discard
 // packets that were already waiting to enqueue when signaling resumed.
 type mediaGate struct {
-	paused  bool
-	resumed time.Time
+	paused    bool
+	restarted bool // A new session replaces the one that was lost.
+	resumed   time.Time
 }
 
 func (g *mediaGate) update(m message, active map[*webrtc.TrackRemote]*call) error {
@@ -61,6 +62,7 @@ func (g *mediaGate) update(m message, active map[*webrtc.TrackRemote]*call) erro
 		return nil
 	}
 	g.paused = true
+	g.restarted = g.restarted || m.connection.Reason == "room"
 	for _, c := range active {
 		// The SDK may resume with the same RTP source and sequence.
 		// A full restart delivers separate unsubscribe/subscribe callbacks.
@@ -73,6 +75,24 @@ func (g *mediaGate) update(m message, active map[*webrtc.TrackRemote]*call) erro
 
 func (g mediaGate) accepts(at time.Time) bool {
 	return !g.paused && !at.Before(g.resumed)
+}
+
+// The SDK announces tracks once signaling joins a new session. If no media
+// connects, it joins another session without announcing them again, and that
+// one would have no subscriptions. Asking twice for a track is harmless.
+func resubscribe(room *lksdk.Room) error {
+	for _, p := range room.GetRemoteParticipants() {
+		for _, pub := range p.TrackPublications() {
+			remote, ok := pub.(*lksdk.RemoteTrackPublication)
+			if !ok || pub.Kind() != lksdk.TrackKindAudio {
+				continue
+			}
+			if err := remote.SetSubscribed(true); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func send(ctx context.Context, ch chan<- message, m message) {
@@ -262,6 +282,12 @@ func run(slots int, read func(context.Context, chan<- message, *webrtc.TrackRemo
 			}
 			if err := out.Encode(m.connection); err != nil {
 				return err
+			}
+			if gate.restarted && !gate.paused {
+				gate.restarted = false
+				if err := resubscribe(room); err != nil {
+					return err
+				}
 			}
 		case m.failedSID != "":
 			if err := reportSubscriptionFailure(out, active, m.failedSID); err != nil {

@@ -67,6 +67,8 @@ uv run --locked --project examples/livekit-agents python examples/livekit-go/che
 uv run --locked --project examples/livekit-agents python examples/livekit-go/check_recovery.py \
     --server "$server" --subscriber "$tmp/subscriber" --loss-subscriber "$tmp/drop-test" \
     --speech-pcm "$tmp/speech.raw"
+uv run --locked --project examples/livekit-agents python examples/livekit-go/check_media.py \
+    --server "$server" --subscriber "$tmp/subscriber" --speech-pcm "$tmp/speech.raw"
 [ -z "$sdk" ] || exit 0
 PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
     uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_room.py \
