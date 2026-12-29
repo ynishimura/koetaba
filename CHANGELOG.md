@@ -35,6 +35,8 @@ when changing its dependency range.
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
   socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the
   load. Experimental.
+- Say [what a shared worker counts](docs/metrics.md#shared-worker), and
+  replay outages against the example Prometheus alerts.
 - Add [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,
   `RemotePool(path, sample_rate=8000)` and `WorkerConfig::sample_rate`. The
   default stays 16 kHz.
