@@ -57,7 +57,11 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     steps:
-      - *checkout
+      # The clean Git installation test clones this checkout with Cargo.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.2
@@ -76,6 +80,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg libjpeg-dev zlib1g-dev
       - run: mise run --continue-on-error ci
+      - name: Check the documented Git installs outside the working tree
+        run: |
+          cd "$RUNNER_TEMP"
+          uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+file://$GITHUB_WORKSPACE#subdirectory=bindings/python" python -m koetaba
+          cargo new --quiet --vcs none koetaba-consumer
+          cd koetaba-consumer
+          cargo add koetaba --git "file://$GITHUB_WORKSPACE"
+          cargo check
       # release.yml deploys this artifact.
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -96,7 +108,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, macos-15, windows-2025]
+        os: [ubuntu-24.04-arm, macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - *checkout
@@ -121,7 +133,7 @@ jobs:
         include:
           - { os: ubuntu-24.04, target: x86_64 }
           - { os: ubuntu-24.04-arm, target: aarch64 }
-          - { os: macos-15, target: aarch64 }
+          - { os: macos-26, target: aarch64 }
           - { os: windows-2025, target: x64 }
           - { os: windows-11-arm, target: aarch64 }
     runs-on: ${{ matrix.os }}
@@ -170,7 +182,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-26, windows-2025, windows-11-arm]
         python: ["3.13"]
         pipecat: ["1.19.0"]
         include:

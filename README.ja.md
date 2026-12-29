@@ -52,27 +52,29 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 
 ## インストール
 
-**現在はソースから試せるアルファ版です。** PyPI と crates.io への配布は準備中です。
-Rust 1.92 以降と [uv](https://docs.astral.sh/uv/) を用意し、リポジトリのルートで次を実行します。
+**1 コマンドで試す。** [uv](https://docs.astral.sh/uv/)、Git、[Rust 1.92 以降](https://rustup.rs/) があれば、どのディレクトリからでも実行できます。独立した環境でアルファ版をビルドし、合成した無音を 2 ストリームで処理します。マイク、音声ファイル、API キーは不要です。
 
 ```sh
-git clone https://github.com/ynishimura/koetaba.git
-cd koetaba
-./scripts/build-python
-export PYTHONPATH="$PWD/bindings/python/python"
-. benchmarks/pipecat/.venv/bin/activate
+uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python" python -m koetaba
 ```
 
-インストール済みの環境と分けて試すには、[wheel を作って新しい仮想環境に入れる手順](examples/pipecat/README.md#test-a-wheel-built-from-source)も使えます。
-Rust のテストは `cargo test --locked -p koetaba` で実行できます。
-推論に必要なファイルは[モデルと実行ライブラリ](docs/models.md)を参照してください。
+`OK  2 windows on two streams` と出れば成功です。初回は必要に応じて Python 3.13 を取得し、Rust 拡張をビルドして、モデルを含む Pipecat と ONNX Runtime を導入します。既存プロジェクトの依存関係は変更しません。
 
-次のコマンドで、合成した無音を使って動作を確認できます。マイク、API キー、音声ファイルは不要です。Pipecat を使わない場合は `--model silero_vad.onnx` を加えてください。
+**Python アプリに入れる。** Git と Rust を用意し、pip が使える CPython 3.11〜3.14 の仮想環境を有効にしてから、引用符を含めて実行します。
 
-```console
-$ python -m koetaba
-OK  2 windows on two streams, silence score 0.001670
+```sh
+python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+python -m koetaba
 ```
+
+**Rust アプリに入れる。** Cargo プロジェクトで次を実行します。推論には[実行ライブラリとモデル](docs/models.md)も必要です。
+
+```sh
+cargo add koetaba --git https://github.com/ynishimura/koetaba.git
+```
+
+既定では公開版の最新ソースを使います。バージョンを固定するには、Python では `#subdirectory` の直前に `@<コミットの完全な SHA>`、Cargo では末尾に `--rev <コミットの完全な SHA>` を加えてください。PyPI と crates.io での配布は準備中です。
+Pipecat を使わない場合は、[wheel をビルド](examples/pipecat/README.md#test-a-wheel-built-from-source)して[モデルを指定](docs/models.md#with-python-only)してください。
 
 ## 使い方
 
