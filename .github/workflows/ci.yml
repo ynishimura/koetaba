@@ -126,11 +126,16 @@ jobs:
           - { os: windows-11-arm, target: aarch64 }
     runs-on: ${{ matrix.os }}
     steps:
+      - *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sdist
       - shell: bash
         run: mkdir source && tar xzf koetaba-*.tar.gz -C source --strip-components 1
+      - name: Keep build paths out of native diagnostics
+        shell: bash
+        run: |
+          echo "RUSTFLAGS=--remap-path-prefix=$HOME=/build/home --remap-path-prefix=$GITHUB_WORKSPACE=/build/src" >> "$GITHUB_ENV"
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           maturin-version: v1.17.0
@@ -138,6 +143,9 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: 2_28
           args: --release --locked --out ../dist
+      - name: Use portable IDs for workspace components in the wheel SBOM
+        shell: bash
+        run: python benchmarks/pipecat/portable_wheel.py dist/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.os }}
@@ -190,6 +198,11 @@ jobs:
           path: benchmarks/pipecat/.audio
       - run: |
           uv venv
+          # loudness 0.2.0 uses ARM inline assembly unsupported by MSVC.
+          if [[ "$RUNNER_OS" == Windows && "$RUNNER_ARCH" == ARM64 ]]; then
+            export CMAKE_GENERATOR="Visual Studio 18 2026"
+            export CMAKE_GENERATOR_TOOLSET=ClangCL
+          fi
           uv pip install "$(ls dist/*.whl)[pipecat]" "pipecat-ai==$PIPECAT"
           uv run --no-project python -m koetaba
           uv run --no-project python benchmarks/pipecat/compatibility.py

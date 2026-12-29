@@ -39,3 +39,4 @@ cargo clean --release --locked -p koetaba -p koetaba-python
 "$bench/.venv/bin/maturin" build --sdist --release --locked \
     --interpreter "$bench/.venv/bin/python" --manifest-path "$manifest" \
     --out "${1:-target/dist}"
+"$bench/.venv/bin/python" "$bench/portable_wheel.py" "${1:-target/dist}"/koetaba-*.whl

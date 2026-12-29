@@ -121,6 +121,8 @@ def check_wheel(path, version):
             data = archive.read(name)
             if name in files and data != files[name].read_bytes():
                 raise ValueError(f"Stale wheel member: {name}")
+            if name.endswith(".cyclonedx.json") and b"path+file:" in data:
+                raise ValueError(f"Workspace path embedded in {name}")
             if bytes(Path.home()) + b"/" in data:
                 raise ValueError(f"Build home directory embedded in {name}")
         check_metadata(archive.read(f"{info}/METADATA"), version)
