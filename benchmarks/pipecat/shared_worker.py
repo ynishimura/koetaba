@@ -45,6 +45,7 @@ async def main(path, seed):
         scores.append(await stream.score(noise.randbytes(1024)))
         await asyncio.sleep(0.002)
     await stream.aclose()
+    assert "koetaba._native" not in sys.modules
     print(json.dumps(scores))
 
 asyncio.run(main(sys.argv[1], int(sys.argv[2])))
@@ -137,8 +138,9 @@ class SharedWorker(unittest.IsolatedAsyncioTestCase):
                 for i in range(6):
                     if i == 3:
                         # Vanish in the middle of a window.
-                        a._writer.write(shared._REQUEST.pack(3, 0, 1024) + LOUD[:500])
-                        await a._writer.drain()
+                        await asyncio.get_running_loop().sock_sendall(
+                            a._socket, shared._REQUEST.pack(3, 0, 1024) + LOUD[:500]
+                        )
                         await a.aclose()
                         with self.assertRaises(StreamClosed):
                             await a.score(SILENCE)
@@ -162,6 +164,18 @@ class SharedWorker(unittest.IsolatedAsyncioTestCase):
             view = memoryview(bytes(1024)).cast("h")
             self.assertAlmostEqual(await stream.score(view), 0.001)
 
+    async def test_remote_releases_input_while_waiting_for_a_reply(self):
+        pool = Fake()
+        async with serve(self.socket, pool), aclosing(self.remote.stream()) as stream:
+            pcm = bytearray(b"x" * 1024)
+            task = asyncio.create_task(stream.score(pcm))
+            await self.held(pool)
+            try:
+                pcm.clear()  # A view retained by the client would pin the buffer.
+            finally:
+                pool.release.set()
+                self.assertAlmostEqual(await task, 0.001)
+
     async def test_requests_can_arrive_in_pieces(self):
         request = shared._REQUEST.pack(0, 1, 1024) + SILENCE
         pieces = HELLO[:3], HELLO[3:], request[:5], request[5:600], request[600:]
@@ -172,6 +186,30 @@ class SharedWorker(unittest.IsolatedAsyncioTestCase):
         sequence, status, score = shared._REPLY.unpack(reply)
         self.assertEqual((sequence, status), (0, 0))
         self.assertAlmostEqual(score, 0.001)
+
+    async def test_fragmented_welcome_and_replies_then_short_read(self):
+        async def answer(reader, writer):
+            async def split(data):
+                writer.write(data[:2])
+                await asyncio.sleep(0.005)
+                writer.write(data[2:])
+
+            await reader.readexactly(len(HELLO))
+            await split(shared._WELCOME.pack(shared._MAGIC, 1, 0))
+            for seq in range(3):
+                await reader.readexactly(shared._REQUEST.size + 1024)
+                data = shared._REPLY.pack(seq, 0, seq / 4)
+                await split(data[:-1] if seq == 2 else data)
+            writer.close()
+
+        server = await asyncio.start_unix_server(answer, path=self.socket)
+        async with server, aclosing(self.remote.stream()) as stream:
+            self.assertEqual(await stream.score(SILENCE), 0)
+            self.assertEqual(await stream.score(SILENCE), 0.25)
+            with self.assertRaises(StreamClosed):
+                await stream.score(SILENCE)
+            with self.assertRaises(StreamClosed):
+                await stream.score(SILENCE)
 
     async def test_invalid_requests_never_reach_the_model(self):
         requests = {
@@ -226,6 +264,65 @@ class SharedWorker(unittest.IsolatedAsyncioTestCase):
                 await stream.score(SILENCE)
             # The same history continues after a rejection.
             self.assertAlmostEqual(await stream.score(SILENCE), 0.002)
+
+    async def test_remote_reset_keeps_the_socket_and_the_deadline(self):
+        pool = Fake()
+        async with (
+            serve(self.socket, pool),
+            aclosing(self.remote.stream()) as stream,
+        ):
+            self.assertAlmostEqual(await stream.score(SILENCE), 0.001)
+            connection, timer = stream._socket, stream._timer
+            self.assertIsNotNone(timer)
+            self.assertAlmostEqual(await stream.score(SILENCE), 0.002)
+            await stream.reset()
+            self.assertAlmostEqual(await stream.score(SILENCE), 0.001)
+            self.assertIs(stream._socket, connection)
+            self.assertIs(stream._timer, timer)
+            self.assertEqual(pool.opened, 2)
+        self.assertTrue(timer.cancelled())
+        with self.assertRaises(StreamClosed):
+            await stream.reset()
+
+    async def test_remote_partial_write_keeps_the_sequence(self):
+        class ShortWrite:
+            def __init__(self, sock):
+                self.sock = sock
+                self.first = True
+
+            def __getattr__(self, name):
+                return getattr(self.sock, name)
+
+            def send(self, data):
+                if self.first:
+                    self.first = False
+                    return self.sock.send(data[:5])
+                return self.sock.send(data)
+
+        async with serve(self.socket, Fake()), aclosing(self.remote.stream()) as stream:
+            await stream.score(SILENCE)
+            old = stream._timer
+            stream._socket = ShortWrite(stream._socket)
+            self.assertAlmostEqual(await stream.score(SILENCE), 0.002)
+            self.assertTrue(old.cancelled())
+            self.assertAlmostEqual(await stream.score(SILENCE), 0.003)
+            self.assertIsNotNone(stream._timer)
+
+    async def test_remote_timeout_tracks_the_current_request(self):
+        pool = Fake()
+        async with (
+            serve(self.socket, pool),
+            aclosing(self.remote.stream()) as stream,
+        ):
+            await stream.score(SILENCE)
+            task = asyncio.create_task(stream.score(b"x" * 1024))
+            await self.held(pool)
+            # Simulate the old timer firing while a newer request is pending.
+            stream._timer.cancel()
+            stream._expire()
+            self.assertFalse(stream._timer.cancelled())
+            pool.release.set()
+            self.assertAlmostEqual(await task, 0.002)
 
     async def test_cancellation_ends_one_stream(self):
         pool = Fake()
@@ -490,6 +587,24 @@ class Command(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(b"Traceback", errors)
                 self.assertFalse(path.exists())
                 await stream.aclose()
+
+    async def test_optional_worker_loop(self):
+        with TemporaryDirectory(dir="/tmp") as folder:
+            path = Path(folder) / "vad.sock"
+            async with asyncio.timeout(30):
+                worker = await self.start(path, "--uvloop")
+                if find_spec("uvloop") is None:
+                    _, errors = await worker.communicate()
+                    self.assertEqual(worker.returncode, 1)
+                    self.assertIn(b"Install uvloop", errors)
+                    return
+                self.assertIn(b"Listening", await worker.stdout.readline())
+                async with aclosing(RemotePool(path).stream()) as stream:
+                    self.assertLess(await stream.score(SILENCE), 0.5)
+                worker.terminate()
+                output, _ = await worker.communicate()
+                self.assertEqual((worker.returncode, output), (0, b"Stopped\n"))
+                self.assertFalse(path.exists())
 
     async def test_serve_ends_when_its_model_stops(self):
         # The pool detects a stuck model itself, which takes five seconds.

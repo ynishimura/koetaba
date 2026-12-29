@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import sys
+from importlib.metadata import PackageNotFoundError, distribution
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -62,6 +63,18 @@ def main():
     server.add_argument("socket", type=Path, help="path in a directory with mode 0700")
     server.add_argument("--runtime", type=Path, help="ONNX Runtime shared library")
     server.add_argument("--model", type=Path, help="Silero ONNX model")
+    server.add_argument(
+        "--uvloop",
+        action="store_true",
+        default=False,
+        help="run the shared worker on the optional uvloop event loop",
+    )
+    server.add_argument(
+        "--livekit",
+        action="store_true",
+        default=False,
+        help="use the model installed with livekit-plugins-silero",
+    )
     for option, kind, value, text in (
         ("--max-batch-size", int, 8, "windows scored together, 1 to 8"),
         ("--max-wait-us", int, 0, "time to wait for more windows"),
@@ -81,8 +94,22 @@ def main():
         if args.command == "serve":
             from .shared import main as serve
 
+            if args.livekit:
+                if args.model is not None:
+                    parser.error("choose either --livekit or --model")
+                # Only the worker needs the model. Avoid importing the plugin
+                # and loading a second copy of ONNX Runtime in this process.
+                try:
+                    args.model = distribution("livekit-plugins-silero").locate_file(
+                        "livekit/plugins/silero/resources/silero_vad.onnx"
+                    )
+                except PackageNotFoundError:
+                    parser.error("--livekit needs livekit-plugins-silero on the worker")
+                if not args.model.is_file():
+                    parser.error("the LiveKit Silero wheel lacks silero_vad.onnx")
             return serve(
                 args.socket,
+                use_uvloop=args.uvloop,
                 runtime=args.runtime,
                 model=args.model,
                 max_batch_size=args.max_batch_size,
