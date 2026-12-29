@@ -113,17 +113,20 @@ per-window speaking disagreements, start and end positions in 16 kHz
 samples and the largest absolute probability difference for both modes.
 A difference in window count fails the check. The opt-in policy must
 match decisions, transition positions, event order and all four speech
-and silence durations (rounded to microseconds) at both rates. At 16 kHz
+and silence durations (rounded to microseconds) at both rates. LiveKit's
+resampler adds random dither, so on borderline windows even two official
+detectors can report different durations for the same 48 kHz speech. The
+`speech_48000_exact` case gives both hosts the same samples without
+dither, and durations at that rate are required there. At 16 kHz
 the default command requires probabilities to agree within 0.00001.
 LiveKit divides PCM by 32,767 and Koetaba by 32,768. On some inputs this
 alone exceeds that tolerance. The package matrix uses `--check-scales` to
 compare each implementation to independent Silero inference with its own
 divisor at the same 0.00001 tolerance. It reports the direct difference
 and still requires identical events, decisions and durations.
-At 48 kHz even separate runs of
-the reference resampler can yield different probabilities on identical
-PCM. The script reports
-the same tolerance check for that rate without requiring it to pass.
+At 48 kHz the dither also changes the probabilities between runs. The
+script reports the same tolerance check for that rate without requiring
+it to pass.
 
 With the local Kyoko fixture on macOS arm64 the opt-in policy matched
 all 290 speaking flags, transitions and durations. Accuracy on human
