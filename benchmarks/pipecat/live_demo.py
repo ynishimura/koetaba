@@ -59,8 +59,12 @@ class Calls(unittest.IsolatedAsyncioTestCase):
         async def disturb(show):
             await show.clock.until(3000)
             await show.control({"calls": 9})
-            await show.clock.until(4000)
-            await show.control({"reset": 2})  # It is speaking.
+            # A slow machine falls behind the clock, so wait for the event. It
+            # takes 40 more packets until the call stops speaking.
+            async with asyncio.timeout(60):
+                while (3540, 2, "start") not in show.events:
+                    await asyncio.sleep(0)
+            await show.control({"reset": 2})
             await show.clock.until(6000)
             await show.control({"calls": 4})
 
