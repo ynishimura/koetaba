@@ -6,6 +6,7 @@ if [ "$#" -ne 2 ]; then
     exit 2
 fi
 
+base=$1
 here=$(dirname "$0")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -42,6 +43,7 @@ else:
         set -- "$site"/onnxruntime/capi/libonnxruntime.*
         export ORT_LIBRARY="$1" SILERO_MODEL="$site/livekit/plugins/silero/resources/silero_vad.onnx"
         "$python" -I "$here/check.py"
-        PYTHONPATH="$here/../shared-worker" "$python" "$here/check_shared.py"
+        # The first release has no shared worker.
+        [ "$base" = koetaba==0.1.0 ] || "$python" "$here/check_shared.py"
     )
 done

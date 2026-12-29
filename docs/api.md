@@ -13,6 +13,9 @@ For the optional `koetaba.metrics` API (`PoolMonitor`, `PrometheusCollector`
 and `register_opentelemetry`) and the SDK bridge `koetaba.otel.PoolMetricProducer`,
 see [metrics](metrics.md).
 
+`koetaba.shared` has `serve` and `RemotePool`, which
+[share one worker between processes](shared-worker.md).
+
 ## VadPool
 
 ```text
@@ -92,7 +95,9 @@ failed    runtime        libonnxruntime.so is for Linux x86_64, not Linux arm64
                          Run python -m pip install "onnxruntime>=1.24.3,<2", or pass --runtime
 ```
 
-It accepts `--model` and `--runtime`. The exit status is 1 when a check fails.
+`koetaba serve SOCKET` runs a [worker for other processes](shared-worker.md).
+
+`koetaba doctor` accepts `--model` and `--runtime`. The exit status is 1 when a check fails.
 With `--json` it prints an object with `schema`, `ok` and `checks`. Each check
 has these fields.
 

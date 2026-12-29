@@ -9,7 +9,8 @@
 
 1. Create one pool per running event loop, or one `Worker` in Rust. With
    several processes, create the pool after the process starts and keep
-   each connection on the same process until it closes.
+   each connection on the same process until it closes. Processes with only
+   a few calls each can [share one worker](shared-worker.md) instead.
 2. Open one stream or analyzer per call. It holds that call's audio history
    and model state. Never share it between calls.
 3. Submit 16 kHz mono PCM16LE in order. A window is 512 samples, 32 ms or

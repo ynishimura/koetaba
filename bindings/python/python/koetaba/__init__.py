@@ -227,6 +227,17 @@ class VadPool:
                 future.set_exception(PoolClosed(reason))
         self._pending.clear()
 
+    # SharedVADAnalyzer uses these three and _score. shared.py has them too.
+    def _open(self):
+        return self._native.open()
+
+    def _reset(self, stream):
+        self._resets += 1
+        return self._native.open()
+
+    def _discard(self, stream):
+        pass  # The last reference frees it.
+
     async def _score(self, stream, pcm):
         self._check_open()
         token = next(self._tokens)

@@ -54,12 +54,43 @@ def main():
     doctor.add_argument(
         "--json", action="store_true", default=False, help="print the checks as JSON"
     )
+    server = commands.add_parser(
+        "serve",
+        help="share one worker with other processes on this host",
+        argument_default=argparse.SUPPRESS,
+    )
+    server.add_argument("socket", type=Path, help="path in a directory with mode 0700")
+    server.add_argument("--runtime", type=Path, help="ONNX Runtime shared library")
+    server.add_argument("--model", type=Path, help="Silero ONNX model")
+    for option, kind, value, text in (
+        ("--max-batch-size", int, 8, "windows scored together, 1 to 8"),
+        ("--max-wait-us", int, 0, "time to wait for more windows"),
+        ("--max-clients", int, 64, "calls connected at the same time"),
+        ("--idle-timeout", float, 300.0, "seconds before a silent call is dropped"),
+        ("--timeout", float, 5.0, "seconds to score a window or to stop"),
+    ):
+        server.add_argument(
+            option, type=kind, default=value, help=f"{text} (default: {value})"
+        )
     args = parser.parse_args()
     if args.command == "doctor":
         from ._doctor import main as diagnose
 
         return diagnose(args.runtime, args.model, args.json)
     try:
+        if args.command == "serve":
+            from .shared import main as serve
+
+            return serve(
+                args.socket,
+                runtime=args.runtime,
+                model=args.model,
+                max_batch_size=args.max_batch_size,
+                max_wait_us=args.max_wait_us,
+                max_clients=args.max_clients,
+                idle_timeout=args.idle_timeout,
+                timeout=args.timeout,
+            )
         asyncio.run(check(args.runtime, args.model))
     except (ImportError, OSError, RuntimeError, ValueError) as exc:
         print(f"Koetaba check failed: {exc}", file=sys.stderr)

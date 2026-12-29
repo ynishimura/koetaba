@@ -35,7 +35,7 @@ step() {
             fi
             ;;
         bindings) ./scripts/build-python ;;
-        smoke|migration|lifecycle|compatibility|doctor|voices|random_calls|snippets)
+        smoke|migration|lifecycle|compatibility|doctor|shared_worker|voices|random_calls|snippets)
             PYTHONPATH="$PWD/bindings/python/python" LOGURU_LEVEL=WARNING \
                 "$bench/.venv/bin/python" "$bench/$name.py" "$@"
             ;;
@@ -50,7 +50,7 @@ print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
             cargo llvm-cov --locked -p koetaba --lib --tests -- --include-ignored
             rm -rf target/coverage
             measure() { uv run --no-project --python "$python" --with coverage==7.18.0 coverage "$@"; }
-            for test in migration lifecycle compatibility random_calls; do
+            for test in migration lifecycle compatibility shared_worker random_calls; do
                 measure run -p --branch --source="$package/koetaba" "$bench/$test.py"
             done
             measure combine -q
@@ -64,7 +64,7 @@ print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
 base="fmt clippy test doc licenses unit"
 case "${1:-}" in
     "") steps=$base ;;
-    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility doctor random_calls snippets" ;;
+    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility doctor shared_worker random_calls snippets" ;;
     *) step "$@"; exit ;;
 esac
 for name in $steps; do step "$name"; done

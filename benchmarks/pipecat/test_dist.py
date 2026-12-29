@@ -83,6 +83,7 @@ class Distribution(unittest.TestCase):
                 "pipecat.py",
                 "pipecat.pyi",
                 "py.typed",
+                "shared.py",
             )
         }
         files.update(

@@ -34,7 +34,7 @@ pipeline. A short run does not verify sustained throughput or recovery.
 ## Experimental integrations
 
 The [Go SDK](bindings/go/README.md), [LiveKit adapters](integrations/livekit-go/ADOPTION.md)
-and [shared worker](examples/shared-worker/README.md) need further testing
+and [shared worker](docs/shared-worker.md) need further testing
 under media loss, reconnects and slow consumers. Feedback about deployment
 and compatibility is especially useful.
 

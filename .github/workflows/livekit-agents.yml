@@ -7,7 +7,6 @@ on:
       - .github/workflows/livekit-agents.yml
       - .github/workflows/release.yml
       - examples/livekit-agents/**
-      - examples/shared-worker/**
       - benchmarks/pipecat/prepare.sh
   workflow_dispatch:
   push:

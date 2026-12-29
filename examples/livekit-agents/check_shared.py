@@ -8,8 +8,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from check import replay_session
-from koetaba import StreamClosed, VadPool
-from shared_pool import RemotePool, serve
+from koetaba import PoolClosed, VadPool
+from koetaba.shared import RemotePool, serve
 
 
 @asynccontextmanager
@@ -66,7 +66,7 @@ async def check_shared():
                 await asyncio.gather(finish(survivor), finish(replacement))
         try:
             await replay_session(RemotePool(socket), 16000)
-        except StreamClosed:
+        except PoolClosed:
             print("Agent closed after a failed connection to the stopped worker")
         else:
             raise AssertionError("Session succeeded without a running worker")
@@ -78,7 +78,8 @@ async def check_shared():
 
 async def job(socket, rate, silence):
     # Probe the very connection used by this session before it receives speech.
-    stream = RemotePool(socket).stream()
+    # pause() stops this event loop until the replacement job has started.
+    stream = RemotePool(socket, timeout=60).stream()
     if abs(await stream.score(bytes(1024)) - silence) > 1e-6:
         raise AssertionError("New job inherited a previous job's detector state")
 

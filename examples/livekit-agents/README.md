@@ -201,23 +201,23 @@ The plugin never retries a window.
 
 ## Share a worker across jobs
 
-An in-process pool cannot batch calls in separate agent processes.
-To try two jobs on one host over a private Unix socket, keep the environment
-above and run this additional check on macOS or Linux.
+An in-process pool cannot batch calls in separate agent processes. With
+Koetaba 0.1.1 or newer, start [one worker for the host](../../docs/shared-worker.md)
+and pass each job's detector a `RemotePool`:
 
-```sh
-PYTHONPATH="$PWD/examples/shared-worker" \
-  "$venv/bin/python" examples/livekit-agents/check_shared.py
+```python
+from koetaba.shared import RemotePool
+
+vad = KoetabaVAD.silero_defaults(RemotePool(socket_path), on_error=failed)
 ```
 
-[check_shared.py](check_shared.py) runs the [shared worker example](../shared-worker/README.md)
-in the parent with one model. It stops a 16 kHz job during speech while
+To test this with two jobs, keep the environment above and run
+`"$venv/bin/python" examples/livekit-agents/check_shared.py` on macOS or Linux.
+[check_shared.py](check_shared.py) runs the worker in the parent with one model. It stops a 16 kHz job during speech while
 a 48 kHz job is active. Each job, including the replacement, checks its
 initial silent score against fresh state on the same connection used for
 speech. Both surviving sessions must return to listening. After worker
-shutdown a new session must report `StreamClosed` and close.
-Decoded PCM crosses the socket. Keep the parent and clients inside the
-same trust boundary.
+shutdown a new session must report `PoolClosed` and close.
 
 ## Event behavior
 

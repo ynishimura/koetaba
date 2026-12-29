@@ -200,7 +200,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   `python -m pip install './examples/livekit-agents[silero]'` and
   `python -m livekit.plugins.koetaba` for a local check without credentials.
   Jobs in separate processes on one host can use
-  [one shared worker](examples/shared-worker/README.md) over a Unix socket.
+  [one shared worker](docs/shared-worker.md) over a Unix socket.
   Use `KoetabaVAD.silero_defaults(pool)` to try LiveKit Silero's speech
   and silence thresholds and durations.
 
@@ -235,6 +235,7 @@ See the [roadmap](PRODUCT_QUALITY_ROADMAP.md) for open questions and verificatio
 | [Run Koetaba in a service](docs/guide.md) | Stream lifecycle, Pipecat, errors and monitoring |
 | [Prometheus and OpenTelemetry](docs/metrics.md) | Python, Rust and Go metrics, shared Python latency histograms, [Grafana dashboard](examples/observability/grafana.json) and alerts |
 | [Choose settings](docs/tuning.md) | Calls per process and batch wait, with measured values |
+| [Share one worker between processes](docs/shared-worker.md) | One model for every agent process on a host (from 0.1.1) |
 | [Runtime and model](docs/models.md) | Downloads, checksums and telemetry |
 | [Python API](docs/api.md) and [Rust API](src/lib.rs) | Every public name |
 | [How it works](docs/how-it-works.md) | Batching, state and delivery |

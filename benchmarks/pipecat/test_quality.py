@@ -79,7 +79,7 @@ class Quality(unittest.TestCase):
                 "examples/livekit-go/go.mod",
                 "examples/livekit-go/go.sum",
                 "examples/livekit-agents/uv.lock",
-                "examples/shared-worker/shared_pool.py",
+                "examples/shared-worker/README.md",
                 "scripts/check-livekit",
                 "examples/livekit/uv.lock",
                 "scripts/check-native",

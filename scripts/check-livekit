@@ -71,6 +71,6 @@ uv run --locked --project examples/livekit-agents python examples/livekit-go/che
 PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
     uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_room.py \
     "$server" "$tmp/speech.raw"
-PYTHONPATH="$PWD/examples/livekit-go:$PWD/examples/shared-worker:$PWD/bindings/python/python" \
+PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
     uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_worker.py \
     "$server" "$tmp/speech.raw"

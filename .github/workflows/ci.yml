@@ -198,6 +198,9 @@ jobs:
           uv run --no-project python benchmarks/pipecat/compatibility.py
           uv run --no-project python benchmarks/pipecat/migration.py
           uv run --no-project python benchmarks/pipecat/doctor.py
+          if [[ "$RUNNER_OS" != Windows ]]; then
+            uv run --no-project python benchmarks/pipecat/shared_worker.py
+          fi
           # Without Pipecat, the paths name both files.
           runtime=$(uv run --no-project python -c 'import koetaba; print(koetaba._runtime())')
           model=$(uv run --no-project python -c 'from importlib.resources import files; print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
@@ -213,6 +216,12 @@ jobs:
           from quality import check_observability, wheel_assets
           check_observability(next(Path("dist").glob("*.whl")), sys.executable, *wheel_assets(Path(".venv")))
           '
+
+      - name: Share the installed worker between LiveKit Agents jobs
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          uv build --quiet --wheel --out-dir agents examples/livekit-agents
+          sh examples/livekit-agents/check_matrix.sh "$(ls dist/*.whl)" "$(ls agents/*.whl)"
 
   # The same check that release.yml repeats before it uploads.
   archives:
