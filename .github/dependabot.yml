@@ -29,6 +29,10 @@ updates:
     directory: "/docker"
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
+    ignore:
+      # Stay on a Python version that the release checks cover.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: monthly }

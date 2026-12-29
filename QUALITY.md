@@ -109,11 +109,11 @@ The table describes the scope of the functional checks. Rows marked
 release. The others ran on local machines. The ABI tag alone does not
 establish interpreter or adapter compatibility.
 
-| Target | Base wheel, standard CPython | Pipecat 1.19.0 and LiveKit RTC 1.2.1 |
+| Target | Base wheel, standard CPython | Pipecat 1.19.0 and LiveKit RTC |
 | --- | --- | --- |
-| macOS arm64 | 3.11, 3.12, 3.13, 3.14, 3.15 | 3.13 |
-| Linux aarch64 in a local VM | 3.13, 3.14, 3.15 | 3.13 |
-| Linux x86_64 under Rosetta in a local VM | 3.13, 3.14, 3.15 | 3.13 |
+| macOS arm64 | 3.11, 3.12, 3.13, 3.14, 3.15 | 3.13, RTC 1.4.0 |
+| Linux aarch64 in a local VM | 3.13, 3.14, 3.15 | 3.13, RTC 1.2.1 |
+| Linux x86_64 under Rosetta in a local VM | 3.13, 3.14, 3.15 | 3.13, RTC 1.2.1 |
 | Linux x86_64 in a VM on an Intel CPU | 3.13 | Base wheel only |
 | Linux x86_64 on Actions | 3.11, 3.13, 3.14 | 3.11, 3.13, 3.14, Pipecat only |
 | Linux ARM64 on Actions | 3.13 | 3.13, Pipecat only |
