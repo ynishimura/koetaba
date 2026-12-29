@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from koetaba import (
     InferenceError,
     PoolClosed,
+    PoolStats,
     QueueFull,
     StreamClosed,
     VadPool,
@@ -62,6 +63,9 @@ class Fake:
     def stream(self):
         self.opened += 1
         return FakeStream(self)
+
+    def stats(self):
+        return PoolStats(False, True, self.held, *[0] * 7)
 
 
 class FakeStream:
@@ -279,6 +283,84 @@ class SharedWorker(unittest.IsolatedAsyncioTestCase):
                     await asyncio.sleep(0.01)
             self.assertAlmostEqual(score, 0.001)
 
+    async def test_admission_at_the_limit(self):
+        async with (
+            asyncio.timeout(5),
+            serve(self.socket, Fake(), max_clients=3) as worker,
+        ):
+            calls = [self.remote.stream() for _ in range(4)]
+            for i, call in enumerate(calls[:3]):
+                await call.score(SILENCE)
+                self.assertEqual(worker.stats().clients, i + 1)
+            for refused in (1, 2):
+                with self.assertRaises(QueueFull):
+                    await calls[3].score(SILENCE)
+                self.assertEqual(worker.stats()[:3], (3, 3, refused))
+            # The admitted calls never notice.
+            for call in calls[:3]:
+                self.assertAlmostEqual(await call.score(SILENCE), 0.002)
+            await calls[0].aclose()
+            while worker.stats().clients == 3:
+                await asyncio.sleep(0.001)
+            self.assertAlmostEqual(await calls[3].score(SILENCE), 0.001)
+            for call in calls:
+                await call.aclose()
+
+    async def test_silent_connections_take_no_place(self):
+        limits = {"max_clients": 2, "timeout": 1}
+        async with asyncio.timeout(5), serve(self.socket, Fake(), **limits) as worker:
+            silent = [await asyncio.open_unix_connection(self.socket) for _ in range(3)]
+            async with aclosing(self.remote.stream()) as stream:
+                self.assertAlmostEqual(await stream.score(SILENCE), 0.001)
+                # Connections are bounded too, whether or not they say hello.
+                with self.assertRaises(PoolClosed):
+                    await self.remote.stream().score(SILENCE)
+                self.assertEqual(worker.stats()[:3], (1, 2, 1))
+            for _, writer in silent:
+                writer.close()
+
+    async def test_the_worker_counts_why_calls_ended(self):
+        request = shared._REQUEST.pack(0, 1, 1024)
+        limits = {"idle_timeout": 0.1, "timeout": 0.1}
+        async with serve(self.socket, Fake(), **limits) as worker:
+            for message, field in (
+                (HELLO, "idle"),
+                (HELLO + request + bytes(7), "stalled"),
+                (HELLO[:5], "stalled"),
+                (HELLO + shared._REQUEST.pack(0, 2, 1024), "rejected"),
+                (b"GET / HTTP/1.1\r\n", "rejected"),
+            ):
+                with self.subTest(message=message[:20], field=field):
+                    before = worker.stats()
+                    await self.exchange(message)
+                    after = worker.stats()
+                    expected = before._replace(**{field: getattr(before, field) + 1})
+                    self.assertEqual(after, expected)
+            # A client that leaves is not a fault.
+            before = worker.stats()
+            await self.exchange(HELLO + request + bytes(7), eof=True)
+            self.assertEqual(worker.stats(), before)
+
+    async def test_other_processes_can_read_the_load(self):
+        async with asyncio.timeout(5):
+            with self.assertRaises(PoolClosed):
+                await self.remote.stats()
+            pool = Fake()
+            async with (
+                serve(self.socket, pool, max_clients=1) as worker,
+                aclosing(self.remote.stream()) as stream,
+            ):
+                self.assertEqual((await self.remote.stats()).clients, 0)
+                task = asyncio.create_task(stream.score(b"x" * 1024))
+                await self.held(pool)
+                # A full worker still answers, and the question takes no place.
+                stats = await self.remote.stats()
+                self.assertEqual(stats, worker.stats())
+                self.assertEqual((stats.clients, stats.pool.inflight), (1, 1))
+                self.assertEqual(stats.refused, 0)
+                pool.release.set()
+                await task
+
     async def test_idle_and_partial_clients_make_room(self):
         limits = {"max_clients": 1, "idle_timeout": 0.1, "timeout": 0.1}
         start = HELLO + shared._REQUEST.pack(0, 1, 1024)
@@ -490,6 +572,34 @@ class Command(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(b"Traceback", errors)
                 self.assertFalse(path.exists())
                 await stream.aclose()
+
+    async def test_status_tells_whether_the_worker_is_ready(self):
+        async def status(path, *options):
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "koetaba", "status", path, *options,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            )  # fmt: skip
+            output, errors = await process.communicate()
+            return process.returncode, output.decode(), errors.decode()
+
+        with TemporaryDirectory(dir="/tmp") as folder:
+            path = Path(folder) / "vad.sock"
+            async with asyncio.timeout(60):
+                code, output, errors = await status(path)
+                self.assertEqual((code, output), (1, ""))
+                self.assertRegex(errors, r"^no shared worker at .*vad.sock: No such")
+                worker = await self.start(path, "--max-clients", "3")
+                await worker.stdout.readline()
+                async with aclosing(RemotePool(path).stream()) as stream:
+                    await stream.score(SILENCE)
+                    code, output, errors = await status(path)
+                    self.assertEqual((code, errors), (0, ""))
+                    self.assertIn("1 of 3 calls", output)
+                    code, output, _ = await status(path, "--json")
+                stats = json.loads(output)
+                self.assertEqual((code, stats["max_clients"]), (0, 3))
+                # The worker scored one window itself before it listened.
+                self.assertEqual(stats["pool"]["succeeded"], 2)
 
     async def test_serve_ends_when_its_model_stops(self):
         # The pool detects a stuck model itself, which takes five seconds.

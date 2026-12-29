@@ -95,7 +95,8 @@ failed    runtime        libonnxruntime.so is for Linux x86_64, not Linux arm64
                          Run python -m pip install "onnxruntime>=1.24.3,<2", or pass --runtime
 ```
 
-`koetaba serve SOCKET` runs a [worker for other processes](shared-worker.md).
+`koetaba serve SOCKET` runs a [worker for other processes](shared-worker.md),
+and `koetaba status SOCKET` shows [its load](shared-worker.md#watch-the-load).
 `koetaba benchmark` [compares Koetaba with stock Pipecat](benchmarks.md#compare-on-your-machine)
 on your machine.
 

@@ -35,7 +35,7 @@ step() {
             fi
             ;;
         bindings) ./scripts/build-python ;;
-        smoke|migration|lifecycle|compatibility|doctor|shared_worker|benchmark_cli|voices|random_calls|snippets)
+        smoke|migration|lifecycle|compatibility|doctor|shared_worker|overload|benchmark_cli|voices|random_calls|snippets)
             PYTHONPATH="$PWD/bindings/python/python" LOGURU_LEVEL=WARNING \
                 "$bench/.venv/bin/python" "$bench/$name.py" "$@"
             ;;
@@ -64,7 +64,7 @@ print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
 base="fmt clippy test doc licenses unit"
 case "${1:-}" in
     "") steps=$base ;;
-    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility doctor shared_worker benchmark_cli random_calls snippets" ;;
+    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility doctor shared_worker overload benchmark_cli random_calls snippets" ;;
     *) step "$@"; exit ;;
 esac
 for name in $steps; do step "$name"; done
