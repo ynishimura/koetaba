@@ -113,6 +113,7 @@ def check_wheel(path, version):
         f"{info}/METADATA",
         f"{info}/WHEEL",
         f"{info}/RECORD",
+        f"{info}/entry_points.txt",
         f"{info}/sboms/koetaba-python.cyclonedx.json",
     }
     # Release validation runs on Linux and also inspects the other builders.

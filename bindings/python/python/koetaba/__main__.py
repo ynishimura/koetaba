@@ -36,13 +36,29 @@ async def check(runtime, model):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="koetaba", description=__doc__)
     parser.add_argument("--version", action="version", version=f"koetaba {__version__}")
     parser.add_argument(
         "--runtime", type=Path, help="trusted ONNX Runtime shared library"
     )
     parser.add_argument("--model", type=Path, help="trusted Silero ONNX model")
+    commands = parser.add_subparsers(dest="command")
+    doctor = commands.add_parser(
+        "doctor",
+        help="explain what is missing or does not fit",
+        # Accept the paths on either side of the command.
+        argument_default=argparse.SUPPRESS,
+    )
+    doctor.add_argument("--runtime", type=Path, help="ONNX Runtime to check")
+    doctor.add_argument("--model", type=Path, help="Silero model to check")
+    doctor.add_argument(
+        "--json", action="store_true", default=False, help="print the checks as JSON"
+    )
     args = parser.parse_args()
+    if args.command == "doctor":
+        from ._doctor import main as diagnose
+
+        return diagnose(args.runtime, args.model, args.json)
     try:
         asyncio.run(check(args.runtime, args.model))
     except (ImportError, OSError, RuntimeError, ValueError) as exc:

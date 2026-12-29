@@ -197,6 +197,11 @@ jobs:
           uv run --no-project python -m koetaba
           uv run --no-project python benchmarks/pipecat/compatibility.py
           uv run --no-project python benchmarks/pipecat/migration.py
+          uv run --no-project python benchmarks/pipecat/doctor.py
+          # Without Pipecat, the paths name both files.
+          runtime=$(uv run --no-project python -c 'import koetaba; print(koetaba._runtime())')
+          model=$(uv run --no-project python -c 'from importlib.resources import files; print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
+          uv run --no-project --isolated --with "$(ls dist/*.whl)" koetaba doctor --runtime "$runtime" --model "$model"
           uv run --no-project python benchmarks/pipecat/snippets.py
       - name: Installed wheel observability
         if: matrix.os == 'ubuntu-24.04'

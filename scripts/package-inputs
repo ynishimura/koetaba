@@ -19,6 +19,7 @@ bindings/python/src/lib.rs
 bindings/python/python/koetaba/__init__.py
 bindings/python/python/koetaba/__init__.pyi
 bindings/python/python/koetaba/__main__.py
+bindings/python/python/koetaba/_doctor.py
 bindings/python/python/koetaba/metrics.py
 bindings/python/python/koetaba/otel.py
 bindings/python/python/koetaba/pipecat.py

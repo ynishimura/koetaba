@@ -40,6 +40,7 @@ def check_cli(runtime, model):
         if result.returncode != 1 or not all(hint in result.stderr for hint in hints):
             raise AssertionError(f"Expected {hints} for {args}, got {result.stderr}")
     subprocess.run([*cli, "--runtime", runtime, "--model", model], check=True)
+    subprocess.run([*cli, "doctor", "--runtime", runtime, "--model", model], check=True)
 
 
 def check_missing_extra(pool):
