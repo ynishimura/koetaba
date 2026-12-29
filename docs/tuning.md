@@ -2,7 +2,8 @@
 
 The defaults suit a few calls per process. Change them when one process
 handles dozens. The numbers below come from the [benchmarks](benchmarks.md)
-on Linux ARM64 and are starting points. Measure your own workload.
+on Linux ARM64 and are starting points. Measure your own workload with
+[`koetaba benchmark`](benchmarks.md#compare-on-your-machine).
 
 ## Calls per process
 

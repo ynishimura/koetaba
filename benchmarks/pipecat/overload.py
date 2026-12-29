@@ -12,7 +12,6 @@ import asyncio
 import json
 import os
 import random
-import socket
 import subprocess
 import sys
 import threading
@@ -26,6 +25,7 @@ from koetaba.shared import RemotePool, serve
 HEALTHY = 8  # calls that must not notice
 LIMIT = 24  # places in the worker, so 16 are left for the others
 STALL_SECONDS = 0.5  # after which the worker drops a client
+EFFECT_SECONDS = 60  # for a fault to show before the healthy calls start
 SETTLE_SECONDS = 3  # to forget the clients that are gone
 GROWTH_MIB = 16  # of the worker's memory between the first cycle and the last
 WINDOW = 0.032
@@ -88,9 +88,6 @@ async def flood(reader, writer):
 async def never_read(reader, writer):
     """Send windows and leave every score in the socket."""
     writer.transport.pause_reading()
-    # macOS would hold hundreds of scores before the worker notices.
-    connection = writer.get_extra_info("socket")
-    connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 256)
     sequence = 0
     while not writer.transport.is_closing():
         writer.write(request(sequence))
@@ -168,20 +165,32 @@ async def settle(worker, descriptors):
         await asyncio.sleep(0.01)
 
 
+def happened(fault, connections, before, now):
+    if connections > LIMIT - HEALTHY and now.refused == before.refused:
+        return False
+    if fault in ("never_read", "stop_halfway"):
+        return now.stalled > before.stalled
+    # The healthy calls have not started yet.
+    return now.pool.succeeded > before.pool.succeeded
+
+
 def memory_mib():
     command = ["ps", "-o", "rss=", "-p", str(os.getpid())]
     return round(int(subprocess.check_output(command)) / 1024, 1)
 
 
 async def trial(worker, path, fault, connections, windows, descriptors):
-    before = worker.stats()
     calls = await spawn(path, "healthy", windows)
     noise = None
     try:
         await calls.stdout.readline()
+        before = worker.stats()
         if fault:
             noise = await spawn(path, fault, connections)
-            await asyncio.sleep(0.5)
+            # A fault that does not happen proves nothing.
+            async with asyncio.timeout(EFFECT_SECONDS):
+                while not happened(fault, connections, before, worker.stats()):
+                    await asyncio.sleep(0.01)
         during = worker.stats()
         output, _ = await calls.communicate(b"go\n")
         after = worker.stats()
@@ -218,13 +227,6 @@ def problems(row, budget_ms):
         yield f"a healthy call waited {row['gap_ms']} ms for its next score"
     if row["left"]:
         yield f"left behind {row['left']}"
-    # A fault that does not happen proves nothing.
-    evidence = {"flood": "others", "reconnect": "others", "never_read": "stalled"}
-    evidence["stop_halfway"] = "stalled"
-    if row["fault"] in evidence and not row[evidence[row["fault"]]]:
-        yield "the fault had no effect"
-    if row["connections"] > LIMIT - HEALTHY and not row["refused"]:
-        yield "no excess client was refused"
 
 
 async def main(args):
