@@ -132,8 +132,9 @@ def health(pool):
 | `succeeded`, `inference_errors` | Scores and errors delivered to callers still waiting for a result. |
 | `cancelled` | Accepted windows whose callers were cancelled, counted on notification, or interrupted with `PoolClosed`. |
 | `batches`, `windows` | Notifications received before close, including results for cancelled callers. |
+| `batch_target`, `batch_wait_us`, `batch_reason` | Size that ended the wait, longest wait and [their reason](tuning.md#let-the-pool-choose), for the latest batch. Fixed unless the pool has a latency budget. |
 
-All counts except `active_streams`, `inflight` and `queued` accumulate over the pool's
+All counts except `active_streams`, `inflight`, `queued` and the batch fields accumulate over the pool's
 lifetime. Alert on increases in `queue_full` or `inference_errors`. A
 growing `inflight` with a small `queued` points to a slow event loop.
 

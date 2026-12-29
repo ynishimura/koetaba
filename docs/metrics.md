@@ -219,6 +219,9 @@ may add suffixes. The table uses Prometheus suffixes for Python pools.
 | `cancelled_windows_total` | Counter | Abandoned or interrupted accepted windows |
 | `batches_total` | Counter | Batch notifications received |
 | `windows_total` | Counter | Window notifications received |
+| `batch_target_windows` | Gauge | Batch size that ends the wait, from the latest batch |
+| `batch_wait_seconds` | Gauge | Longest wait of a window for others, from the latest batch |
+| `batch_reason` | Gauge | [Why](tuning.md#let-the-pool-choose): 0 fixed, 1 learning, 2 sparse, 3 collecting, 4 late |
 | `monitor_active` | Gauge | 1 while the periodic sampler is running |
 | `sample_age_seconds` | Gauge | Seconds since the last successful stats sample |
 | `progress_age_seconds` | Gauge | Seconds since a change in completed-window notifications was observed, or since monitor creation |

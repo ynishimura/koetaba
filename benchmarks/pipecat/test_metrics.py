@@ -31,6 +31,9 @@ class Stats(NamedTuple):
     active_streams: int = 0
     accepted: int = 0
     resets: int = 0
+    batch_target: int = 8
+    batch_wait_us: int = 0
+    batch_reason: int = 0
 
 
 class Pool:

@@ -34,11 +34,13 @@
 /// Maximum number of distinct streams to process in one inference call.
 pub const MAX_BATCH: usize = 8;
 
+mod adaptive;
 mod error;
 mod framing;
 pub mod metrics;
 mod silero;
 mod worker;
+pub use adaptive::{BatchReason, Batching};
 pub use error::{Error, SubmitError};
 pub use framing::PcmFramer;
 pub use worker::{BatchResult, Stream, Worker, WorkerConfig, WorkerStats};

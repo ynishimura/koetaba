@@ -46,7 +46,9 @@ the scores were identical.
 
 By default a batch holds only windows that are already waiting, so a lone
 call is scored immediately. `max_wait_us` lets the oldest window wait for
-others. That trades a little delay for fewer inferences. See
+others. That trades a little delay for fewer inferences. With
+`latency_budget_ms` the pool itself decides from the recent load whether and
+[how long to wait](tuning.md#let-the-pool-choose). See
 [choose settings](tuning.md) for measured values.
 
 ## Inside Pipecat

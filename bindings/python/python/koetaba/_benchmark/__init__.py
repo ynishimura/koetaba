@@ -40,8 +40,11 @@ def policy(name):
         return {"max_batch_size": 1, "max_wait_us": 0}
     if wait := re.fullmatch(r"wait([1-9]\d{0,5})us", name):
         return {"max_batch_size": 8, "max_wait_us": int(wait[1])}
+    if (budget := re.fullmatch(r"budget([1-9]\d?)ms", name)) and int(budget[1]) <= 32:
+        return {"max_batch_size": 8, "latency_budget_ms": int(budget[1])}
     raise argparse.ArgumentTypeError(
-        f"{name} is not a policy. Use ready, single or a wait such as wait1000us"
+        f"{name} is not a policy. Use ready, single, a wait such as wait1000us "
+        "or a latency budget such as budget10ms"
     )
 
 

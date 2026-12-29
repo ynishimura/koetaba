@@ -114,6 +114,27 @@ _METRICS = (
     ),
     _Metric("batches", "batches", True, "{batch}", "Batch notifications received"),
     _Metric("windows", "windows", True, "{window}", "Window notifications received"),
+    _Metric(
+        "batch_target",
+        "batch_target_windows",
+        False,
+        "{window}",
+        "Batch size that ends the wait",
+    ),
+    _Metric(
+        "batch_wait",
+        "batch_wait_seconds",
+        False,
+        "s",
+        "Longest wait of a window for others",
+    ),
+    _Metric(
+        "batch_reason",
+        "batch_reason",
+        False,
+        "1",
+        "Why: 0 fixed, 1 learning, 2 sparse, 3 collecting, 4 late",
+    ),
     _Metric("active", "monitor_active", False, "1", "Sampler context is running"),
     _Metric(
         "sample_age",
@@ -202,6 +223,7 @@ class PoolMonitor:
             - snapshot.stats.windows
             - snapshot.stats.inflight,
             last_progress=snapshot.last_progress,
+            batch_wait=snapshot.stats.batch_wait_us / 1e6,
             sample_age=max(0.0, now - snapshot.sampled_at),
             progress_age=max(0.0, now - snapshot.progress_at),
         )

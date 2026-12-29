@@ -68,8 +68,8 @@ async def reference(rate):
 async def check(baseline, *, model_path=None, rate=16000):
     from koetaba import VadPool
 
-    for wait in (0, 1000):
-        with VadPool(max_wait_us=wait, model_path=model_path, sample_rate=rate) as pool:
+    for wait in ({}, {"max_wait_us": 1000}, {"latency_budget_ms": 10}):
+        with VadPool(**wait, model_path=model_path, sample_rate=rate) as pool:
             # A fresh analyzer in the second group can reuse an application ID.
             observed = await asyncio.gather(
                 *(stream(pool.analyzer(), chunks(i, rate), rate) for i in range(10))
@@ -102,13 +102,13 @@ async def check(baseline, *, model_path=None, rate=16000):
                 or len({s for c in observed for s in c["states"]}) < 4
             ):
                 raise AssertionError("Fixture must exercise silence, speech and resets")
-            if wait and pool.batches >= pool.windows:
+            if "max_wait_us" in wait and pool.batches >= pool.windows:
                 raise AssertionError("No batching exercised")
             print(
                 json.dumps(
                     {
                         "sample_rate": rate,
-                        "wait_us": wait,
+                        "options": wait,
                         "windows": pool.windows,
                         "batches": pool.batches,
                         "max_score_error": max_error,

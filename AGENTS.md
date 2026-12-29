@@ -12,7 +12,7 @@ checks in `QUALITY.md` remain separate. Report only results you can verify.
 
 | Change | Entry point | How to verify |
 | --- | --- | --- |
-| Ready batch selection | `fill_batch` in `src/worker.rs` | `cargo test --locked` |
+| Ready batch selection | `fill_batch` in `src/worker.rs`, `src/adaptive.rs` | `cargo test --locked`. Its tests run the scheduler on a simulated clock |
 | Native queue and ONNX state | `src/worker.rs`, `src/silero.rs` | `cargo test --locked`, then `mise run ci` |
 | Completion delivery | `bindings/python/src/inbox.rs`, `bindings/python/python/koetaba` | `mise run ci`, compare callback and reader under load |
 | Python adapter | `bindings/python` | `mise run ci` |
