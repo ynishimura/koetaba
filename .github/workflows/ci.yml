@@ -300,9 +300,43 @@ jobs:
       - run: ./scripts/check-compat python dist/*.whl
 
   # The one check that .github/rulesets/main.json requires.
+  # The image holds a wheel that the jobs above have tested.
+  image:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist
+      - name: Download the model and check it
+        run: |
+          curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
+          echo "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3  silero_vad.onnx" | sha256sum --check
+      - run: docker build --tag koetaba:tested --file docker/Dockerfile .
+      - name: Start the image, connect clients, break it and restart it
+        run: |
+          mkdir image
+          python3 docker/check.py koetaba:tested silero_vad.onnx image/report.json
+          cat image/report.json
+      # A release publishes this image, not another build of it.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: docker save koetaba:tested | gzip > image/image.tar.gz
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.os }}
+          path: image
+          if-no-files-found: error
+
   passed:
     if: always()
-    needs: [sdist, speech, checks, audit, rust, msrv, wheel, archives, parity, compat]
+    needs: [sdist, speech, checks, audit, rust, msrv, wheel, archives, parity, compat, image]
     runs-on: ubuntu-24.04
     steps:
       - env:

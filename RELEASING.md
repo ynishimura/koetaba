@@ -50,7 +50,11 @@ series that the example supports.
    when changing the build matrix. After the upload,
    [`install.yml`](.github/workflows/install.yml) checks the documented command
    from PyPI on each platform, and the documentation site is deployed. You can
-   also run that check by hand. A `v*` tag cannot be moved or deleted. To fix a
+   also run that check by hand. The `image` job waits for a second approval, then
+   pushes the two [container images](docker/README.md) that the build tested and
+   adds their digest and package lists to the GitHub release. GitHub creates the
+   package as private. After the first release, make it public in its settings,
+   pull it without a login and run `docker/check.py` on the digest. A `v*` tag cannot be moved or deleted. To fix a
    failed release, use the next version.
 5. Once the crate, the wheel and the Go SDK are out, set `baseline` in
    [`scripts/check-compat`](scripts/check-compat) to that version.

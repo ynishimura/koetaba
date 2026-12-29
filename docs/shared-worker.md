@@ -30,6 +30,9 @@ behind. It refuses to replace a worker that still runs.
 | `--timeout` | 5 | Seconds to receive a started window, to score it and to deliver the score. Also the longest shutdown. |
 | `--max-batch-size`, `--max-wait-us` | 8, 0 | The same as in [`VadPool`](api.md#vadpool). |
 
+The same worker comes as a [container image](../docker/README.md) with a
+readiness check, for hosts where every process runs in a container.
+
 ## Connect
 
 Give each call its own stream or analyzer, as with a local pool. A client
