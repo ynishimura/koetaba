@@ -15,6 +15,7 @@ on:
       - integrations/livekit-go/**
       - examples/go/**
       - scripts/*-go*
+      - scripts/check-compat
       - scripts/third-party-licenses
 
 permissions:
@@ -41,6 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # check-compat reads the last release
       - name: Match the tag with the crate and the LiveKit adapter
         if: github.ref_type == 'tag'
         run: |
@@ -80,12 +82,17 @@ jobs:
           echo "ORT_LIBRARY=$PWD/$runtime/lib/$library" >> "$GITHUB_ENV"
           echo "SILERO_MODEL=$PWD/silero_vad.onnx" >> "$GITHUB_ENV"
       - run: ./scripts/check-go-sdk dist/*.tar.gz
+      - run: ./scripts/check-compat go dist/*.tar.gz
       - name: Add this revision to a new module and run the example
         env:
           REF: ${{ github.event.pull_request.head.sha || github.ref_type == 'tag' && github.ref_name || github.sha }}
           # Keep revisions under test out of the public module proxy.
           GOPROXY: direct
           GONOSUMDB: "*"
+          # Git's background maintenance races with the next fetch of Go.
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: maintenance.auto
+          GIT_CONFIG_VALUE_0: "false"
         run: |
           app=$RUNNER_TEMP/app
           mkdir "$app"

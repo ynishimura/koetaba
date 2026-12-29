@@ -1,0 +1,106 @@
+#!/bin/sh
+# Check that applications written for the last release still work with this
+# revision. Needs the network, the release tags and the speech fixture.
+# Usage: scripts/check-compat rust | python WHEEL | go SDK_ARCHIVE
+set -eu
+cd "$(dirname "$0")/.."
+root=$PWD
+# Raise this after each release, so that the next one protects its additions.
+baseline=0.1.0
+pipecat=1.19.0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+compat() {
+    uv run --no-project --python 3.13 --with-requirements tools/compat/requirements.txt "$@"
+}
+
+# The examples, documents and tests as they were released.
+release() {
+    git archive -o "$tmp/release.tar" "$1"
+    mkdir "$tmp/release"
+    tar -xf "$tmp/release.tar" -C "$tmp/release"
+}
+
+# An environment with the given Koetaba, ONNX Runtime and the Silero model.
+environment() {
+    uv venv --quiet --python "${UV_PYTHON:-3.13}" "$1"
+    uv pip install --quiet --python "$1" "$2" "pipecat-ai==$pipecat"
+}
+
+rust() {
+    cargo semver-checks --package koetaba --all-features \
+        --baseline-version "$baseline" --release-type minor
+    # The check must be able to fail.
+    mkdir "$tmp/broken"
+    cp -R Cargo.toml Cargo.lock README.md LICENSE src examples tests bindings "$tmp/broken"
+    sed 's/^pub const MAX_BATCH/pub(crate) const MAX_BATCH/' src/lib.rs > "$tmp/broken/src/lib.rs"
+    if cargo semver-checks --manifest-path "$tmp/broken/Cargo.toml" --package koetaba \
+        --baseline-version "$baseline" --release-type minor > "$tmp/broken.log" 2>&1 ||
+        ! grep -q MAX_BATCH "$tmp/broken.log"; then
+        cat "$tmp/broken.log" >&2
+        echo "The Rust check did not report a removed constant" >&2
+        exit 1
+    fi
+
+    # Compile and run the released code as another crate.
+    release "v$baseline"
+    environment "$tmp/env" "koetaba[pipecat]==$baseline"
+    ORT_LIBRARY=$("$tmp/env/bin/python" -c 'import koetaba; print(koetaba._runtime())')
+    SILERO_MODEL=$("$tmp/env/bin/python" -c 'from importlib.resources import files
+print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
+    export ORT_LIBRARY SILERO_MODEL CARGO_TARGET_DIR="$root/target/compat"
+    cargo new --quiet --lib --vcs none "$tmp/application"
+    cd "$tmp/application"
+    cargo add --quiet koetaba --path "$root"
+    cp "$root/Cargo.lock" .
+    cp -R "$tmp/release/examples" "$tmp/release/README.md" .
+    mkdir tests
+    cp "$tmp/release/tests/stream_parity.rs" tests
+    echo '#![doc = include_str!("../README.md")]' > src/lib.rs
+    cargo test --quiet -- --include-ignored
+    cargo test --quiet --examples
+}
+
+python() {
+    wheel=$(realpath "$1")
+    release "v$baseline"
+    environment "$tmp/old" "koetaba[pipecat]==$baseline"
+    environment "$tmp/new" "${wheel}[pipecat]"
+    KOETABA_RELEASE=$("$tmp/old/bin/python" -c 'import sysconfig; print(sysconfig.get_path("platlib"))')
+    export KOETABA_RELEASE LOGURU_LEVEL=WARNING
+    compat python tools/compat/test_check.py
+    compat python tools/compat/check.py "$tmp/old" "$tmp/new"
+    mkdir -p "$tmp/release/benchmarks/pipecat/.audio"
+    cp benchmarks/pipecat/.audio/*.raw "$tmp/release/benchmarks/pipecat/.audio"
+    cd "$tmp/release/benchmarks/pipecat"
+    # Only tests that stay within the public interface.
+    "$tmp/new/bin/python" random_calls.py
+    "$tmp/new/bin/python" -m unittest migration.Migration
+    "$tmp/new/bin/python" snippets.py
+}
+
+# Set ORT_LIBRARY and SILERO_MODEL as in docs/models.md.
+sdk() {
+    mkdir "$tmp/sdk"
+    tar -xzf "$1" -C "$tmp/sdk" --strip-components 1
+    release "bindings/go/v$baseline"
+    export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
+    KOETABA_LIBRARY=$(echo "$tmp"/sdk/lib/*)
+    export KOETABA_LIBRARY
+    for module in examples/go integrations/livekit-go; do
+        go -C "$tmp/release/$module" mod edit \
+            -replace "github.com/ynishimura/koetaba/bindings/go=$tmp/sdk/bindings/go"
+    done
+    go -C "$tmp/release/examples/go" run . "$ORT_LIBRARY" "$SILERO_MODEL"
+    go -C "$tmp/release/integrations/livekit-go" test -count=1 ./...
+    cp "$tmp/release/bindings/go/sdk_test.go" "$tmp/sdk/bindings/go/"
+    go -C "$tmp/sdk/bindings/go" test -count=1 ./...
+}
+
+case "${1:-} $#" in
+    "rust 1") rust ;;
+    "python 2") python "$2" ;;
+    "go 2") sdk "$2" ;;
+    *) sed -n '4s/^# //p' "$0" >&2; exit 2 ;;
+esac
