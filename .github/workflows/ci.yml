@@ -204,12 +204,18 @@ jobs:
             uv run --no-project python benchmarks/pipecat/shared_worker.py
             uv run --no-project python benchmarks/pipecat/overload.py
             uv run --no-project python benchmarks/pipecat/recovery.py
+            uv run --no-project python benchmarks/pipecat/live_demo.py
           fi
           # Without Pipecat, the paths name both files.
           runtime=$(uv run --no-project python -c 'import koetaba; print(koetaba._runtime())')
           model=$(uv run --no-project python -c 'from importlib.resources import files; print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
           uv run --no-project --isolated --with "$(ls dist/*.whl)" koetaba doctor --runtime "$runtime" --model "$model"
           uv run --no-project python benchmarks/pipecat/snippets.py
+      - name: Use the demo page in Chrome
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          DEMO_PYTHON="$PWD/.venv/bin/python" uv run --no-project --isolated \
+            --with playwright==1.66.1 python examples/demo/check_page.py
       - name: Installed wheel observability
         if: matrix.os == 'ubuntu-24.04'
         run: |
