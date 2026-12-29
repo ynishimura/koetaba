@@ -73,6 +73,10 @@ A named tuple with `closed`, `running`, `inflight`, `queued`, `queue_full`,
 `active_streams`, `accepted`, `resets`, `batch_target`, `batch_wait_us` and
 `batch_reason`. The guide explains [each field](guide.md#monitor-a-pool).
 
+`BatchReason` names the values of `batch_reason`: `FIXED`, `LEARNING`,
+`SPARSE`, `COLLECTING` and `LATE`. The [tuning guide](tuning.md#let-the-pool-choose)
+explains them.
+
 ## Exceptions
 
 `QueueFull`, `StreamClosed`, `PoolClosed` and `InferenceError` extend

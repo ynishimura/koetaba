@@ -217,13 +217,13 @@ class PoolMonitor:
         values: dict[str, int | float] = {
             key: int(value) for key, value in snapshot.stats._asdict().items()
         }
+        values["batch_wait"] = values.pop("batch_wait_us") / 1e6
         values.update(
             active=int(snapshot.active),
             aborted=snapshot.stats.accepted
             - snapshot.stats.windows
             - snapshot.stats.inflight,
             last_progress=snapshot.last_progress,
-            batch_wait=snapshot.stats.batch_wait_us / 1e6,
             sample_age=max(0.0, now - snapshot.sampled_at),
             progress_age=max(0.0, now - snapshot.progress_at),
         )
