@@ -109,9 +109,12 @@ def medians(samples):
 
 
 def savings(samples, references):
+    # Windows counts CPU time in steps of 16 ms, so a short trial can show none.
+    measured = all(trial["cpu_ns"] for trial in (*samples, *references))
     cpu = [
         100 * (1 - sample["cpu_ns"] / reference["cpu_ns"])
         for sample, reference in zip(samples, references, strict=True)
+        if measured
     ]
     memory = [
         100 * (1 - sample["peak_rss"] / reference["peak_rss"])
@@ -119,8 +122,8 @@ def savings(samples, references):
         if sample["peak_rss"] and reference["peak_rss"]
     ]
     return {
-        "cpu_saved_percent": round(median(cpu), 1),
-        "cpu_saved_range": [round(min(cpu), 1), round(max(cpu), 1)],
+        "cpu_saved_percent": round(median(cpu), 1) if cpu else None,
+        "cpu_saved_range": [round(min(cpu), 1), round(max(cpu), 1)] if cpu else None,
         "rss_saved_percent": round(median(memory), 1) if memory else None,
         "reply_p99_change_ms": round(
             median(

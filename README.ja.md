@@ -50,6 +50,12 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 | Pipecat の `SileroVADAnalyzer` | Pipecat に組み込み済み。通話ごとに ONNX Runtime のセッションを作る |
 | [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | ニューラルネットワークを使わない軽量な検出器。8〜48 kHz の音声を 10、20、30 ms ごとに有無だけ判定する |
 
+手元のマシンで確かめるには、`koetaba[pipecat]` 0.1.1 以降を入れて比較を実行します。録音や API キーは不要で、[今の検出器を使い続けるほうがよい場合](docs/benchmarks.md#what-it-suggests)も分かります。
+
+```sh
+koetaba benchmark --calls 8,32 --html report.html
+```
+
 ## インストール
 
 ```sh
