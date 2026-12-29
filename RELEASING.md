@@ -5,8 +5,8 @@ the checks before pushing a tag.
 
 ## Before the first package release
 
-The repository is a source alpha. A public checkout is independent of a
-registry release. Pushing a version tag starts the publishing workflow.
+A public checkout is independent of a registry release. Pushing a version
+tag starts the publishing workflow.
 
 1. Confirm ownership or availability of `koetaba` on both PyPI and crates.io.
 2. Check the [roadmap](PRODUCT_QUALITY_ROADMAP.md) and [quality requirements](QUALITY.md).
@@ -19,10 +19,14 @@ registry release. Pushing a version tag starts the publishing workflow.
 5. After the first successful tag, run `cargo publish --locked -p koetaba`
    manually. Register `release.yml` on crates.io and set `CRATES_IO_TRUSTED`
    to `true` for later tags.
-6. Install from both registries in fresh environments. Verify the package
-   versions, rendered images, API docs and Pages deployment before adding
-   badges or replacing the source installation instructions. Add a
-   `cargo-semver-checks` job once there is a published baseline.
+6. Check the rendered PyPI and crates.io pages, API docs and Pages deployment.
+   Install the crate in a fresh project. Add a `cargo-semver-checks` job once
+   there is a published baseline.
+
+PyPI freezes the [Python readme](bindings/python/README.md) with each version,
+and crates.io the [main readme](README.md). The tagged commit must already name
+the published packages. Those commands fail until the first upload, so merge
+them right before tagging.
 
 ## Every release
 
@@ -33,7 +37,8 @@ series that the example supports.
 1. Set the same version in `Cargo.toml`, `bindings/python/Cargo.toml` and
    `bindings/python/pyproject.toml`. Keep the Python binding crate private.
    Run `cargo check` to update `Cargo.lock`.
-2. Move the changelog entries under `## <version>`.
+2. Move the changelog entries under `## <version>`. Name every requirement
+   that the version does not meet.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
    invalidates earlier one-hour trials, so repeat the Linux trials here.
 4. Merge, then push the tag `v<version>`. [The release workflow](.github/workflows/release.yml)
@@ -41,9 +46,9 @@ series that the example supports.
    `python3 benchmarks/pipecat/check_dist.py dist --release` before any
    registry upload. This requires one source archive and all five platform
    wheels at the same version. Update the expected platforms in that check
-   when changing the build matrix. The
-   documentation site is deployed last, so it always describes the latest
-   release. A `v*` tag cannot be moved or deleted. To fix a failed release,
+   when changing the build matrix. After the upload, `install` checks the
+   documented command from PyPI on each platform, and the documentation site
+   is deployed. A `v*` tag cannot be moved or deleted. To fix a failed release,
    use the next version.
 
 ## Supporting a new Pipecat release

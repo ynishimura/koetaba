@@ -20,9 +20,17 @@ Private modules such as `_native`, exception text, the experimental
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
 
-## Unreleased
+## 0.1.0
 
-Source alpha targeting 0.1.0.
+First release on PyPI and crates.io. This is an alpha with two known gaps.
+
+- At 256 calls the first reply after a reconnect took
+  [48.5 ms at p99](docs/benchmarks.md#one-hour-at-128-and-256-calls), above the
+  20 ms target. At 128 calls it took 3.3 ms.
+- Those one-hour trials ran on earlier code and have not been repeated on this
+  version. Measure your own load before relying on a call count.
+
+What it contains:
 
 - Prepare an optional [FP32 matrix model](docs/models.md#optional-matrix-model)
   from Silero v6.2.3 and check it with `mise run matrix`. Existing applications

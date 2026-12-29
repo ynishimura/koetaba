@@ -6,7 +6,7 @@
 Use it from Rust, async Python or [Pipecat](https://github.com/pipecat-ai/pipecat).
 Try the experimental [Go and LiveKit](#go-and-livekit) integrations.
 
-**[Source alpha](#install)** · [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-23805a)](#compatibility)
+[![PyPI](https://img.shields.io/pypi/v/koetaba?color=23805a)](https://pypi.org/project/koetaba/) [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-23805a)](#compatibility)
 [![MIT license](https://img.shields.io/badge/license-MIT-23805a)](LICENSE)
 
 [日本語](README.ja.md) · [Documentation](docs/guide.md) · [Install](#install) · [Quick start](#quick-start) · [Benchmarks](docs/benchmarks.md) · [Changelog](CHANGELOG.md)
@@ -66,40 +66,44 @@ Look elsewhere when you have
 
 ## Install
 
-**Try it in one command.** With [uv](https://docs.astral.sh/uv/), Git and
-[Rust 1.92+](https://rustup.rs/), run this from any directory. It builds
-the source alpha in isolation and scores generated silence on two streams.
-No microphone, audio file or API key is needed.
-
 ```sh
-uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python" python -m koetaba
-```
-
-Look for `OK  2 windows on two streams`. The first run downloads Python
-3.13 if needed, builds the Rust extension and installs Pipecat with its
-model and ONNX Runtime. It leaves your project's dependencies alone.
-
-**Add to a Python app.** In an activated CPython 3.11–3.14 virtual
-environment with pip, run the following. The same Git and Rust prerequisites
-apply. Keep the quotes around the package specification.
-
-```sh
-python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+python -m pip install "koetaba[pipecat]"
 python -m koetaba
 ```
 
-**Add to a Rust app.** Run this in your Cargo project and follow the
+Look for `OK  2 windows on two streams`. The check scores generated silence.
+It needs no microphone, audio file or API key. The `pipecat` extra installs
+Pipecat with its Silero model and ONNX Runtime. With CPython 3.11 to 3.14 on
+Linux, Windows x86_64 or macOS 14+ on Apple silicon, you need no compiler.
+See [compatibility](#compatibility) for other systems.
+
+**Try it first.** [uv](https://docs.astral.sh/uv/) can run the same check
+without changing your environment.
+
+```sh
+uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat]" python -m koetaba
+```
+
+**Use it without Pipecat.** Install `koetaba` with ONNX Runtime and
+[download the model](docs/models.md#with-python-only).
+
+**Use it from Rust.** Add the crate and follow the
 [runtime and model guide](docs/models.md) before scoring audio.
 
 ```sh
-cargo add koetaba --git https://github.com/ynishimura/koetaba.git
+cargo add koetaba
 ```
 
-Both commands use the public default branch. To pin a revision, put
-`@<full-commit-sha>` before `#subdirectory` in Python or append
-`--rev <full-commit-sha>` for Cargo. PyPI and crates.io releases are pending.
-For Python without Pipecat, [build a local wheel](examples/pipecat/README.md#test-a-wheel-built-from-source)
-and [supply your own model](docs/models.md#with-python-only).
+**Install unreleased source.** This needs Git and [Rust 1.92+](https://rustup.rs/).
+To pin a revision, put `@<full-commit-sha>` before `#subdirectory`, or append
+`--rev <full-commit-sha>` for Cargo. If mise provides your Rust, put
+`~/.cargo/bin` first in `PATH` for the Python build. Its shims reject the
+downloaded `mise.toml`.
+
+```sh
+python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+cargo add koetaba --git https://github.com/ynishimura/koetaba.git
+```
 
 ## Quick start
 
@@ -208,6 +212,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 - Alpine Linux, Intel Macs, PyPy and free-threaded Python have no wheels.
 - The ONNX Runtime wheel for macOS requires macOS 14.
+- On Windows ARM64, some of Pipecat's own dependencies have no wheels. The
+  `pipecat` extra needs Rust and the Visual Studio C++ tools with Clang there.
+  Koetaba without Pipecat needs no compiler.
 - The Rust crate requires exactly `ort` 2.0.0-rc.15. Cargo allows one version
   of `ort` per build, so it cannot join an application that uses another.
 - One process can load one ONNX Runtime library.

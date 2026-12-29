@@ -24,21 +24,18 @@ are provided separately.
 
 ## Install
 
-[Build a wheel](../examples/pipecat/README.md#test-a-wheel-built-from-source) in
-an empty `target/pipecat-dist` directory. From the repository root, activate
-your target environment with pip and choose the extras your application uses.
+Choose the extras your application uses.
 
 ```sh
-wheel=$(echo target/pipecat-dist/koetaba-*.whl)
-python -m pip install "${wheel}[prometheus]"
-python -m pip install "${wheel}[opentelemetry]" opentelemetry-sdk
+python -m pip install "koetaba[prometheus]"
+python -m pip install "koetaba[opentelemetry]" opentelemetry-sdk
 # Or install both with the Pipecat extra.
-python -m pip install "${wheel}[pipecat,prometheus,opentelemetry]" opentelemetry-sdk
+python -m pip install "koetaba[pipecat,prometheus,opentelemetry]" opentelemetry-sdk
 ```
 
 The OpenTelemetry extra supplies the API only. Choose the SDK and exporter in
 your application, for example `opentelemetry-exporter-otlp-proto-http` for OTLP
-HTTP. These examples require a wheel built with the metrics module.
+HTTP.
 
 ## Prometheus
 
