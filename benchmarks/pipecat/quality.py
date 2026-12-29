@@ -194,6 +194,12 @@ def check_observability(wheel, base_python, runtime, model):
             python, "-I", OBSERVABILITY / "check.py",
             runtime.absolute(), model.absolute(),
         )
+        # Too short for numbers, but every mode must export every window.
+        command(
+            python, "-I", OBSERVABILITY / "overhead.py",
+            runtime.absolute(), model.absolute(),
+            "--calls=4", "--seconds=1", "--idle=0.5", "--every=0.2", "--rounds=1",
+        )
         command(
             python, "-m", "unittest", "discover", "-s", BENCH,
             "-p", "test_metrics.py",

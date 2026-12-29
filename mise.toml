@@ -43,7 +43,7 @@ run = ["mise install", "mise generate git-pre-commit --write --hook=pre-push --t
 
 [tasks.ci]
 description = "Run every check of a pull request that fits on one machine"
-depends = ["check", "pipecat", "site"]
+depends = ["check", "pipecat", "site", "alerts"]
 
 [tasks.check]
 description = "Run the quick checks, which need no speech or model"
@@ -207,6 +207,13 @@ description = "Build the documentation site and check its links"
 run = "scripts/site"
 sources = ["@group:repo"]
 outputs = ["target/site/site/**"]
+
+[tasks.alerts]
+description = "Check the example Prometheus rules and replay an outage"
+run = "scripts/ci alerts"
+sources = ["scripts/ci", "examples/observability/alerts*.yml"]
+outputs = []
+tools = { "aqua:prometheus/prometheus" = "3.17.0" }
 
 [tasks.figures]
 description = "Redraw the charts from the recordings"
