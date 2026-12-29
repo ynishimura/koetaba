@@ -9,25 +9,18 @@ from asyncio.
 
 ## Install
 
-Try the source alpha from any directory with [uv](https://docs.astral.sh/uv/),
-Git and [Rust 1.92+](https://rustup.rs/). This isolated check scores generated
-silence on two streams. Look for `OK`.
-
 ```sh
-uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python" python -m koetaba
-```
-
-To keep Koetaba in a CPython 3.11–3.14 virtual environment, activate it
-and run these commands with the same Git and Rust prerequisites.
-
-```sh
-python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+python -m pip install "koetaba[pipecat]"
 python -m koetaba
 ```
 
-For Python without Pipecat, [build a local wheel](https://github.com/ynishimura/koetaba/blob/main/examples/pipecat/README.md#test-a-wheel-built-from-source), install ONNX Runtime and
-[download the Silero model](https://github.com/ynishimura/koetaba/blob/main/docs/models.md).
-Then run `python -m koetaba --model silero_vad.onnx`.
+The second command scores generated silence on two streams. Look for `OK`.
+With CPython 3.11 to 3.14 on Linux, Windows x86_64 or macOS 14+ on Apple
+silicon, you need no compiler. See [compatibility](https://github.com/ynishimura/koetaba/blob/main/README.md#compatibility)
+for other systems.
+
+Without Pipecat, install `koetaba` with ONNX Runtime, [download the Silero model](https://github.com/ynishimura/koetaba/blob/main/docs/models.md#with-python-only)
+and run `python -m koetaba --model silero_vad.onnx`.
 
 For CPU-bound workloads you can [convert and check Silero v6.2.3 offline](https://github.com/ynishimura/koetaba/blob/main/docs/models.md#optional-matrix-model).
 Pass the resulting file to `VadPool(model_path="matrix.onnx")` when you

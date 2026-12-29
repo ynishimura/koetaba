@@ -5,7 +5,7 @@
 **多数の通話の発話検出（Silero VAD）を、1 つの CPU セッションにまとめて処理します。**<br>
 Rust、Python（asyncio）、[Pipecat](https://github.com/pipecat-ai/pipecat) から使えます。[Go と LiveKit](#go-と-livekit) の連携は実験段階です。
 
-**[ソース公開版 · アルファ](#インストール)** · [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-23805a)](#対応環境)
+[![PyPI](https://img.shields.io/pypi/v/koetaba?color=23805a)](https://pypi.org/project/koetaba/) [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-23805a)](#対応環境)
 [![MIT ライセンス](https://img.shields.io/badge/license-MIT-23805a)](LICENSE)
 
 [English](README.md) · [ドキュメント](docs/guide.md) · [インストール](#インストール) · [使い方](#使い方) · [計測結果](docs/benchmarks.md) · [変更履歴](CHANGELOG.md)
@@ -52,29 +52,33 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 
 ## インストール
 
-**1 コマンドで試す。** [uv](https://docs.astral.sh/uv/)、Git、[Rust 1.92 以降](https://rustup.rs/) があれば、どのディレクトリからでも実行できます。独立した環境でアルファ版をビルドし、合成した無音を 2 ストリームで処理します。マイク、音声ファイル、API キーは不要です。
-
 ```sh
-uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python" python -m koetaba
-```
-
-`OK  2 windows on two streams` と出れば成功です。初回は必要に応じて Python 3.13 を取得し、Rust 拡張をビルドして、モデルを含む Pipecat と ONNX Runtime を導入します。既存プロジェクトの依存関係は変更しません。
-
-**Python アプリに入れる。** Git と Rust を用意し、pip が使える CPython 3.11〜3.14 の仮想環境を有効にしてから、引用符を含めて実行します。
-
-```sh
-python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+python -m pip install "koetaba[pipecat]"
 python -m koetaba
 ```
 
-**Rust アプリに入れる。** Cargo プロジェクトで次を実行します。推論には[実行ライブラリとモデル](docs/models.md)も必要です。
+`OK  2 windows on two streams` と出れば成功です。合成した無音を処理するだけなので、マイク、音声ファイル、API キーは不要です。`pipecat` を付けると、Silero モデルを含む Pipecat と ONNX Runtime も入ります。
+CPython 3.11〜3.14 で、Linux、Windows x86_64、Apple silicon の macOS 14 以降なら、コンパイラは要りません。それ以外は[対応環境](#対応環境)を参照してください。
+
+**先に試す。** [uv](https://docs.astral.sh/uv/) を使うと、手元の環境を変えずに同じ確認ができます。
+
+```sh
+uv run --no-project --isolated --python 3.13 --with "koetaba[pipecat]" python -m koetaba
+```
+
+**Pipecat なしで使う。** `koetaba` と ONNX Runtime を入れ、[モデルをダウンロード](docs/models.md#with-python-only)してください。
+
+**Rust から使う。** crates.io での配布は準備中です。Git から追加してください。推論には[実行ライブラリとモデル](docs/models.md)も必要です。
 
 ```sh
 cargo add koetaba --git https://github.com/ynishimura/koetaba.git
 ```
 
-既定では公開版の最新ソースを使います。バージョンを固定するには、Python では `#subdirectory` の直前に `@<コミットの完全な SHA>`、Cargo では末尾に `--rev <コミットの完全な SHA>` を加えてください。PyPI と crates.io での配布は準備中です。
-Pipecat を使わない場合は、[wheel をビルド](examples/pipecat/README.md#test-a-wheel-built-from-source)して[モデルを指定](docs/models.md#with-python-only)してください。
+**リリース前のソースを入れる。** Git と [Rust 1.92 以降](https://rustup.rs/)が必要です。コミットを固定するには、`#subdirectory` の直前に `@<コミットの完全な SHA>`、Cargo では末尾に `--rev <コミットの完全な SHA>` を加えます。Rust を mise で入れている場合は、`PATH` の先頭に `~/.cargo/bin` を置いてください。mise の shim は、取得した `mise.toml` を信頼済みでないとして止まります。
+
+```sh
+python -m pip install "koetaba[pipecat] @ git+https://github.com/ynishimura/koetaba.git#subdirectory=bindings/python"
+```
 
 ## 使い方
 
@@ -152,6 +156,7 @@ Python の `VadPool` を使う場合は、次の点に注意してください�
 
 - Alpine Linux、Intel Mac、PyPy、free-threaded 版 Python の wheel はありません。
 - macOS 用の ONNX Runtime の wheel は macOS 14 以降が必要です。
+- Windows ARM64 では、Pipecat の依存パッケージの一部に wheel がありません。`pipecat` を付けて入れるには、Rust と、Clang を含む Visual Studio の C++ ツールが必要です。Pipecat なしなら、コンパイラは要りません。
 - Rust のクレートは `ort` 2.0.0-rc.15 に固定しています。別の版の `ort` を使うアプリには組み込めません。
 - 1 つのプロセスで読み込める ONNX Runtime は 1 つだけです。
 

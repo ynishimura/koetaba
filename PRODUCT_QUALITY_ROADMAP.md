@@ -7,8 +7,7 @@ speech recognition and media transport stay in the host application.
 
 ## What to try today
 
-- [Build a local wheel](examples/pipecat/README.md#test-a-wheel-built-from-source)
-  and run the silence check. Compare your existing application with the
+- [Install the package](README.md#install) and run the silence check. Compare your existing application with the
   [Pipecat migration example](examples/pipecat/README.md).
 - Run the original model first. If you try the [optional matrix model](docs/models.md#optional-matrix-model),
   compare speech events and latency on the same inputs and hardware.

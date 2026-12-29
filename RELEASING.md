@@ -19,10 +19,13 @@ registry release. Pushing a version tag starts the publishing workflow.
 5. After the first successful tag, run `cargo publish --locked -p koetaba`
    manually. Register `release.yml` on crates.io and set `CRATES_IO_TRUSTED`
    to `true` for later tags.
-6. Install from both registries in fresh environments. Verify the package
-   versions, rendered images, API docs and Pages deployment before adding
-   badges or replacing the source installation instructions. Add a
-   `cargo-semver-checks` job once there is a published baseline.
+6. Check the rendered PyPI page, API docs and Pages deployment. Install the
+   crate in a fresh project, then replace its Git installation instructions.
+   Add a `cargo-semver-checks` job once there is a published baseline.
+
+PyPI freezes the [Python readme](bindings/python/README.md) with each version,
+so the tagged commit must already name the PyPI package. Those commands fail
+until the first upload. Merge them right before tagging.
 
 ## Every release
 
@@ -41,9 +44,9 @@ series that the example supports.
    `python3 benchmarks/pipecat/check_dist.py dist --release` before any
    registry upload. This requires one source archive and all five platform
    wheels at the same version. Update the expected platforms in that check
-   when changing the build matrix. The
-   documentation site is deployed last, so it always describes the latest
-   release. A `v*` tag cannot be moved or deleted. To fix a failed release,
+   when changing the build matrix. After the upload, `install` checks the
+   documented command from PyPI on each platform, and the documentation site
+   is deployed. A `v*` tag cannot be moved or deleted. To fix a failed release,
    use the next version.
 
 ## Supporting a new Pipecat release

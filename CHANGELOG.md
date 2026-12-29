@@ -20,9 +20,9 @@ Private modules such as `_native`, exception text, the experimental
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
 
-## Unreleased
+## 0.1.0
 
-Source alpha targeting 0.1.0.
+First release on PyPI.
 
 - Prepare an optional [FP32 matrix model](docs/models.md#optional-matrix-model)
   from Silero v6.2.3 and check it with `mise run matrix`. Existing applications

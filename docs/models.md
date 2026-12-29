@@ -6,17 +6,16 @@ caller choose either path.
 
 ## With Pipecat
 
-[Install the local wheel](../examples/pipecat/README.md#test-a-wheel-built-from-source) with the `pipecat` extra to get both. `VadPool()` uses the model
-in the Pipecat package and the library in the ONNX Runtime wheel.
+`python -m pip install "koetaba[pipecat]"` installs both. `VadPool()` uses the
+model in the Pipecat package and the library in the ONNX Runtime wheel.
 
 ## With Python only
 
-Build the wheel as above. In a fresh environment with pip, run the following
-from the repository root. `VadPool` finds the library in the ONNX Runtime wheel
-without importing it.
+`VadPool` finds the library in the ONNX Runtime wheel without importing it.
+Download the model yourself.
 
 ```sh
-python -m pip install target/pipecat-dist/koetaba-*.whl "onnxruntime>=1.24.3,<2"
+python -m pip install koetaba "onnxruntime>=1.24.3,<2"
 curl -fLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
 python -m koetaba --model silero_vad.onnx
 ```
