@@ -30,7 +30,8 @@ when changing its dependency range.
   does not work and can print [JSON](docs/api.md#command-line).
 - Add `koetaba serve` and `koetaba.shared.RemotePool`. Processes on one Linux
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
-  socket, with Pipecat, LiveKit Agents or raw PCM. Experimental.
+  socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the
+  load. Experimental.
 
 ## LiveKit Agents plugin 0.1.1
 

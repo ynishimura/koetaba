@@ -72,12 +72,21 @@ def main():
         server.add_argument(
             option, type=kind, default=value, help=f"{text} (default: {value})"
         )
+    load = commands.add_parser(
+        "status", help="show the load of a worker started with koetaba serve"
+    )
+    load.add_argument("socket", type=Path, help="path given to koetaba serve")
+    load.add_argument("--json", action="store_true", help="print JSON")
     args = parser.parse_args()
     if args.command == "doctor":
         from ._doctor import main as diagnose
 
         return diagnose(args.runtime, args.model, args.json)
     try:
+        if args.command == "status":
+            from .shared import status
+
+            return status(args.socket, args.json)
         if args.command == "serve":
             from .shared import main as serve
 

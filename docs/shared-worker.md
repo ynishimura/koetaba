@@ -77,14 +77,65 @@ If the model gets stuck or the inference thread crashes, `koetaba serve` ends
 with status 1 so that its supervisor can start a new one. Every client then
 gets `StreamClosed`.
 
+## Watch the load
+
+```console
+$ koetaba status ~/.koetaba/vad.sock
+ready  12 of 64 calls, 0 windows waiting
+since the start  48211 windows scored, 0 refused by a full queue. Connections: 0 refused, 2 idle, 1 stalled, 0 rejected
+```
+
+The exit status is 0 when the worker can score windows, so a supervisor can
+use the command as a readiness check. It takes no place from a call and works
+when the worker is full. `--json` prints the same numbers for a program, and
+`await RemotePool(path).stats()` returns them as `WorkerStats`.
+
+| Field | Meaning |
+| --- | --- |
+| `clients`, `max_clients` | Calls that have a place, and how many there are |
+| `refused` | Connections turned away because the worker was full |
+| `idle` | Calls dropped after `--idle-timeout` without audio |
+| `stalled` | Connections dropped after `--timeout`: the client stopped in the middle of a message or did not read its score, or the score took too long |
+| `rejected` | Connections that sent something other than this protocol |
+| `pool` | [`PoolStats`](guide.md#monitor-a-pool) of the worker's pool |
+
+These are totals. The worker does not record which call or process it was.
+
+## Overload
+
+Every place in the worker is bounded, so one client cannot hold up the others.
+
+| What a client does | What happens |
+| --- | --- |
+| Sends windows faster than real time | The worker reads its next window after it has answered the last one. One call never has more than one window in the queue. |
+| Connects beyond `--max-clients` | It gets `QueueFull`. Admitted calls keep their places. When twice as many connections are open, the worker closes new ones without an answer, which a client sees as `PoolClosed`. |
+| Connects and sends nothing, or half a message | The worker drops it after `--timeout`. A connection takes no place before its hello. |
+| Does not read its scores | The worker stops scoring its audio, then drops it after `--timeout`. |
+| Reconnects in a loop | Each connection starts without history and gets no earlier score. |
+
+At worst a window waits for one window of every other call. Choose
+`--max-clients` so that this many windows still fit your latency budget.
+
+Tell these cases apart before you restart anything.
+
+| What you see | Cause | What helps |
+| --- | --- | --- |
+| `QueueFull`, `refused` or `pool.queue_full` rises | Overload | Fewer calls, or another worker. A restart drops the calls that work. |
+| `stalled` rises, `koetaba status` says ready | Slow clients | Look at the clients. |
+| `koetaba status` fails several times in a row | The worker is gone or stuck | Restart it. |
+
+`benchmarks/pipecat/overload.py` runs eight healthy calls next to processes
+that do all of this at once, and fails if a healthy call loses a window or
+waits longer than its budget.
+
 ## Run it inside your own process
 
 ```text
 serve(path, pool, *, max_clients=64, idle_timeout=300.0, timeout=5.0)
 ```
 
-`async with koetaba.shared.serve(path, pool):` accepts clients until the block
-ends. The pool can serve local streams at the same time. If the pool fails,
+`async with koetaba.shared.serve(path, pool) as worker:` accepts clients until
+the block ends. `worker.stats()` returns `WorkerStats`. The pool can serve local streams at the same time. If the pool fails,
 the block is cancelled and an `ExceptionGroup` with `PoolClosed` leaves it.
 
 ## Who can connect
@@ -116,3 +167,6 @@ one call.
 - Status 0 is success, 1 a full queue or worker, 2 a failed inference and 3 a
   request that this worker does not support. The worker closes the connection
   after status 3, and after status 1 in its hello.
+- A hello with sample rate 0 and 0 samples asks for the statistics. After its
+  own hello the worker sends their size in bytes (u16) and a JSON object with
+  the fields above, then closes the connection.
