@@ -1,6 +1,6 @@
 # The worker of docs/shared-worker.md, from a wheel in dist/ that is already
 # built and tested. The image contains no Silero model. See docker/README.md.
-FROM python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 LABEL org.opencontainers.image.source=https://github.com/ynishimura/koetaba \
     org.opencontainers.image.description="Shared Silero VAD worker for many calls" \
