@@ -13,6 +13,7 @@ nav = [
     { "Run it in a service" = "guide.md" },
     { "Prometheus and OpenTelemetry" = "metrics.md" },
     { "Choose settings" = "tuning.md" },
+    { "Share a worker" = "shared-worker.md" },
     { "Runtime and model" = "models.md" },
     { "Questions and answers" = "faq.md" },
   ] },

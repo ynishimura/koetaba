@@ -113,17 +113,20 @@ per-window speaking disagreements, start and end positions in 16 kHz
 samples and the largest absolute probability difference for both modes.
 A difference in window count fails the check. The opt-in policy must
 match decisions, transition positions, event order and all four speech
-and silence durations (rounded to microseconds) at both rates. At 16 kHz
+and silence durations (rounded to microseconds) at both rates. LiveKit's
+resampler adds random dither, so on borderline windows even two official
+detectors can report different durations for the same 48 kHz speech. The
+`speech_48000_exact` case gives both hosts the same samples without
+dither, and durations at that rate are required there. At 16 kHz
 the default command requires probabilities to agree within 0.00001.
 LiveKit divides PCM by 32,767 and Koetaba by 32,768. On some inputs this
 alone exceeds that tolerance. The package matrix uses `--check-scales` to
 compare each implementation to independent Silero inference with its own
 divisor at the same 0.00001 tolerance. It reports the direct difference
 and still requires identical events, decisions and durations.
-At 48 kHz even separate runs of
-the reference resampler can yield different probabilities on identical
-PCM. The script reports
-the same tolerance check for that rate without requiring it to pass.
+At 48 kHz the dither also changes the probabilities between runs. The
+script reports the same tolerance check for that rate without requiring
+it to pass.
 
 With the local Kyoko fixture on macOS arm64 the opt-in policy matched
 all 290 speaking flags, transitions and durations. Accuracy on human
@@ -201,23 +204,23 @@ The plugin never retries a window.
 
 ## Share a worker across jobs
 
-An in-process pool cannot batch calls in separate agent processes.
-To try two jobs on one host over a private Unix socket, keep the environment
-above and run this additional check on macOS or Linux.
+An in-process pool cannot batch calls in separate agent processes. With
+Koetaba 0.1.1 or newer, start [one worker for the host](../../docs/shared-worker.md)
+and pass each job's detector a `RemotePool`:
 
-```sh
-PYTHONPATH="$PWD/examples/shared-worker" \
-  "$venv/bin/python" examples/livekit-agents/check_shared.py
+```python
+from koetaba.shared import RemotePool
+
+vad = KoetabaVAD.silero_defaults(RemotePool(socket_path), on_error=failed)
 ```
 
-[check_shared.py](check_shared.py) runs the [shared worker example](../shared-worker/README.md)
-in the parent with one model. It stops a 16 kHz job during speech while
+To test this with two jobs, keep the environment above and run
+`"$venv/bin/python" examples/livekit-agents/check_shared.py` on macOS or Linux.
+[check_shared.py](check_shared.py) runs the worker in the parent with one model. It stops a 16 kHz job during speech while
 a 48 kHz job is active. Each job, including the replacement, checks its
 initial silent score against fresh state on the same connection used for
 speech. Both surviving sessions must return to listening. After worker
-shutdown a new session must report `StreamClosed` and close.
-Decoded PCM crosses the socket. Keep the parent and clients inside the
-same trust boundary.
+shutdown a new session must report `PoolClosed` and close.
 
 ## Event behavior
 

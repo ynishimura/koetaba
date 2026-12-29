@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 
 from check_local import publisher, server
 from check_recovery import feed
-from koetaba import StreamClosed, VadPool
+from koetaba import PoolClosed, VadPool
+from koetaba.shared import RemotePool, serve
 from livekit import api
 from livekit.agents import (
     Agent,
@@ -21,7 +22,6 @@ from livekit.agents import (
     room_io,
 )
 from livekit.plugins.koetaba import KoetabaVAD
-from shared_pool import RemotePool, serve
 
 NAME = "koetaba-local"
 
@@ -74,7 +74,7 @@ async def run_job(ctx: JobContext):
         await notify("ready")
         try:
             await asyncio.wait_for(result, 20)
-        except StreamClosed:
+        except PoolClosed:
             # Wait for on_error's shutdown before reporting a clean failure.
             # Leave the exception (including socket details) inside the job.
             await asyncio.wait_for(closed.wait(), 5)

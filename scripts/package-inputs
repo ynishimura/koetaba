@@ -25,3 +25,4 @@ bindings/python/python/koetaba/otel.py
 bindings/python/python/koetaba/pipecat.py
 bindings/python/python/koetaba/pipecat.pyi
 bindings/python/python/koetaba/py.typed
+bindings/python/python/koetaba/shared.py

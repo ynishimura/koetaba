@@ -20,7 +20,6 @@ from check_dist import check_dist
 BENCH = Path("benchmarks/pipecat")
 LIVEKIT = Path("examples/livekit")
 AGENTS = Path("examples/livekit-agents")
-SHARED = Path("examples/shared-worker")
 OBSERVABILITY = Path("examples/observability")
 ROOT = Path(__file__).resolve().parents[2]
 # macOS verifies every copied library on its first import, which takes about
@@ -167,11 +166,10 @@ def check_agents(wheel, runtime, model):
             "env",
             f"ORT_LIBRARY={runtime.absolute()}",
             f"SILERO_MODEL={model.absolute()}",
-            f"PYTHONPATH={SHARED.absolute()}",
             python,
             script,
         )
-        for script in (SHARED / "check.py", AGENTS / "check.py", AGENTS / "check_shared.py")
+        for script in (BENCH / "shared_worker.py", AGENTS / "check.py", AGENTS / "check_shared.py")
     )
 
 

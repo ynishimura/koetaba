@@ -28,6 +28,9 @@ when changing its dependency range.
 
 - Add the `koetaba` command. `koetaba doctor` explains an installation that
   does not work and can print [JSON](docs/api.md#command-line).
+- Add `koetaba serve` and `koetaba.shared.RemotePool`. Processes on one Linux
+  or macOS host can [share one worker](docs/shared-worker.md) over a Unix
+  socket, with Pipecat, LiveKit Agents or raw PCM. Experimental.
 
 ## LiveKit Agents plugin 0.1.1
 
@@ -36,7 +39,7 @@ when changing its dependency range.
   LiveKit Agents 1.9.6 or 1.9.7.
 - Add the `silero` extra, `silero_pool()` and a local installation check.
   The regular constructor and `silero_defaults(pool)` still accept a
-  caller-supplied pool. The shared worker remains an example.
+  caller-supplied pool.
 
 ## Go SDK 0.1.0
 

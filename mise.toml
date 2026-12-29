@@ -59,7 +59,7 @@ depends = ["ruff", "workflows"]
 
 [tasks.pipecat]
 description = "Run real Pipecat pipelines with the shared model"
-depends = ["smoke", "migration", "lifecycle", "compatibility", "doctor", "voices", "random_calls", "snippets"]
+depends = ["smoke", "migration", "lifecycle", "compatibility", "doctor", "shared_worker", "voices", "random_calls", "snippets"]
 
 [tasks.quality]
 description = "Score this checkout. --functional skips the load recordings"
@@ -165,6 +165,11 @@ description = "Break an installation and check what the doctor command says"
 extends = "pipecat"
 run = "scripts/ci doctor"
 sources = ["@group:pipecat", "docs/models.md"]
+
+[tasks.shared_worker]
+description = "Share a worker between processes, break it and stop it"
+extends = "pipecat"
+run = "scripts/ci shared_worker"
 
 [tasks.voices]
 description = "Compare decisions with stock Pipecat on varied voices, lines and noise"

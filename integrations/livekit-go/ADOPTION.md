@@ -10,7 +10,7 @@ describes the work still needed for production use.
 | --- | --- | --- |
 | Go service using [LiveKit's Go SDK](https://github.com/livekit/server-sdk-go) | [Opus adapter](README.md) | Room, credentials, subscriptions, one RTP reader per track and mute callbacks |
 | Python agent using [AgentSession VAD](https://docs.livekit.io/agents/logic/turns/vad/) | [Agents plugin wheel](../../examples/livekit-agents/README.md) | Session creation, error handling, thresholds and turn policy |
-| Separate agent jobs on one host | [Local worker](../../examples/shared-worker/README.md) | Worker supervision, admission policy and private socket directory |
+| Separate agent jobs on one host | [Shared worker](../../docs/shared-worker.md) | Worker supervision, admission policy and private socket directory |
 
 Use the adapter in an application process that is authorized to decode
 the audio. Keep the media forwarding server out of the inference path.
@@ -21,7 +21,7 @@ retain its installed LiveKit and Pion versions.
 
 | Area | Repeatable check | Remaining evidence |
 | --- | --- | --- |
-| Resource limits | [Shared worker checks](../../examples/shared-worker/README.md) and Go backpressure tests | Sustained slow clients, fairness across tenants and independent security review |
+| Resource limits | [Shared worker checks](../../benchmarks/pipecat/shared_worker.py) and Go backpressure tests | Sustained slow clients, fairness across tenants and independent security review |
 | Distribution | [SDK archive and loader](../../bindings/go/README.md), offline Go builds, race tests, glibc 2.28 inference, ABI mismatch rejection and Rust score comparison in `./scripts/quality --functional` | Signed provenance and an independent installer |
 | LiveKit Go | [Disposable room check](../../examples/livekit-go/LOOPBACK.md) with mute, rejoin, track limits, forced removal, signaling interruption, DTX and packets omitted at the RTP reader | Loss on the network before retransmission, full media transport interruption and comparison under load |
 | LiveKit Agents | [Two-wheel checks](../../examples/livekit-agents/README.md) on Agents 1.9.6 and 1.9.7, 16/48 kHz synthetic audio against stock Silero and a local AgentServer process using IPC | Deployment with independent supervision, real conversation evaluation with consent and more server versions |

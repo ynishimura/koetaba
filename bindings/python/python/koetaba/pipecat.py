@@ -16,7 +16,7 @@ except ModuleNotFoundError as exc:
 
 import numpy as np
 
-from . import InferenceError, QueueFull, StreamClosed
+from . import InferenceError, PoolClosed, QueueFull, StreamClosed
 
 _SILENT_WINDOW = bytes(512 * 2)
 _METER_BYTES = VOLUME_WINDOW_SECS * 16000 * 2
@@ -28,7 +28,7 @@ class SharedVADAnalyzer(VADAnalyzer):
     def __init__(self, pool, *, params=None):
         super().__init__(sample_rate=16000, params=params)
         self._pool = pool
-        self._stream = pool._native.open()
+        self._stream = pool._open()
         self._windows_since_reset = self._low_confidence_windows = 0
         self._silent_bytes = 0
         self._lock = asyncio.Lock()
@@ -66,8 +66,7 @@ class SharedVADAnalyzer(VADAnalyzer):
             and self._low_confidence_windows >= 5
             and self._vad_state == VADState.QUIET
         ):
-            self._stream = self._pool._native.open()
-            self._pool._resets += 1
+            self._stream = self._pool._reset(self._stream)
             self._windows_since_reset = 0
 
     def set_sample_rate(self, sample_rate):
@@ -79,6 +78,11 @@ class SharedVADAnalyzer(VADAnalyzer):
         self._pool._check_open()
         if self._stream is None:
             raise StreamClosed("analyzer closed")
+
+    def _retire(self):
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            self._pool._discard(stream)
 
     async def analyze_audio(self, buffer):
         self._pool._check_loop()
@@ -105,24 +109,25 @@ class SharedVADAnalyzer(VADAnalyzer):
                             await asyncio.shield(drain)
                         except asyncio.CancelledError:
                             continue
-                    self._stream = None
+                    self._retire()
                     raise
                 except Exception as exc:
                     # Pipecat removes each window before scoring it. Only a
                     # failure on the first window leaves the model unchanged.
                     first = len(self._vad_buffer) == total - n
-                    if first and isinstance(exc, (QueueFull, InferenceError)):
+                    unchanged = QueueFull, InferenceError, PoolClosed
+                    if first and isinstance(exc, unchanged):
                         self._vad_buffer = prefix
                     else:
-                        self._stream = None
+                        self._retire()
                     raise
             if total >= n:
                 pcm = (self._vad_buffer + buffer)[:n]
                 try:
                     self._score = await self._pool._score(self._stream, pcm)
-                except asyncio.CancelledError:
-                    # The native worker may already have advanced the RNN state.
-                    self._stream = None
+                except (asyncio.CancelledError, StreamClosed):
+                    # The worker may already have advanced the RNN state.
+                    self._retire()
                     raise
             return self._run_analyzer(buffer)
 
@@ -142,5 +147,5 @@ class SharedVADAnalyzer(VADAnalyzer):
     async def cleanup(self):
         self._pool._check_loop()
         async with self._lock:
-            self._stream = None
+            self._retire()
             await super().cleanup()
