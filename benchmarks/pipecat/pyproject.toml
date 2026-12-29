@@ -1,0 +1,28 @@
+[project]
+name = "koetaba-pipecat-benchmark"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pipecat-ai==1.19.0",
+    "pillow",
+    "pipecat-resampler==0.4.0",
+    "onnxruntime==1.32.0",
+    "numpy==2.5.5",
+    "websockets>=15,<17",
+]
+
+[tool.uv.sources]
+# Upstream fix for GHSA-rr9w-vmjp-9cg9. Return to PyPI after a fixed release.
+pillow = { url = "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz" }
+
+[dependency-groups]
+dev = [
+    "maturin==1.17.0",
+]
+soak = [
+    "uvloop>=0.24.0 ; sys_platform != 'win32'",
+]
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true

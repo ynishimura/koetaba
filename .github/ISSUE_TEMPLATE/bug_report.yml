@@ -1,0 +1,66 @@
+name: Bug report
+description: Koetaba crashed, detected the wrong state or did not do what the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a vulnerability [privately](https://github.com/ynishimura/koetaba/security/advisories/new), not here. English and Japanese are both fine.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you expected and what you got instead. Include the full error.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest code or command that shows it, with generated PCM. For audio, include the sample rate, format and chunk size. For concurrency, include the number of streams and the order of submits, cancels and closes.
+    validations:
+      required: true
+  - type: dropdown
+    id: integration
+    attributes:
+      label: How you use Koetaba
+      options:
+        - Pipecat
+        - Python without a framework
+        - Rust
+        - LiveKit example
+        - Go example
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Koetaba version
+      description: The package version or commit.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - OS and CPU architecture:
+        - Python or Rust:
+        - ONNX Runtime:
+        - Silero VAD model:
+        - Pipecat:
+    validations:
+      required: true
+  - type: textarea
+    id: load
+    attributes:
+      label: Load
+      description: For latency, CPU or overload problems. Concurrent calls, server processes, CPU cores and the numbers you measured.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Private data
+      options:
+        - label: This report has no call recordings, model weights, credentials or customer identifiers.
+          required: true

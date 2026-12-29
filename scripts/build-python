@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+bench="$PWD/benchmarks/pipecat"
+uv sync --frozen --project "$bench" --quiet "$@"
+export VIRTUAL_ENV="$bench/.venv"
+cd bindings/python
+"$VIRTUAL_ENV/bin/maturin" develop --release --locked --skip-install

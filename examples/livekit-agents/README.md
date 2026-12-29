@@ -1,0 +1,227 @@
+# Koetaba VAD for LiveKit Agents
+
+Use [KoetabaVAD](src/livekit/plugins/koetaba/vad.py) in a Python
+`AgentSession`. Koetaba maintains this optional plugin independently of
+LiveKit. Its wheel leaves the base Koetaba installation and the
+[RTC listener](../livekit/README.md) unchanged. The plugin supports Python
+3.13 with LiveKit Agents 1.9.6 (RTC 1.2.1) and 1.9.7 (RTC 1.3.0).
+The development lock uses 1.9.7.
+
+## Install in an existing application
+
+Use a compatible pair of local wheels. The application supplies a pool,
+so the plugin never asks a package registry for Koetaba. In the application's
+Python 3.13 environment, point uv at the two files from the build below.
+
+```sh
+uv pip install /path/to/koetaba-*.whl /path/to/koetaba_livekit_agents-*.whl
+python -I -c 'from livekit.plugins.koetaba import KoetabaVAD'
+```
+
+Install only one matching base wheel for your platform. You can run
+the application without Rust, a source checkout or a custom Python
+import path. Supply trusted ONNX Runtime and Silero model paths to
+the pool. Neither wheel includes these assets.
+
+To migrate an earlier checkout, change the import to
+`from livekit.plugins.koetaba import KoetabaVAD`. The plugin registers
+itself with LiveKit when imported on the main thread.
+
+## Build the wheels
+
+From the repository root, build the platform-specific Koetaba wheel with
+stable Rust and the Python plugin with uv. Skip `scripts/package` if you
+already have a matching Koetaba wheel.
+
+```sh
+dist="$PWD/target/agent-wheels"
+./scripts/package "$dist"
+uv build --wheel --out-dir "$dist" examples/livekit-agents
+```
+
+## Try it locally
+
+After building the wheels, use a separate test environment with locked
+dependencies. The benchmark environment supplies the native ONNX Runtime
+library and the Silero model. The first run downloads dependencies. Generating speech
+needs ffmpeg and either the Kyoko voice on macOS or espeak-ng on Linux.
+The speech step reuses existing benchmark fixtures.
+
+```sh
+bench="$PWD/benchmarks/pipecat"
+uv sync --locked --project "$bench"
+./scripts/ci speech
+site="$bench/.venv/lib/python3.13/site-packages"
+export ORT_LIBRARY=$(echo "$site"/onnxruntime/capi/libonnxruntime.*)
+export SILERO_MODEL="$site/pipecat/audio/vad/data/silero_vad.onnx"
+venv="$PWD/target/agent-venv"
+UV_PROJECT_ENVIRONMENT="$venv" uv sync --locked --no-install-project --project examples/livekit-agents
+uv pip install --no-index --no-deps --python "$venv/bin/python" "$dist"/koetaba-*.whl "$dist"/koetaba_livekit_agents-*.whl
+uv pip check --python "$venv/bin/python"
+"$venv/bin/python" -I examples/livekit-agents/check.py
+```
+
+[check.py](check.py) feeds a synthetic track through a real `AgentSession`
+and checks that the user state changes to speaking and back to listening.
+It also compares simultaneous 16 and 48 kHz streams with independent
+Koetaba scores. The session runs locally with manual turn handling and
+recording disabled. No room, microphone, LLM or API key is needed.
+
+For a real WebRTC track, run the [local room check](../livekit-go/LOOPBACK.md).
+It also exercises [AgentSession room input](check_room.py) with synthetic
+speech and a disposable LiveKit server.
+
+## Compare with the LiveKit Silero plugin
+
+To migrate an application using the default decision policy in
+`livekit-plugins-silero` 1.9.7, use
+`KoetabaVAD.silero_defaults(pool, on_error=failed)` in the example below.
+This opts into the stock thresholds (0.5 and 0.35), minimum speech and
+silence durations (0.05 and 0.55 seconds), exponential smoothing and
+quick resampling. As in the official plugin, inference events report
+raw speech and silence counters from the preceding window. Published
+silence tracks the non-speaking state, including the onset until speech
+starts. The ordinary constructor retains Koetaba's defaults.
+Both modes exclude trailing silence from the reported speech duration.
+
+The optional [comparison](compare_silero.py) uses the two local wheels
+and the speech fixture prepared above. Install the reference plugin
+in its own environment. It is not a runtime dependency of Koetaba.
+
+```sh
+compare="$PWD/target/agents-compare"
+uv venv --python 3.13 "$compare"
+uv pip install --python "$compare/bin/python" "$dist"/koetaba-*.whl \
+  "$dist"/koetaba_livekit_agents-*.whl livekit-plugins-silero==1.9.7 onnxruntime==1.32.0
+"$compare/bin/python" -I examples/livekit-agents/compare_silero.py
+```
+
+The script runs the official plugin and Koetaba in separate processes
+using the same model from the official wheel. It verifies identical
+incoming PCM at 16 and 48 kHz for speech and silence. JSON includes
+per-window speaking disagreements, start and end positions in 16 kHz
+samples and the largest absolute probability difference for both modes.
+A difference in window count fails the check. The opt-in policy must
+match decisions, transition positions, event order and all four speech
+and silence durations (rounded to microseconds) at both rates. At 16 kHz
+probabilities must agree within 0.00001. At 48 kHz even separate runs of
+the reference resampler can yield different probabilities on identical
+PCM. The script reports
+the same tolerance check for that rate without requiring it to pass.
+
+With the local Kyoko fixture on macOS arm64 the opt-in policy matched
+all 290 speaking flags, transitions and durations. Accuracy on human
+conversations remains untested. Koetaba retains its own 16 kHz event
+audio, history limit, padding and flush semantics.
+
+## Check both supported Agents versions
+
+After the wheel build and local fixture setup above, run the optional
+[version check](check_matrix.sh) from the repository root with
+`ORT_LIBRARY` and `SILERO_MODEL` still exported.
+
+```sh
+sh examples/livekit-agents/check_matrix.sh "$dist"/koetaba-*.whl \
+  "$dist"/koetaba_livekit_agents-*.whl
+```
+
+For each version this creates a clean Python 3.13 environment, resolves
+both local wheels with the requested Agents version, checks dependencies
+and runs the session and shared worker tests. It then installs the
+matching official Silero plugin, rechecks dependencies and runs the
+comparison above. The first run needs network access for uncached packages.
+
+## Add to a session
+
+Create the pool inside the event loop that owns the sessions. This
+example uses the `ORT_LIBRARY` and `SILERO_MODEL` variables set above.
+
+```python
+import asyncio
+import os
+
+from koetaba import VadPool
+from livekit.agents import AgentSession
+from livekit.plugins.koetaba import KoetabaVAD
+
+
+async def run(agent, room):
+    closed = asyncio.Event()
+    failure = None
+
+    def failed(exc):
+        nonlocal failure
+        failure = exc
+        session.shutdown(drain=False)
+
+    with VadPool(
+        runtime_path=os.environ["ORT_LIBRARY"],
+        model_path=os.environ["SILERO_MODEL"],
+    ) as pool:
+        session = AgentSession(vad=KoetabaVAD(pool, on_error=failed))
+        session.on("close", lambda event: closed.set())
+        try:
+            await session.start(agent=agent, room=room, record=False)
+            await closed.wait()
+        finally:
+            await session.aclose()
+        if failure is not None:
+            raise failure
+```
+
+Share the pool until every session on the event loop has closed. Create
+a separate detector per session so its synchronous `on_error` callback
+shuts down only that session. Use `session.shutdown()` to end a call
+from the application.
+
+LiveKit Agents 1.9.7 consumes VAD events in a background task. If the worker
+disconnects, that task can stop while the session continues accepting
+audio. LiveKit can also reset the user state to listening during cleanup.
+Pass `on_error` as above to stop the session and distinguish failure from
+a normal end of speech. The callback also receives queue and inference
+errors. Cancellation bypasses it. Start a new session after recovery.
+The plugin never retries a window.
+
+## Share a worker across jobs
+
+An in-process pool cannot batch calls in separate agent processes.
+To try two jobs on one host over a private Unix socket, keep the environment
+above and run this additional check on macOS or Linux.
+
+```sh
+PYTHONPATH="$PWD/examples/shared-worker" \
+  "$venv/bin/python" examples/livekit-agents/check_shared.py
+```
+
+[check_shared.py](check_shared.py) starts one model in the parent and a
+separate agent process per input track. Each child uses
+`KoetabaVAD(RemotePool(socket_path), on_error=failed)` with the
+[shared worker example](../shared-worker/README.md). Both sessions
+must detect speech and return to listening. After worker shutdown the
+check verifies that a new session reports `StreamClosed` and closes.
+Decoded PCM crosses the socket. Keep the parent and clients inside the
+same trust boundary.
+
+## Event behavior
+
+Set these keyword arguments on `KoetabaVAD(pool, ...)` to tune detection.
+Durations are positive, finite seconds rounded up to a whole 32 ms window.
+Thresholds must satisfy `0 < deactivation_threshold <= activation_threshold <= 1`.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `activation_threshold` | 0.65 | A score at or above this counts toward speech onset |
+| `min_speech_duration` | 0.064 | Two consecutive qualifying windows start speech |
+| `deactivation_threshold` | 0.35 | A score below this counts toward silence during speech |
+| `min_silence_duration` | 0.256 | Eight consecutive quiet windows end speech |
+
+- The SDK downmixes input to mono. The plugin resamples with the RTC SDK
+  and emits an inference event per complete 512-sample window. Event
+  frames are 16 kHz mono. Sample indices and timestamps advance by 512
+  samples and 32 ms per inference.
+- End events retain up to the last 30 seconds of audio, including up to 160 ms of
+  lead-in. For longer utterances, use streaming STT to preserve every frame.
+- Flush before changing the input sample rate. A flush ends active speech,
+  drops an incomplete window and resets the resampler and Silero history.
+  Cancellation closes a remote stream. Inference errors propagate through
+  the event iterator.

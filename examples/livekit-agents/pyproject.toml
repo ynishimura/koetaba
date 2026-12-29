@@ -1,0 +1,22 @@
+[build-system]
+requires = ["uv_build==0.13.6"]
+build-backend = "uv_build"
+
+[project]
+name = "koetaba-livekit-agents"
+version = "0.1.0"
+description = "LiveKit Agents VAD with a shared Koetaba inference pool"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+# The application injects a local or remote pool. Keep Koetaba itself
+# separate so installing this wheel never fetches it from a registry.
+dependencies = ["livekit-agents>=1.9.6,<=1.9.7"]
+
+[tool.uv.build-backend]
+module-name = "livekit.plugins.koetaba"
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true

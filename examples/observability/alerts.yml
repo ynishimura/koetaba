@@ -1,0 +1,41 @@
+# Starting thresholds for a 1 s sampler and 15 s scrape interval.
+groups:
+  - name: koetaba
+    rules:
+      - record: koetaba_pool:queue_within_20ms:ratio5m
+        expr: |
+          rate(koetaba_pool_queue_seconds_bucket{le="0.02"}[5m])
+            / ignoring(le) (rate(koetaba_pool_queue_seconds_count[5m]) > 0)
+      - alert: KoetabaWorkerStopped
+        expr: koetaba_pool_worker_running == 0 unless koetaba_pool_closed == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "VAD worker stopped on {{ $labels.instance }} ({{ $labels.pool }})"
+      - alert: KoetabaOverloaded
+        expr: increase(koetaba_pool_queue_full_windows_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "VAD submissions rejected on {{ $labels.instance }} ({{ $labels.pool }})"
+      - alert: KoetabaInferenceErrors
+        expr: increase(koetaba_pool_inference_error_windows_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "VAD inference failed on {{ $labels.instance }} ({{ $labels.pool }})"
+      - alert: KoetabaSamplerStale
+        expr: koetaba_pool_sample_age_seconds > 5 unless koetaba_pool_closed == 1
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "VAD statistics are stale on {{ $labels.instance }} ({{ $labels.pool }})"
+      - alert: KoetabaNoProgress
+        expr: koetaba_pool_inflight_windows > 0 and increase(koetaba_pool_windows_total[1m]) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pending VAD windows without progress on {{ $labels.instance }} ({{ $labels.pool }})"

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run benchmarks/pipecat/campaign.py inside the container that scripts/linux-soak prepares.
+set -eu
+cd "$(dirname "$0")/.."
+# CI removed uvloop from the environment. Match the extension to this source.
+./scripts/build-python --group soak
+export PYTHONPATH="$PWD/bindings/python/python"
+export LOGURU_LEVEL=WARNING OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+exec benchmarks/pipecat/.venv/bin/python benchmarks/pipecat/campaign.py "$@"

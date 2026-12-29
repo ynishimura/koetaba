@@ -1,0 +1,53 @@
+#!/usr/bin/env -S uv run --project site --locked python
+"""Build the documentation site from the readme and docs into target/site/site.
+
+A link to a page or image stays inside the site. A link to any other file
+in the repository goes to GitHub. A link to a missing file stops the build.
+"""
+
+import posixpath
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "target/site"
+GITHUB = "https://github.com/ynishimura/koetaba/blob/main/"
+PAGES = {
+    "README.md": "index.md",
+    "README.ja.md": "ja.md",
+    "CHANGELOG.md": "changelog.md",
+}
+PAGES |= {f"docs/{p.name}": p.name for p in (ROOT / "docs").glob("*.md")}
+
+
+def relink(source, text):
+    def replace(match):
+        target, hash_, anchor = match[1].partition("#")
+        if not target or ":" in target:
+            return match[0]
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(source), target))
+        if not (ROOT / path).exists():
+            raise SystemExit(f"{source} links to {target}, which does not exist")
+        if path in PAGES:
+            path = PAGES[path]
+        elif path.startswith("docs/assets/"):
+            path = path.removeprefix("docs/")
+        else:
+            path = GITHUB + path
+        return f"]({path}{hash_}{anchor})"
+
+    return re.sub(r"\]\(([^()\s]+)\)", replace, text)
+
+
+shutil.rmtree(BUILD, ignore_errors=True)
+shutil.copytree(ROOT / "docs/assets", BUILD / "docs/assets")
+shutil.copy(ROOT / "site/site.css", BUILD / "docs/assets")
+shutil.copy(ROOT / "site/zensical.toml", BUILD)
+shutil.copytree(ROOT / "site/overrides", BUILD / "overrides")
+for source, page in PAGES.items():
+    text = (ROOT / source).read_text(encoding="utf-8")
+    (BUILD / "docs" / page).write_text(relink(source, text), encoding="utf-8")
+subprocess.run(["zensical", "build", "--strict"], cwd=BUILD, check=True)
+print(BUILD / "site")

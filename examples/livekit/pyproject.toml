@@ -1,0 +1,9 @@
+[project]
+name = "koetaba-livekit-example"
+version = "0.0.0"
+requires-python = ">=3.13,<3.14"
+dependencies = ["livekit==1.2.1"]
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true

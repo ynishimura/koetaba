@@ -1,0 +1,20 @@
+#!/bin/sh
+# Supply both asset paths to run without a Python installation. Needs Go and cgo.
+set -eu
+cd "$(dirname "$0")/.."
+: "${ORT_LIBRARY:?Set ORT_LIBRARY to the native ONNX Runtime library}"
+: "${SILERO_MODEL:?Set SILERO_MODEL to the Silero ONNX model}"
+case "$ORT_LIBRARY" in /*) ;; *) export ORT_LIBRARY="$PWD/$ORT_LIBRARY" ;; esac
+case "$SILERO_MODEL" in /*) ;; *) export SILERO_MODEL="$PWD/$SILERO_MODEL" ;; esac
+cargo test --locked -p koetaba --test stream_parity -- --ignored
+cd bindings/go
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo build --release --locked --target-dir target
+case "$(uname -s)" in
+    Darwin) export KOETABA_LIBRARY="$PWD/target/release/libkoetaba_go.dylib" ;;
+    Linux)  export KOETABA_LIBRARY="$PWD/target/release/libkoetaba_go.so" ;;
+esac
+go test -count=1 -v ./...
+cd ../../examples/go
+go run . "$ORT_LIBRARY" "$SILERO_MODEL"

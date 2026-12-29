@@ -1,0 +1,71 @@
+#!/usr/bin/env -S uv run --no-project --python 3.13 python
+"""Print the license texts of the Rust crates linked into a Koetaba binary."""
+
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+
+def linked(metadata, crate="koetaba-python"):
+    """Follow normal dependencies. Build scripts and proc macros are not linked."""
+    packages = {p["id"]: p for p in metadata["packages"]}
+    nodes = {n["id"]: n for n in metadata["resolve"]["nodes"]}
+    (root,) = (i for i, p in packages.items() if p["name"] == crate)
+    seen, queue = set(), [root]
+    while queue:
+        current = queue.pop()
+        macro = any("proc-macro" in t["kind"] for t in packages[current]["targets"])
+        if current in seen or macro:
+            continue
+        seen.add(current)
+        queue += (
+            d["pkg"]
+            for d in nodes[current]["deps"]
+            if any(k["kind"] is None for k in d["dep_kinds"])
+        )
+    # Path dependencies are Koetaba itself.
+    return sorted(
+        (packages[i] for i in seen if packages[i]["source"]),
+        key=lambda p: (p["name"], p["version"]),
+    )
+
+
+def license_files(package):
+    folder = Path(package["manifest_path"]).parent
+    files = sorted(
+        p
+        for p in folder.iterdir()
+        if p.is_file()
+        and p.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE"))
+    )
+    # Most crates offer MIT or Apache-2.0. Use MIT, matching Koetaba.
+    files = [p for p in files if "MIT" in p.name.upper()] or files
+    if not files:
+        raise SystemExit(f"No license file in {package['name']} {package['version']}")
+    return files
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--go", action="store_true")
+    go = parser.parse_args().go
+    root = Path(__file__).resolve().parents[1]
+    metadata = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--format-version", "1"],
+            cwd=root / "bindings/go" if go else root,
+        )
+    )
+    artifact = "Go library" if go else "wheel"
+    print(f"The Koetaba {artifact} links the following Rust crates.")
+    for package in linked(metadata, "koetaba-go" if go else "koetaba-python"):
+        print(f"\n{'=' * 72}\n{package['name']} {package['version']}")
+        print(f"License: {package['license']}")
+        print(f"{package['repository'] or ''}\n{'=' * 72}")
+        for path in license_files(package):
+            print("\n" + path.read_text().strip())
+
+
+if __name__ == "__main__":
+    main()

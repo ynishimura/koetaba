@@ -1,0 +1,17 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [guide](https://github.com/ynishimura/koetaba/blob/main/docs/guide.md) and the [FAQ](https://github.com/ynishimura/koetaba/blob/main/docs/faq.md) may already answer it. English and Japanese are both fine.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do? Include a small example. Leave out call recordings, credentials and customer identifiers.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup
+      description: Koetaba version, language and framework, and the number of concurrent calls.

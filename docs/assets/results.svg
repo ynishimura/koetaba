@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 398" width="640" height="398" role="img">
+<title>Server cost of 128 calls for one hour. Average CPU use, Pipecat’s analyzer: 4.2 cores. Average CPU use, Koetaba: 1.8 cores. Peak memory, Pipecat’s analyzer: 2,832 MiB. Peak memory, Koetaba: 668 MiB. Reply time, 99th percentile, Pipecat’s analyzer: 8.0 ms. Reply time, 99th percentile, Koetaba: 7.4 ms.</title>
+<style>
+svg{--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--axis:#c2c2c2;--rest:#a3a3a3;--fill:#f6f6f6;--a:#23805a;--b:#c47a12;--c:#7a62b3}
+@media (prefers-color-scheme:dark){svg{--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--axis:#474747;--rest:#7a7a7a;--fill:#242424;--a:#35a072;--b:#c98a1b;--c:#8f76cf}}
+text{font-family:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;font-size:15px;fill:var(--ink)}
+.h{font-size:19px;font-weight:600}.s{font-size:14px;fill:var(--soft)}.b{font-weight:600}.m{text-anchor:middle}.e{text-anchor:end}
+</style>
+<rect x=".5" y=".5" width="639" height="397" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<text x="24" y="36" class="h">Server cost of 128 calls for one hour</text>
+<text x="24" y="59" class="s">Same speech, four server processes, Linux ARM64. Shorter is better.</text>
+<text x="24" y="92" class="b">Average CPU use</text>
+<text x="24" y="119" class="s">Pipecat’s analyzer</text>
+<path d="M176 104h326.0q4 0 4 4v12q0 4 -4 4h-326.0z" fill="var(--rest)"/>
+<text x="515" y="119" class="">4.2 cores</text>
+<text x="24" y="146" class="s">Koetaba</text>
+<path d="M176 131h139.6q4 0 4 4v12q0 4 -4 4h-139.6z" fill="var(--a)"/>
+<text x="328.641" y="146" class="b">1.8 cores</text>
+<text x="24" y="188" class="b">Peak memory</text>
+<text x="24" y="215" class="s">Pipecat’s analyzer</text>
+<path d="M176 200h326.0q4 0 4 4v12q0 4 -4 4h-326.0z" fill="var(--rest)"/>
+<text x="515" y="215" class="">2,832 MiB</text>
+<text x="24" y="242" class="s">Koetaba</text>
+<path d="M176 227h73.9q4 0 4 4v12q0 4 -4 4h-73.9z" fill="var(--a)"/>
+<text x="262.899" y="242" class="b">668 MiB</text>
+<text x="24" y="284" class="b">Reply time, 99th percentile</text>
+<text x="24" y="311" class="s">Pipecat’s analyzer</text>
+<path d="M176 296h326.0q4 0 4 4v12q0 4 -4 4h-326.0z" fill="var(--rest)"/>
+<text x="515" y="311" class="">8.0 ms</text>
+<text x="24" y="338" class="s">Koetaba</text>
+<path d="M176 323h301.3q4 0 4 4v12q0 4 -4 4h-301.3z" fill="var(--a)"/>
+<text x="490.283" y="338" class="b">7.4 ms</text>
+<text x="24" y="376" class="s">One run per engine on a shared host. Identical speech states.</text>
+</svg>

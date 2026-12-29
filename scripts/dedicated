@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Measure a dedicated machine over SSH. See benchmarks/pipecat/DEDICATED.md.
+#   scripts/dedicated start HOST [HOURS]   send HEAD, then measure without a connection
+#   scripts/dedicated status HOST          show the replays so far
+#   scripts/dedicated fetch HOST [DIR]     copy every recording
+#   scripts/dedicated stop HOST            stop and keep the recordings
+# shellcheck disable=SC2016 # The other machine expands the quoted commands.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+audio=benchmarks/pipecat/.audio
+base=koetaba-bench
+
+on() { ssh -o BatchMode=yes "$1" "PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; export DOCKER_HOST=unix://\$HOME/.colima/koetaba/docker.sock; cd $base || exit; $2"; }
+
+measure() { # Runs on the dedicated machine.
+    out=$1 hours=$2
+    colima start koetaba --activate=false --ssh-config=false
+    # user, system and idle %, then load averages
+    iostat -n 0 -w 1 | while read -r line; do echo "$(date -u +%FT%TZ) $line"; done > "$out/host.log" &
+    load=$!
+    while sleep 10; do
+        echo "$(date -u +%FT%TZ) $(pmset -g therm | grep CPU_Speed_Limit | tr -d ' \t')" \
+            "$(ps -Aro %cpu=,comm= | head -5 | tr -s ' ' | tr '\n' ';')"
+    done > "$out/processes.log" &
+    processes=$!
+    trap 'kill $load $processes; echo "$(date -u +%FT%TZ) ended" >> "$out/state"' EXIT
+    export CPUS=6
+    phase() { # name, arguments
+        echo "$(date -u +%FT%TZ) $1" >> "$out/state"
+        caffeinate -i ./scripts/linux-soak "$out/$1" ./scripts/campaign "$1" "$audio/trial" "${@:2}" \
+            > "$out/$1.log" 2>&1
+    }
+    phase limits
+    phase qualify --calls "$(jq .rated "$out/limits/summary.json")"
+    phase endure --calls "$(jq .qualified "$out/qualify/summary.json")" --hours "$hours"
+    echo "$(date -u +%FT%TZ) complete" >> "$out/state"
+}
+
+case "${1:-}" in
+    start)
+        host=$2 revision=$(git rev-parse HEAD)
+        name=$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)
+        ssh -o BatchMode=yes "$host" "PATH=/usr/local/bin:\$PATH; mkdir -p $base/results && { test -d $base/source || git init -q $base/source; }"
+        on "$host" '! kill -0 "$(cat results/latest/pid 2>/dev/null)" 2>/dev/null' || { echo "$host is already measuring" >&2; exit 2; }
+        git push -q "ssh://$host/~/$base/source" "$revision:refs/heads/$name"
+        on "$host" "git -C source checkout -q $name && mkdir -p source/$audio results/$name"
+        scp -q "$audio/in.raw" "$audio/out.raw" "$host:$base/source/$audio/"
+        on "$host" "nohup ./source/scripts/dedicated measure \$PWD/results/$name ${3:-24} </dev/null >results/$name/runner.log 2>&1 & echo \$! > results/$name/pid; ln -sfn $name results/latest"
+        echo "Started $name on $host"
+        ;;
+    measure) measure "$2" "$3" ;;
+    status)
+        on "$2" 'cat results/latest/state; grep -h "^{\"file" results/latest/*.log | cut -c1-250; tail -1 results/latest/host.log; tail -2 results/latest/runner.log
+            docker exec koetaba-soak sh -c "cd /w/benchmarks/pipecat/.audio/trial && ls -t *.jsonl | head -1 | xargs tail -n 1" 2>/dev/null | cut -c1-600'
+        ;;
+    fetch)
+        dir=${3:-target/dedicated}
+        mkdir -p "$dir"
+        rsync -a "$2:$base/results/" "$dir/"
+        echo "$dir/latest"
+        ;;
+    stop) # The runner then copies the recordings and exits.
+        on "$2" 'docker exec koetaba-soak sh -c "for p in /proc/[0-9]*; do grep -qa campaign[.]py \$p/cmdline && kill \${p#/proc/}; done; true"'
+        ;;
+    *) sed -n '2,6s/^# *//p' "$0" >&2; exit 2 ;;
+esac

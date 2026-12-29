@@ -1,0 +1,33 @@
+# Security updates and one grouped pull request per ecosystem each month.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/bindings/go"]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      cargo: { patterns: ["*"] }
+    ignore:
+      # Upgrade by hand. It decides which ONNX Runtime versions load.
+      - dependency-name: ort
+  - package-ecosystem: gomod
+    directories: ["/examples/livekit-go", "/integrations/livekit-go"]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      go: { patterns: ["*"] }
+  - package-ecosystem: uv
+    directories: ["/benchmarks/pipecat", "/examples/livekit", "/examples/livekit-agents", "/site"]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      python: { patterns: ["*"] }
+    ignore:
+      # Extending the supported range needs the checks in RELEASING.md.
+      - dependency-name: pipecat-ai
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }

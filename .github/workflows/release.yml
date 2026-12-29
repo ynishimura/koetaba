@@ -1,0 +1,78 @@
+# Publish a tag to PyPI and crates.io with short-lived OIDC credentials, then
+# deploy the documentation site.
+# RELEASING.md lists the one-time registry and environment setup.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Match the tag with every package version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          for file in Cargo.toml bindings/python/Cargo.toml bindings/python/pyproject.toml; do
+            grep -Fqx "version = \"$version\"" "$file" || { echo "$file is not $version" >&2; exit 1; }
+          done
+          grep -Fqx "## $version" CHANGELOG.md || { echo "CHANGELOG.md lacks $version" >&2; exit 1; }
+
+  build:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{sdist,wheel-*}"
+          path: dist
+          merge-multiple: true
+      - name: Check the source archive and every release wheel before uploading
+        run: python3 benchmarks/pipecat/check_dist.py dist --release
+      # crates.io needs an existing crate before it trusts a workflow. Set the
+      # CRATES_IO_TRUSTED variable after publishing the first version by hand.
+      - if: vars.CRATES_IO_TRUSTED == 'true'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: crates
+      # Validate the crate before the first upload. Neither registry allows
+      # replacing a published version.
+      - run: cargo publish --locked --dry-run -p koetaba
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      - if: vars.CRATES_IO_TRUSTED == 'true'
+        run: cargo publish --locked -p koetaba
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates.outputs.token }}
+      - run: |
+          awk -v heading="## ${GITHUB_REF_NAME#v}" \
+            'index($0, "## ") == 1 { copy = $0 == heading; next } copy' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  site:
+    needs: publish
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    permissions:
+      id-token: write
+      pages: write
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

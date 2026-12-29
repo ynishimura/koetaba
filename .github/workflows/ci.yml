@@ -1,0 +1,219 @@
+# Pull request checks, also called by release.yml to build what it publishes.
+# One-hour load trials need a dedicated VM and stay local. See QUALITY.md.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Each job installs the tools it names. Do not add the rest of mise.toml.
+  MISE_AUTO_INSTALL: "false"
+
+jobs:
+  # Wheels are built from this archive, so the source release is tested too.
+  sdist:
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &uv
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: uv
+          cache: false
+      - run: ./scripts/package --sdist dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  speech:
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+      - run: ./scripts/ci speech
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speech
+          path: benchmarks/pipecat/.audio/*.raw
+          include-hidden-files: true
+          if-no-files-found: error
+
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: uv ruff shellcheck actionlint zizmor
+          cache: false
+      # Later pushes to a pull request reuse its builds. Releases never do.
+      - &cargo-cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg libjpeg-dev zlib1g-dev
+      - run: mise run --continue-on-error ci
+      # release.yml deploys this artifact.
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/site/site
+
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: uv cargo-audit osv-scanner
+          cache: false
+      - run: mise run audit
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - *checkout
+      - *cargo-cache
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked -p koetaba
+
+  msrv:
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *cargo-cache
+      - run: rustup toolchain install 1.92 --profile minimal
+      - run: cargo +1.92 test --locked -p koetaba
+
+  wheel:
+    needs: sdist
+    strategy:
+      fail-fast: false
+      matrix:
+        # The platforms with an ONNX Runtime wheel.
+        include:
+          - { os: ubuntu-24.04, target: x86_64 }
+          - { os: ubuntu-24.04-arm, target: aarch64 }
+          - { os: macos-15, target: aarch64 }
+          - { os: windows-2025, target: x64 }
+          - { os: windows-11-arm, target: aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdist
+      - shell: bash
+        run: mkdir source && tar xzf koetaba-*.tar.gz -C source --strip-components 1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: v1.17.0
+          working-directory: source
+          target: ${{ matrix.target }}
+          manylinux: 2_28
+          args: --release --locked --out ../dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # The same check that release.yml repeats before it uploads.
+  archives:
+    needs: wheel
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{sdist,wheel-*}"
+          path: dist
+          merge-multiple: true
+      - run: python3 benchmarks/pipecat/check_dist.py dist --release
+
+  parity:
+    needs: [wheel, speech]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
+        python: ["3.13"]
+        pipecat: ["1.19.0"]
+        include:
+          # Both ends of the supported range.
+          - { os: ubuntu-24.04, python: "3.11", pipecat: "1.13.0" }
+          - { os: ubuntu-24.04, python: "3.14", pipecat: "1.19.0" }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      PIPECAT: ${{ matrix.pipecat }}
+      LOGURU_LEVEL: WARNING
+    steps:
+      - *checkout
+      - *uv
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speech
+          path: benchmarks/pipecat/.audio
+      - run: |
+          uv venv
+          uv pip install "$(ls dist/*.whl)[pipecat]" "pipecat-ai==$PIPECAT"
+          uv run --no-project python -m koetaba
+          uv run --no-project python benchmarks/pipecat/compatibility.py
+          uv run --no-project python benchmarks/pipecat/migration.py
+          uv run --no-project python benchmarks/pipecat/snippets.py
+      - name: Installed wheel observability
+        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.13'
+        run: |
+          uv run --no-project python -c '
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "benchmarks/pipecat")
+          from quality import check_observability, wheel_assets
+          check_observability(next(Path("dist").glob("*.whl")), sys.executable, *wheel_assets(Path(".venv")))
+          '
+
+  # The one check that .github/rulesets/main.json requires.
+  passed:
+    if: always()
+    needs: [sdist, speech, checks, audit, rust, msrv, wheel, archives, parity]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ]; done

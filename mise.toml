@@ -1,0 +1,197 @@
+# Tools and tasks for working on Koetaba. `mise tasks` lists the tasks.
+# The commands live in scripts/, which also run without mise.
+min_version = "2026.12.2"
+
+[settings]
+experimental = true # The task cache
+task.output = "summary" # One line for a pass, everything for a failure
+
+# Rust comes from rustup, because the crate supports 1.92 and later.
+# Python and maturin come from the uv lockfiles.
+[tools]
+actionlint = "1.7.12"
+cargo-audit = "0.22.2"
+go = "1.24.13" # The oldest series that examples/go supports
+osv-scanner = "2.7.0"
+ruff = "0.17.8"
+shellcheck = "0.12.0"
+uv = "0.13.6"
+zizmor = "1.33.1"
+
+# A check whose inputs did not change replays its last pass. Use --force to
+# run it anyway.
+[task_config]
+cache = { enabled = true, command_inputs = ["rustc --version"] }
+
+[task_config.input_groups]
+rust = ["scripts/ci", "Cargo.*", "src/**", "tests/**", "examples/*.rs", "bindings/python/Cargo.toml", "bindings/python/src/**"]
+repo = ["**", "!@gitignore", "!target/**", "!**/.venv/**"]
+pipecat = [
+    "@group:rust",
+    "bindings/python/pyproject.toml",
+    "bindings/python/python/**/*.py",
+    "benchmarks/pipecat/*.py",
+    "benchmarks/pipecat/uv.lock",
+    "benchmarks/pipecat/.audio/*.raw",
+    "examples/pipecat/*.py",
+]
+
+[tasks.setup]
+description = "Install the tools and a Git hook that runs the quick checks before a push"
+run = ["mise install", "mise generate git-pre-commit --write --hook=pre-push --task=check"]
+
+[tasks.ci]
+description = "Run every check of a pull request that fits on one machine"
+depends = ["check", "pipecat", "site"]
+
+[tasks.check]
+description = "Run the quick checks, which need no speech or model"
+depends = ["rust", "unit", "lint"]
+
+[tasks.rust]
+description = "Check the Rust code"
+depends = ["fmt", "clippy", "test", "doc", "licenses"]
+
+[tasks.lint]
+description = "Lint the Python code, shell scripts and workflows"
+depends = ["ruff", "workflows"]
+
+[tasks.pipecat]
+description = "Run real Pipecat pipelines with the shared model"
+depends = ["smoke", "migration", "lifecycle", "compatibility", "voices", "random_calls", "snippets"]
+
+[tasks.quality]
+description = "Score this checkout. --functional skips the load recordings"
+run = "scripts/quality"
+output = "interleave"
+
+[tasks.coverage]
+description = "Report the tested lines. Needs `rustup component add llvm-tools`"
+depends = ["speech", "bindings"]
+run = "scripts/ci coverage"
+tools = { "aqua:taiki-e/cargo-llvm-cov" = "0.9.4" }
+output = "interleave"
+
+[tasks.audit]
+description = "Look up known vulnerabilities in the lockfiles"
+run = "scripts/quality --audit"
+output = "interleave"
+
+[tasks.fmt]
+description = "Check the Rust formatting"
+run = "scripts/ci fmt"
+sources = ["@group:rust"]
+outputs = []
+
+[tasks.clippy]
+description = "Lint the Rust code"
+run = "scripts/ci clippy"
+sources = ["@group:rust"]
+outputs = []
+
+[tasks.test]
+description = "Run the Rust tests"
+run = "scripts/ci test"
+sources = ["@group:rust", "README.md"]
+outputs = []
+
+[tasks.doc]
+description = "Build the Rust API reference without warnings"
+run = "scripts/ci doc"
+sources = ["@group:rust", "README.md"]
+outputs = []
+
+[tasks.licenses]
+description = "Compare the bundled license texts with the linked crates"
+run = "scripts/ci licenses"
+sources = ["@group:rust", "scripts/third-party-licenses", "bindings/python/THIRD-PARTY-LICENSES.txt"]
+outputs = []
+
+[tasks.unit]
+description = "Test the reports, figures and scripts"
+run = "scripts/ci unit"
+sources = ["@group:repo"]
+outputs = []
+
+[tasks.ruff]
+description = "Lint the Python code"
+run = "scripts/ci ruff"
+sources = ["scripts/ci", "scripts/package-go", "scripts/third-party-licenses", "**/*.py", "**/pyproject.toml", "!@gitignore", "!target/**", "!**/.venv/**"]
+outputs = []
+
+[tasks.workflows]
+description = "Lint the shell scripts and GitHub workflows"
+run = "scripts/ci workflows"
+sources = ["scripts/*", "benchmarks/pipecat/prepare.sh", ".github/**"]
+outputs = []
+
+[tasks.speech]
+description = "Prepare the speech fixture if it is missing"
+run = "scripts/ci speech"
+lock = "{{config_root}}/speech"
+
+[tasks.bindings]
+description = "Build the Python extension"
+run = "scripts/ci bindings"
+
+[task_templates.pipecat]
+depends = ["speech", "bindings"]
+sources = ["@group:pipecat"]
+outputs = []
+
+[tasks.smoke]
+description = "Replay calls in real time through local WebSockets"
+extends = "pipecat"
+run = "scripts/ci smoke"
+
+[tasks.migration]
+description = "Compare the stock and migrated example apps"
+extends = "pipecat"
+run = "scripts/ci migration"
+
+[tasks.lifecycle]
+description = "Test cancellation, hangups and shutdown"
+extends = "pipecat"
+run = "scripts/ci lifecycle"
+
+[tasks.compatibility]
+description = "Compare scores and states with stock Pipecat"
+extends = "pipecat"
+run = "scripts/ci compatibility"
+
+[tasks.voices]
+description = "Compare decisions with stock Pipecat on varied voices, lines and noise"
+extends = "pipecat"
+run = "scripts/ci voices"
+
+[tasks.random_calls]
+description = "Hang up, cancel and overload at random, and compare with stock Pipecat"
+extends = "pipecat"
+run = "scripts/ci random_calls"
+
+[tasks.snippets]
+description = "Run the Python examples in the readmes and docs"
+extends = "pipecat"
+run = "scripts/ci snippets"
+sources = ["@group:pipecat", "*.md", "docs/**/*.md", "bindings/python/README.md"]
+
+[tasks.site]
+description = "Build the documentation site and check its links"
+run = "scripts/site"
+sources = ["@group:repo"]
+outputs = ["target/site/site/**"]
+
+[tasks.figures]
+description = "Redraw the charts from the recordings"
+run = "uv run --no-project --python 3.13 python benchmarks/pipecat/figures.py"
+
+[tasks.package]
+description = "Build the source archive and wheel into target/dist"
+run = "scripts/package"
+
+[tasks.matrix]
+description = "Check the optional matrix model against Silero and stock Pipecat"
+depends = ["speech", "bindings"]
+run = "scripts/check-matrix"
+sources = ["@group:pipecat", "tools/matrix/*.py", "tools/matrix/requirements.txt", "scripts/check-matrix"]
+outputs = []

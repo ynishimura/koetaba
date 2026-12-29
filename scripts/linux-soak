@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Run from the host against a dedicated local Docker engine. No host mounts.
+# Usage: scripts/linux-soak [OUT [COMMAND...]]. COMMAND replaces the scored trial
+# and writes to .audio/trial. CPUS=6 fits a smaller machine, but only the default
+# ten vCPUs give evidence for QUALITY.md.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${DOCKER_HOST:-}" in
+    unix://*) ;;
+    *) echo "Set DOCKER_HOST to the dedicated Linux VM's local Docker socket." >&2; exit 2 ;;
+esac
+unset DOCKER_CONTEXT
+cpus=${CPUS:-10}
+if [[ "$(docker info --format '{{.NCPU}}')" -lt $cpus ]]; then
+    echo "The trial requires $cpus guest vCPUs." >&2
+    exit 2
+fi
+audio=benchmarks/pipecat/.audio
+if [[ ! -s $audio/in.raw || ! -s $audio/out.raw ]]; then
+    echo "Run benchmarks/pipecat/prepare.sh with a synthetic speech fixture first." >&2
+    exit 2
+fi
+out=${1:-"$audio/$(date -u +%Y%m%dT%H%M%SZ)"}
+shift || true
+[[ $# -gt 0 ]] || set -- ./scripts/soak .audio/trial
+mkdir "$out"
+git rev-parse HEAD > "$out/revision"
+echo "Benchmarking $(cat "$out/revision") in $out"
+
+rust=rust:1.98.1-slim-trixie@sha256:4cd829461bd5c4d511c32e269da9cb8929223b666519d8004e35fc8d1d771ab7
+uv=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
+trial=$(docker create --init --name koetaba-soak --cpuset-cpus "0-$((cpus - 1))" -w /w \
+    -e SERVER_LOOP="${SERVER_LOOP:-asyncio}" -e VAD_DISPATCH="${VAD_DISPATCH:-queued}" \
+    -e CLIENT_LOOP="${CLIENT_LOOP:-asyncio}" -e MAX_WAIT_US="${MAX_WAIT_US:-1000}" \
+    -e SERVER_AFFINITY="${SERVER_AFFINITY:-shared}" \
+    -e VAD_ENGINE="${VAD_ENGINE:-koetaba}" \
+    -e TURN_TRACKING="${TURN_TRACKING:-on}" \
+    -e UV_PYTHON=3.13.18 -e CALLS="${CALLS:-}" -e DURATION="${DURATION:-3600}" -e WORKERS="${WORKERS:-8}" \
+    "$rust" sleep infinity)
+uv_container=
+trap '
+    docker rm -f "$trial" >/dev/null
+    if [[ -n $uv_container ]]; then docker rm "$uv_container" >/dev/null; fi
+' EXIT
+uv_container=$(docker create "$uv")
+docker start "$trial" >/dev/null
+docker cp "$uv_container:/uv" - | docker cp - "$trial:/usr/local/bin/"
+git archive "$(cat "$out/revision")" | docker cp - "$trial:/w/"
+# Parse setup, replay and collection together. Bash otherwise reads the
+# tail of a locally edited script at its old offset after the long wait.
+{
+    docker exec "$trial" sh -ec '
+        apt-get update -qq
+        apt-get install -y --no-install-recommends libsndfile1 libgomp1 pkg-config \
+            libjpeg62-turbo-dev zlib1g-dev
+        rustup component add clippy rustfmt
+        cargo fetch --locked
+        uv sync --frozen --project benchmarks/pipecat --group soak
+        mkdir -p benchmarks/pipecat/.audio
+    '
+
+    # Only the package setup needs a network. Replay and CI run on loopback.
+    docker network disconnect bridge "$trial"
+    for file in in.raw out.raw; do docker cp "$audio/$file" "$trial:/w/$audio/"; done
+    docker exec "$trial" ./scripts/ci --pipecat 2>&1 | tee "$out/ci.log"
+    status=0
+    docker exec "$trial" "$@" 2>&1 | tee "$out/soak.log" || status=$?
+    docker cp "$trial:/w/$audio/trial/." "$out/"
+    exit "$status"
+}

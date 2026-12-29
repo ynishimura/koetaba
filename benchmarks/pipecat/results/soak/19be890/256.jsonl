@@ -1,0 +1,2 @@
+{"event": "start", "fingerprint": "c46ede679059376d605d032c3e7244d7ecbb6d63a7ce83f2d07224421ca60b8c", "calls": 256, "seconds": 3600, "turnover": 60, "workers": 8, "started_utc": "2026-12-27T08:00:44Z", "server_cpus": [0, 1, 2, 3, 4, 5, 6, 7], "client_cpus": [8, 9]}
+{"event": "overload", "end": 60, "scheduled": 768000, "received": 759568, "missing_by_server": [1108, 1264, 994, 922, 1181, 796, 1183, 984], "missing_by_client": [4466, 3966]}

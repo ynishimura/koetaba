@@ -1,0 +1,41 @@
+#!/bin/sh
+# Build the release wheel from a clean source distribution, preserving its SBOM.
+# --sdist stops after the source distribution. Usage: scripts/package [--sdist] [DIR]
+set -eu
+cd "$(dirname "$0")/.."
+bench="$PWD/benchmarks/pipecat"
+sdist=
+if [ "${1:-}" = --sdist ]; then
+    sdist=1
+    shift
+fi
+export TMPDIR=/tmp
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+# Build only from reviewed inputs. Never hand the full checkout to the
+# archiver, which can otherwise include untracked audio or local settings.
+while IFS= read -r file; do
+    test -f "$file" && test ! -L "$file" || { echo "Invalid package input: $file" >&2; exit 1; }
+    mkdir -p "$stage/$(dirname "$file")"
+    cp "$file" "$stage/$file"
+done < scripts/package-inputs
+cp "$stage/LICENSE" "$stage/bindings/python/LICENSE"
+# Maturin moves pyproject.toml to the sdist root. Keep its relative readme
+# path valid both before and after that move.
+cp "$stage/bindings/python/README.md" "$stage/README.md"
+manifest="$stage/bindings/python/Cargo.toml"
+if [ -n "$sdist" ]; then
+    uv run --frozen --isolated --only-dev --project "$bench" \
+        maturin sdist --manifest-path "$manifest" --out "${1:-target/dist}"
+    exit
+fi
+uv sync --frozen --project "$bench" --quiet
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build/home --remap-path-prefix=$PWD=/build/koetaba"
+# Keep the compiled registry crates. Extracted source archives can have
+# normalized timestamps, so always build Koetaba's own crates again.
+export CARGO_TARGET_DIR="$PWD/target/package"
+# Let Cargo select artifacts across different build directory layouts.
+cargo clean --release --locked -p koetaba -p koetaba-python
+"$bench/.venv/bin/maturin" build --sdist --release --locked \
+    --interpreter "$bench/.venv/bin/python" --manifest-path "$manifest" \
+    --out "${1:-target/dist}"

@@ -1,0 +1,52 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "koetaba"
+description = "Silero voice activity detection for many concurrent calls on one CPU session"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD-PARTY-LICENSES.txt"]
+version = "0.1.0"
+requires-python = ">=3.11"
+keywords = ["vad", "voice activity detection", "silero", "pipecat", "telephony"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+# The adapter overrides Pipecat internals. Raise the upper bound only after
+# benchmarks/pipecat/compatibility.py passes against the new release.
+pipecat = ["pipecat-ai>=1.13,<1.20", "onnxruntime>=1.24.3,<2"]
+prometheus = ["prometheus-client>=0.20,<1"]
+opentelemetry = ["opentelemetry-api>=1.24,<2"]
+
+[project.urls]
+Repository = "https://github.com/ynishimura/koetaba"
+Documentation = "https://github.com/ynishimura/koetaba/blob/main/docs/guide.md"
+Issues = "https://github.com/ynishimura/koetaba/issues"
+
+[tool.maturin]
+python-source = "python"
+module-name = "koetaba._native"
+exclude = [
+    "**/__pycache__/**", "**/*.pyc",
+    "**/.env", "**/.env.*", "**/*.pem", "**/*.key",
+    "**/config.local.json",
+    "**/*.onnx", "**/*.bin",
+    # Recorders can use uppercase extensions even on case-insensitive hosts.
+    "**/*.[rR][aA][wW]", "**/*.[wW][aA][vV]", "**/*.[aA][iI][fF][fF]",
+    "**/*.[fF][lL][aA][cC]", "**/*.[mM][pP]3",
+    "**/*.[oO][gG][gG]", "**/*.[oO][pP][uU][sS]", "**/*.[mM]4[aA]", "**/*.[pP][cC][mM]",
+]

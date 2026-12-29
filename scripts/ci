@@ -1,0 +1,70 @@
+#!/bin/sh
+# Run the checks in order. `mise run ci` runs the same steps side by side and
+# skips those whose inputs did not change.
+set -eu
+cd "$(dirname "$0")/.."
+bench=benchmarks/pipecat
+
+step() {
+    name=$1
+    shift
+    case $name in
+        fmt) cargo fmt --all -- --check ;;
+        clippy) cargo clippy --locked --workspace --all-targets -- -D warnings ;;
+        test)
+            cargo test --locked --workspace --all-features
+            cargo test --locked -p koetaba --example core_replay
+            ;;
+        doc) RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps ;;
+        licenses)
+            ./scripts/third-party-licenses | diff bindings/python/THIRD-PARTY-LICENSES.txt - || {
+                echo "Run ./scripts/third-party-licenses > bindings/python/THIRD-PARTY-LICENSES.txt" >&2
+                exit 1
+            }
+            ;;
+        unit) uv run --no-project --python 3.13 python -m unittest discover -s "$bench" ;;
+        ruff) ruff check "$bench" examples bindings/python/python tools/matrix scripts/package-go scripts/third-party-licenses ;;
+        workflows)
+            grep -lE '^#!.*sh$' scripts/* "$bench/prepare.sh" | xargs shellcheck
+            actionlint
+            zizmor --offline --quiet --min-severity medium .github
+            ;;
+        speech)
+            if [ ! -s "$bench/.audio/in.raw" ] || [ ! -s "$bench/.audio/out.raw" ]; then
+                "$bench/prepare.sh"
+            fi
+            ;;
+        bindings) ./scripts/build-python ;;
+        smoke|migration|lifecycle|compatibility|voices|random_calls|snippets)
+            PYTHONPATH="$PWD/bindings/python/python" LOGURU_LEVEL=WARNING \
+                "$bench/.venv/bin/python" "$bench/$name.py" "$@"
+            ;;
+        coverage)
+            # The wheel checks in scripts/quality run __main__.py and metrics.py.
+            python="$bench/.venv/bin/python" package="$PWD/bindings/python/python"
+            export PYTHONPATH="$package" LOGURU_LEVEL=WARNING
+            ORT_LIBRARY=$("$python" -c 'import koetaba; print(koetaba._runtime())')
+            SILERO_MODEL=$("$python" -c 'from importlib.resources import files
+print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
+            export ORT_LIBRARY SILERO_MODEL COVERAGE_FILE="$PWD/target/coverage/python"
+            cargo llvm-cov --locked -p koetaba --lib --tests -- --include-ignored
+            rm -rf target/coverage
+            measure() { uv run --no-project --python "$python" --with coverage==7.18.0 coverage "$@"; }
+            for test in migration lifecycle compatibility random_calls; do
+                measure run -p --branch --source="$package/koetaba" "$bench/$test.py"
+            done
+            measure combine -q
+            measure report -m --omit '*/__main__.py,*/metrics.py'
+            ;;
+        *) echo "Usage: ./scripts/ci [--pipecat | STEP]" >&2; exit 2 ;;
+    esac
+}
+
+# voices needs a speech synthesizer, which the offline Linux trials do not have.
+base="fmt clippy test doc licenses unit"
+case "${1:-}" in
+    "") steps=$base ;;
+    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility random_calls snippets" ;;
+    *) step "$@"; exit ;;
+esac
+for name in $steps; do step "$name"; done

@@ -1,0 +1,704 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "title": "Koetaba · VAD pools",
+  "tags": [
+    "koetaba",
+    "vad"
+  ],
+  "schemaVersion": 39,
+  "uid": "koetaba-vad-pools",
+  "version": 1,
+  "timezone": "browser",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "refresh": "15s",
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "job",
+        "label": "Job",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "query": "label_values(koetaba_pool_worker_running, job)",
+        "definition": "label_values(koetaba_pool_worker_running, job)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all",
+          "selected": true
+        },
+        "options": []
+      },
+      {
+        "type": "query",
+        "name": "instance",
+        "label": "Instance",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "query": "label_values(koetaba_pool_worker_running{job=~\"$job\"}, instance)",
+        "definition": "label_values(koetaba_pool_worker_running{job=~\"$job\"}, instance)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all",
+          "selected": true
+        },
+        "options": []
+      },
+      {
+        "type": "query",
+        "name": "pool",
+        "label": "Pool",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "query": "label_values(koetaba_pool_worker_running{job=~\"$job\",instance=~\"$instance\"}, pool)",
+        "definition": "label_values(koetaba_pool_worker_running{job=~\"$job\",instance=~\"$instance\"}, pool)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all",
+          "selected": true
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Active streams",
+      "description": "Live stream handles. Go reports allocated stream slots.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koetaba_pool_active_streams{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}",
+          "legendFormat": "Open · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Worker health",
+      "description": "1 means running. Only Python reports sampler state.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koetaba_pool_worker_running{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}",
+          "legendFormat": "Running · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "koetaba_pool_monitor_active{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}",
+          "legendFormat": "Sampler · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Window throughput",
+      "description": "Windows accepted and delivered per second, including error results.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(koetaba_pool_accepted_windows_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])",
+          "legendFormat": "Accepted · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(koetaba_pool_windows_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])",
+          "legendFormat": "Delivered · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Pending work",
+      "description": "Queued windows include batch assembly. In-flight windows also include inference and delivery.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koetaba_pool_inflight_windows{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}",
+          "legendFormat": "In flight · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "koetaba_pool_queued_windows{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}",
+          "legendFormat": "Queued · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Overload and failures",
+      "description": "Python reports cancellations. Native exporters report aborted windows.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(koetaba_pool_queue_full_windows_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])",
+          "legendFormat": "Rejected · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(koetaba_pool_inference_error_windows_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])",
+          "legendFormat": "Inference errors · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "rate(koetaba_pool_cancelled_windows_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])",
+          "legendFormat": "Cancelled · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "rate(koetaba_pool_aborted_windows_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])",
+          "legendFormat": "Aborted · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Batch occupancy",
+      "description": "Average delivered windows per batch over the rate interval. Temporary delivery backlog changes this ratio.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(koetaba_pool_windows_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval]) / (rate(koetaba_pool_batches_total{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval]) > 0)",
+          "legendFormat": "Windows per batch · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Queue latency",
+      "description": "Per-window latency from fixed buckets. Requires detailed telemetry. Do not add phase percentiles.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, job, instance, pool) (rate(koetaba_pool_queue_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p50 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, job, instance, pool) (rate(koetaba_pool_queue_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p95 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le, job, instance, pool) (rate(koetaba_pool_queue_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p99 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Inference latency",
+      "description": "Per-window latency from fixed buckets. Requires detailed telemetry. Do not add phase percentiles.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, job, instance, pool) (rate(koetaba_pool_inference_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p50 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, job, instance, pool) (rate(koetaba_pool_inference_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p95 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le, job, instance, pool) (rate(koetaba_pool_inference_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p99 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Delivery latency",
+      "description": "Per-window latency from fixed buckets. Requires detailed telemetry. Do not add phase percentiles.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, job, instance, pool) (rate(koetaba_pool_delivery_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p50 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, job, instance, pool) (rate(koetaba_pool_delivery_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p95 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le, job, instance, pool) (rate(koetaba_pool_delivery_seconds_bucket{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}[$__rate_interval])))",
+          "legendFormat": "p99 · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Monitoring freshness",
+      "description": "An idle worker can have old progress. Check pending work before investigating.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "koetaba_pool_sample_age_seconds{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"}",
+          "legendFormat": "Sample age · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "time() - (koetaba_pool_last_progress_timestamp_seconds{job=~\"$job\",instance=~\"$instance\",pool=~\"$pool\"} > 0)",
+          "legendFormat": "Last observed progress · {{instance}} / {{pool}}",
+          "range": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    }
+  ]
+}

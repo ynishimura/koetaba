@@ -1,0 +1,132 @@
+#!/usr/bin/env -S uv run --no-project --python 3.13 python
+"""Build a local Go SDK archive for the Rust host. Never upload artifacts."""
+
+import argparse
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GO = ROOT / "bindings/go"
+# Keep the same relative module replacements as the checkout.
+SOURCES = (
+    "LICENSE",
+    "bindings/go/go.mod",
+    "bindings/go/frames.go",
+    "bindings/go/native.go",
+    "bindings/go/loader.h",
+    "integrations/livekit-go/go.mod",
+    "integrations/livekit-go/README.md",
+    "integrations/livekit-go/detector.go",
+    "integrations/livekit-go/opus.go",
+    "examples/go/go.mod",
+    "examples/go/main.go",
+)
+
+
+def build(output, glibc_2_28):
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
+    host = (
+        subprocess.check_output(["rustc", "-vV"], text=True)
+        .split("host: ")[1]
+        .splitlines()[0]
+    )
+    arch = {"aarch64": "arm64", "x86_64": "amd64"}.get(host.split("-")[0])
+    if host.endswith("-apple-darwin"):
+        system, library = "darwin", "libkoetaba_go.dylib"
+    elif host.endswith("-unknown-linux-gnu"):
+        system, library = "linux", "libkoetaba_go.so"
+    else:
+        raise SystemExit(f"Unsupported Go SDK host: {host}")
+    if not arch:
+        raise SystemExit(f"Unsupported Go SDK architecture: {host}")
+    # Avoid recording the builder's home, checkout or absolute dylib path.
+    cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
+    sysroot = subprocess.check_output(
+        ["rustc", "--print", "sysroot"], text=True
+    ).strip()
+    flags = [
+        f"--remap-path-prefix={sysroot}=rust",
+        f"--remap-path-prefix={cargo_home}=cargo",
+        f"--remap-path-prefix={ROOT}=koetaba",
+    ]
+    if system == "darwin":
+        flags.append(f"-Clink-arg=-Wl,-install_name,@rpath/{library}")
+    env = os.environ | {"CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags)}
+    if glibc_2_28:
+        if system != "linux":
+            raise SystemExit("--glibc-2-28 requires a Linux GNU host")
+        if not shutil.which("zig") or not shutil.which("readelf"):
+            raise SystemExit("--glibc-2-28 requires zig and readelf on PATH")
+        key = f"CARGO_TARGET_{host.upper().replace('-', '_')}_LINKER"
+        env[key] = str(ROOT / "scripts/zig-cc-2.28")
+    subprocess.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "--target",
+            host,
+            "--target-dir",
+            "target",
+        ],
+        cwd=GO,
+        env=env,
+        check=True,
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    archive = output / f"koetaba-go-{version}-{system}-{arch}.tar.gz"
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        notices = Path(tmp) / "THIRD-PARTY-LICENSES.txt"
+        notices.write_bytes(
+            subprocess.check_output([ROOT / "scripts/third-party-licenses", "--go"])
+        )
+        files = {name: ROOT / name for name in SOURCES}
+        files["README.md"] = GO / "BUNDLE.md"
+        files[notices.name] = notices
+        binary = GO / "target" / host / "release" / library
+        if glibc_2_28:
+            versions = subprocess.check_output(["readelf", "-V", binary], text=True)
+            required = max(
+                tuple(map(int, v.split(".")))
+                for v in re.findall(r"\bGLIBC_([0-9.]+)", versions)
+            )
+            if required > (2, 28):
+                raise SystemExit(f"SDK requires glibc {'.'.join(map(str, required))}")
+        data = binary.read_bytes()
+        if any(os.fsencode(p) + b"/" in data for p in (ROOT, cargo_home, sysroot)):
+            raise SystemExit("Native library contains the build path")
+        files[f"lib/{library}"] = binary
+        staged = Path(tmp) / archive.name
+        with tarfile.open(staged, "w:gz") as bundle:
+            for name, path in files.items():
+                if not path.is_file() or path.is_symlink():
+                    raise SystemExit(f"Invalid Go package input: {path}")
+                info = bundle.gettarinfo(str(path), f"koetaba-go/{name}")
+                info.uid = info.gid = 0
+                info.uname = info.gname = ""
+                with path.open("rb") as stream:
+                    bundle.addfile(info, stream)
+        staged.replace(archive)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_suffix(".gz.sha256").write_text(f"{digest}  {archive.name}\n")
+    print(archive)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--glibc-2-28",
+        action="store_true",
+        help="Link with Zig and check glibc symbols",
+    )
+    parser.add_argument("output", type=Path, nargs="?", default=ROOT / "target/go-dist")
+    args = parser.parse_args()
+    build(args.output, args.glibc_2_28)

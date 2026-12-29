@@ -1,0 +1,55 @@
+"""Check a local Koetaba installation using generated audio."""
+
+import argparse
+import asyncio
+import sys
+from importlib.util import find_spec
+from pathlib import Path
+
+from . import VadPool, __version__
+
+
+async def check(runtime, model):
+    if model is not None and not model.is_file():
+        raise ValueError(f"--model needs a Silero ONNX file: {model}")
+    # Bare runtime names can resolve through the system's library search path.
+    if runtime is not None and runtime.is_dir():
+        raise ValueError(f"--runtime needs a shared library file: {runtime}")
+    missing_model = model is None and find_spec("pipecat") is None
+    missing = []
+    if missing_model:
+        missing.append("--model SILERO_ONNX")
+    if runtime is None and find_spec("onnxruntime") is None:
+        missing.append("--runtime ONNX_RUNTIME_LIBRARY")
+    if missing:
+        package = "koetaba[pipecat]" if missing_model else "onnxruntime"
+        raise RuntimeError(f"Supply {' '.join(missing)} or install {package}")
+    with VadPool(runtime_path=runtime, model_path=model) as pool:
+        scores = await asyncio.gather(
+            *(pool.stream().score(bytes(1024)) for _ in range(2))
+        )
+        if not all(0 <= score <= 1 for score in scores):
+            raise RuntimeError("Silero returned an invalid probability")
+        print(
+            f"OK  {pool.windows} windows on two streams, silence score {scores[0]:.6f}"
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"koetaba {__version__}")
+    parser.add_argument(
+        "--runtime", type=Path, help="trusted ONNX Runtime shared library"
+    )
+    parser.add_argument("--model", type=Path, help="trusted Silero ONNX model")
+    args = parser.parse_args()
+    try:
+        asyncio.run(check(args.runtime, args.model))
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        print(f"Koetaba check failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

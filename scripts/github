@@ -1,0 +1,57 @@
+#!/bin/sh
+# Apply the GitHub settings that a push does not carry. Safe to run again.
+# A private repository gets only the first part. The rest, including Actions,
+# waits until the repository is public. Usage: scripts/github [owner/repo]
+set -eu
+cd "$(dirname "$0")/.."
+repo=${1:-ynishimura/koetaba}
+api() { method=$1 path=$2; shift 2; gh api --silent -X "$method" "repos/$repo/$path" "$@"; }
+label() { gh label create "$1" --repo "$repo" --color "$2" --description "$3" --force; }
+
+gh repo edit "$repo" \
+  --description "Silero voice activity detection for many concurrent calls on one CPU session. Use it from Rust, async Python or Pipecat." \
+  --add-topic vad,silero-vad,voice-activity-detection,voice-ai,voice-agents,speech,real-time,telephony \
+  --add-topic pipecat,livekit,onnxruntime,rust,python,pyo3,asyncio \
+  --enable-issues --enable-discussions --enable-projects=false --enable-wiki=false \
+  --enable-merge-commit --enable-squash-merge=false --enable-rebase-merge=false \
+  --delete-branch-on-merge
+label performance fbca04 "Latency, CPU, memory or capacity"
+label compatibility c5def5 "A platform, Python, ONNX Runtime or framework version"
+label pipecat 1d76db "The Pipecat adapter"
+label "needs reproduction" d4c5f9 "Waiting for a small example that shows the problem"
+api PUT vulnerability-alerts
+api PUT automated-security-fixes
+
+if [ "$(gh api "repos/$repo" -q .private)" = true ]; then
+  echo "$repo is private. Run this again after making it public."
+  exit
+fi
+
+gh repo edit "$repo" --homepage https://github.com/ynishimura/koetaba/blob/main/docs/guide.md --enable-auto-merge \
+  --enable-secret-scanning --enable-secret-scanning-push-protection
+api PUT private-vulnerability-reporting
+api PUT immutable-releases
+api PUT actions/permissions -F enabled=true -f allowed_actions=all -F sha_pinning_required=true
+api PUT actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+
+# Only version tags publish packages or the site, and a person approves each release.
+if api GET pages 2>/dev/null; then method=PUT; else method=POST; fi
+api "$method" pages -f build_type=workflow
+api PUT environments/release --input - <<JSON
+{"reviewers": [{"type": "User", "id": $(gh api user -q .id)}],
+ "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+api PUT environments/github-pages --input - <<JSON
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+for environment in release github-pages; do
+  policies=environments/$environment/deployment-branch-policies
+  gh api "repos/$repo/$policies" -q '.branch_policies[].name' | grep -qxF 'v*' ||
+    api POST "$policies" -f name='v*' -f type=tag
+done
+
+for name in main tags; do
+  id=$(gh api "repos/$repo/rulesets" -q ".[] | select(.name == \"$name\") | .id")
+  if [ -n "$id" ]; then api PUT "rulesets/$id" --input ".github/rulesets/$name.json"
+  else api POST rulesets --input ".github/rulesets/$name.json"; fi
+done

@@ -1,0 +1,2 @@
+{"event": "start", "fingerprint": "bcd4fd8f75686b24fc2f4464326069a1460a3bac46b5efc2c7b9b094418df354", "calls": 128, "seconds": 60, "turnover": 60, "workers": 8, "server_loop": "asyncio", "vad_dispatch": "queued", "started_utc": "2026-12-27T09:07:02Z", "server_cpus": [0, 1, 2, 3, 4, 5, 6, 7], "client_cpus": [8, 9]}
+{"event": "overload", "end": 60, "scheduled": 384000, "received": 367375, "missing_by_server": [2150, 2108, 2013, 2204, 2139, 2052, 1873, 2086], "missing_by_client": [8175, 8450]}

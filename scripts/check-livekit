@@ -1,0 +1,76 @@
+#!/bin/sh
+# Exercise a Go subscriber and a Python agent in local LiveKit rooms.
+set -eu
+sdk=
+if [ "$#" -eq 3 ] && [ "$1" = --go-sdk ]; then
+    sdk=$(cd "$2" && pwd)
+    shift 2
+fi
+if [ "$#" -ne 1 ] || [ ! -f "$1" ] || [ ! -x "$1" ]; then
+    echo "Usage: $0 [--go-sdk /path/to/koetaba-go] /path/to/livekit-server" >&2
+    exit 2
+fi
+case "$1" in /*) server=$1 ;; *) server=$PWD/$1 ;; esac
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+if [ "$(uname -s)" = Darwin ]; then
+    voice="$tmp/voice.aiff"
+    say -v Kyoko -o "$voice" 'お電話ありがとうございます。音声の変換を確認しています。'
+else
+    voice="$tmp/voice.wav"
+    espeak-ng -v en-us -w "$voice" 'Thank you for calling. We are testing voice activity detection.'
+fi
+ffmpeg -nostdin -loglevel error -i "$voice" -ar 48000 -ac 1 -f s16le "$tmp/speech.raw"
+
+bench=$PWD/benchmarks/pipecat
+if [ -n "$sdk" ]; then
+    # Build the subscriber against the extracted SDK, outside this checkout.
+    set -- "$sdk"/lib/libkoetaba_go.*
+    test -f "$1" || { echo "Missing shared library in $sdk/lib" >&2; exit 2; }
+    export KOETABA_LIBRARY="$1"
+    uv sync --locked --project "$bench" --quiet
+    cp examples/livekit-go/*.go examples/livekit-go/go.mod examples/livekit-go/go.sum "$tmp"
+    go -C "$tmp" mod edit \
+        "-replace=github.com/ynishimura/koetaba/bindings/go=$sdk/bindings/go" \
+        "-replace=github.com/ynishimura/koetaba/integrations/livekit-go=$sdk/integrations/livekit-go"
+    subscriber=$tmp
+else
+    uv lock --check --project "$bench" --quiet
+    ./scripts/build-python
+    subscriber=examples/livekit-go
+fi
+site="$bench/.venv/lib/python3.13/site-packages"
+set -- "$site"/onnxruntime/capi/libonnxruntime.*
+export ORT_LIBRARY="$1" SILERO_MODEL="$site/pipecat/audio/vad/data/silero_vad.onnx"
+if [ -z "${KOETABA_LIBRARY:-}" ]; then
+    cargo build --manifest-path bindings/go/Cargo.toml --release --locked --target-dir bindings/go/target
+    case "$(uname -s)" in
+        Darwin) export KOETABA_LIBRARY="$PWD/bindings/go/target/release/libkoetaba_go.dylib" ;;
+        Linux)  export KOETABA_LIBRARY="$PWD/bindings/go/target/release/libkoetaba_go.so" ;;
+    esac
+fi
+if [ -z "$sdk" ]; then
+    go -C integrations/livekit-go test -count=1 ./...
+fi
+(
+    cd "$subscriber"
+    export GOPRIVATE=github.com/ynishimura/koetaba
+    go test -count=1 ./...
+    go build -o "$tmp/subscriber" .
+    go test -c -o "$tmp/drop-test" .
+)
+unset PYTHONPATH
+uv run --locked --project examples/livekit-agents python examples/livekit-go/check_local.py \
+    --server "$server" --subscriber "$tmp/subscriber" --speech-pcm "$tmp/speech.raw"
+uv run --locked --project examples/livekit-agents python examples/livekit-go/check_recovery.py \
+    --server "$server" --subscriber "$tmp/subscriber" --loss-subscriber "$tmp/drop-test" \
+    --speech-pcm "$tmp/speech.raw"
+[ -z "$sdk" ] || exit 0
+PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
+    uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_room.py \
+    "$server" "$tmp/speech.raw"
+PYTHONPATH="$PWD/examples/livekit-go:$PWD/examples/shared-worker:$PWD/bindings/python/python" \
+    uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_worker.py \
+    "$server" "$tmp/speech.raw"

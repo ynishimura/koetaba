@@ -1,0 +1,72 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - name: Queue objective excludes idle pools
+    interval: 15s
+    input_series:
+      - series: 'koetaba_pool_queue_seconds_bucket{pool="vad",le="0.02"}'
+        values: '0+9x20'
+      - series: 'koetaba_pool_queue_seconds_count{pool="vad"}'
+        values: '0+10x20'
+      - series: 'koetaba_pool_queue_seconds_bucket{pool="idle",le="0.02"}'
+        values: '0x20'
+      - series: 'koetaba_pool_queue_seconds_count{pool="idle"}'
+        values: '0x20'
+    promql_expr_test:
+      - expr: koetaba_pool:queue_within_20ms:ratio5m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'koetaba_pool:queue_within_20ms:ratio5m{pool="vad"}'
+            value: 0.9
+  - name: Stalled worker, normal shutdown and idle pool
+    interval: 15s
+    input_series:
+      - series: 'koetaba_pool_worker_running{instance="worker",pool="vad"}'
+        values: '0x8'
+      - series: 'koetaba_pool_worker_running{instance="worker",pool="closed"}'
+        values: '0x8'
+      - series: 'koetaba_pool_closed{instance="worker",pool="closed"}'
+        values: '1x8'
+      - series: 'koetaba_pool_sample_age_seconds{instance="worker",pool="closed"}'
+        values: '10x8'
+      - series: 'koetaba_pool_sample_age_seconds{instance="worker",pool="vad"}'
+        values: '10x8'
+      - series: 'koetaba_pool_inflight_windows{instance="worker",pool="vad"}'
+        values: '1x8'
+      - series: 'koetaba_pool_windows_total{instance="worker",pool="vad"}'
+        values: '0x8'
+      - series: 'koetaba_pool_inflight_windows{instance="worker",pool="idle"}'
+        values: '0x8'
+      - series: 'koetaba_pool_windows_total{instance="worker",pool="idle"}'
+        values: '0x8'
+      - series: 'koetaba_pool_inference_error_windows_total{instance="worker",pool="vad"}'
+        values: '0+1x8'
+      - series: 'koetaba_pool_queue_full_windows_total{instance="worker",pool="vad"}'
+        values: '0+1x8'
+    alert_rule_test:
+      - alertname: KoetabaWorkerStopped
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: critical}
+            exp_annotations: {summary: "VAD worker stopped on worker (vad)"}
+      - alertname: KoetabaSamplerStale
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: warning}
+            exp_annotations: {summary: "VAD statistics are stale on worker (vad)"}
+      - alertname: KoetabaNoProgress
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: critical}
+            exp_annotations: {summary: "Pending VAD windows without progress on worker (vad)"}
+      - alertname: KoetabaInferenceErrors
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: warning}
+            exp_annotations: {summary: "VAD inference failed on worker (vad)"}
+      - alertname: KoetabaOverloaded
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {instance: worker, pool: vad, severity: warning}
+            exp_annotations: {summary: "VAD submissions rejected on worker (vad)"}

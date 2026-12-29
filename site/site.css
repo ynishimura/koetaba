@@ -1,0 +1,24 @@
+/* Match the green of the figures. */
+[data-md-color-scheme="default"] {
+  --md-accent-fg-color: #23805a;
+  --md-typeset-a-color: #1f7350;
+}
+
+[data-md-color-scheme="slate"][data-md-color-primary] {
+  --md-accent-fg-color: #6db28c;
+  --md-typeset-a-color: #6db28c;
+}
+
+/* The readme opens with a centered banner as its heading. */
+.md-typeset [align="center"] {
+  text-align: center;
+}
+
+.md-typeset [align="center"] h1 {
+  line-height: 0;
+  margin: 0 0 1.5rem;
+}
+
+.md-typeset [align="center"] h1 .headerlink {
+  display: none;
+}

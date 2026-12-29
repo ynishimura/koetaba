@@ -1,0 +1,76 @@
+# API compatibility and changes
+
+## Version policy
+
+The Rust crate and the Python wheel share one version. Check an installation
+with `python -m koetaba --version` or `koetaba.__version__`.
+
+Patch releases preserve documented call signatures, input formats and stream
+lifecycle. Until 1.0, a minor release can change them, with a migration
+example here. Pin the minor series during that period, for example
+`koetaba>=0.1,<0.2`. After 1.0, only major releases break the API.
+
+The public surface covers the Rust crate's public exports, the documented
+Python names in `koetaba.__all__` and `koetaba.metrics.__all__`,
+`SharedVADAnalyzer` and the documented
+CLI flags. Read named fields on snapshots so new metrics can be added.
+Match errors by type.
+Private modules such as `_native`, exception text, the experimental
+[Go SDK](bindings/go/README.md) and example code can change independently. The Pipecat adapter
+supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
+when changing its dependency range.
+
+## Unreleased
+
+Source alpha targeting 0.1.0.
+
+- Prepare an optional [FP32 matrix model](docs/models.md#optional-matrix-model)
+  from Silero v6.2.3 and check it with `mise run matrix`. Existing applications
+  keep their original model until they select the converted file.
+- The LiveKit Go adapter now resets the Opus decoder in place. It ignores
+  pre-reset results as they arrive without scanning every pending window.
+- The Pipecat replay uses a single pipeline stage for both engines and records
+  the reconnect at the first-reply p99 in
+  [`join_p99_sample`](docs/benchmarks.md#reading-a-reconnect).
+- The experimental [Go SDK](bindings/go/README.md) now loads a prebuilt
+  shared library at runtime. Existing callers using `NewWorker` must set
+  `KOETABA_LIBRARY` to its absolute path. Remove the old static archive build
+  from application builds.
+- Forward existing Opus subscriptions to the [Go adapter](integrations/livekit-go/README.md).
+  Use `SubmitRTPAt` and `Expire` to end stale speech on missing media,
+  and `ResetAudio` to discard pending results across signaling pauses.
+  Python applications can install the [Agents plugin](examples/livekit-agents/README.md)
+  and import `KoetabaVAD` from `livekit.plugins.koetaba`.
+  Agents 1.9.6 and 1.9.7 can opt into `KoetabaVAD.silero_defaults(pool)`.
+  Speech durations now exclude the trailing silence used to confirm an end.
+- Share one Silero ONNX Runtime session across concurrent 16 kHz PCM16LE
+  streams, with separate history per call, from Rust, async Python or Pipecat.
+- Replace Pipecat's Silero analyzer with `pool.analyzer()`. Scores, states
+  and resets match on Pipecat 1.13 to 1.19.
+- Match overload, shutdown, closed streams and model failures by type:
+  `SubmitError` and `Error` in Rust, `QueueFull`, `PoolClosed`,
+  `StreamClosed` and `InferenceError` in Python.
+- Read queue depth, rejections and outcomes with `VadPool.stats()` or
+  `Worker::stats()`.
+- Export Python pool statistics and sampler freshness through optional
+  [Prometheus and OpenTelemetry metrics](docs/metrics.md). No exporter,
+  network traffic or sampling task is enabled by default.
+- Add active stream, acceptance, interruption, progress and reset metrics.
+  Enable Python timing with `VadPool(telemetry=True)`. The three new
+  `PoolStats` fields are appended. Read named fields instead of unpacking a
+  fixed number of values. Rust and Go workers can expose Prometheus text
+  and OTLP/HTTP JSON. Rust struct literals for `WorkerConfig` need the new
+  `telemetry` field. Exhaustive `BatchResult` patterns need `timing` or `..`.
+  See [dashboard and alerts](docs/metrics.md#alerts-and-dashboards).
+- Share native latency histograms between Prometheus and OpenTelemetry
+  with [`PoolMetricProducer`](docs/metrics.md#shared-histograms-for-prometheus-and-opentelemetry).
+  Attach it to an SDK reader in place of per-window meter recording. Existing
+  meter registration remains available for older SDKs and custom Views.
+- Turn ONNX Runtime telemetry off.
+- Retry a Pipecat chunk when its first window fails. Check
+  [`analyzer.closed`](docs/guide.md#errors) to detect partial consumption.
+- Reject invalid probabilities before updating stream history. Report
+  invalid batch settings as `ValueError` and identify missing assets in
+  one CLI diagnostic.
+- Support CPython 3.11 or newer, Rust 1.92 or newer and ONNX Runtime 1.24
+  or newer.

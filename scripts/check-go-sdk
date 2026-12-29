@@ -1,0 +1,45 @@
+#!/bin/sh
+# Exercise a trusted SDK from this revision on the consumer's OS and CPU.
+set -eu
+if [ "$#" -ne 1 ]; then
+    echo "Usage: $0 /path/to/koetaba-go-VERSION-OS-ARCH.tar.gz" >&2
+    exit 2
+fi
+: "${ORT_LIBRARY:?Set ORT_LIBRARY to the absolute path to ONNX Runtime}"
+: "${SILERO_MODEL:?Set SILERO_MODEL to the absolute path to the Silero model}"
+archive=$1
+export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
+unset KOETABA_LIBRARY
+os=$(go env GOHOSTOS)
+arch=$(go env GOHOSTARCH)
+case "$archive" in
+    *-"$os"-"$arch".tar.gz) ;;
+    *) echo "Expected a $os-$arch SDK" >&2; exit 1 ;;
+esac
+if command -v sha256sum >/dev/null; then
+    digest=$(sha256sum < "$archive")
+else
+    digest=$(shasum -a 256 < "$archive")
+fi
+if [ "$(cat "$archive.sha256")" != "${digest%% *}  ${archive##*/}" ]; then
+    echo "Incorrect Go SDK checksum" >&2
+    exit 1
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+tar -xzf "$archive" -C "$tmp"
+sdk="$tmp/koetaba-go"
+go version
+go -C "$sdk/examples/go" build -o "$tmp/demo" .
+go -C "$sdk/integrations/livekit-go" build ./...
+set -- "$sdk"/lib/libkoetaba_go.*
+test -f "$1"
+export KOETABA_LIBRARY="$1"
+"$tmp/demo" "$ORT_LIBRARY" "$SILERO_MODEL"
+
+# Add only the tests after both consumer builds have succeeded.
+cd "$(dirname "$0")/.."
+for module in bindings/go integrations/livekit-go; do
+    cp "$module"/*_test.go "$sdk/$module/"
+    go -C "$sdk/$module" test -race -count=1 -v ./...
+done

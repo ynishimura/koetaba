@@ -1,0 +1,25 @@
+[package]
+name = "koetaba"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+description = "Silero voice activity detection for many concurrent calls on one CPU session"
+repository = "https://github.com/ynishimura/koetaba"
+keywords = ["vad", "voice", "speech", "silero", "onnx"]
+categories = ["multimedia::audio"]
+include = [
+    "/src/*.rs", "/examples/*.rs", "/tests/stream_parity.rs",
+    "/Cargo.toml", "/Cargo.lock", "/LICENSE", "/README.md",
+]
+
+[workspace]
+members = ["bindings/python"]
+resolver = "3"
+
+[dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+serde_json = { version = "1", optional = true }
+
+[features]
+otlp = ["dep:serde_json"]

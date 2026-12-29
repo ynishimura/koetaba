@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+# mise supplies the pinned tools.
+exec mise x -- uv run --no-project --python 3.13 python benchmarks/pipecat/quality.py "$@"

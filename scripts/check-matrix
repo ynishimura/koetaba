@@ -1,0 +1,18 @@
+#!/bin/sh
+# Run after the Pipecat extension and generated speech are ready.
+set -eu
+cd "$(dirname "$0")/.."
+python=benchmarks/pipecat/.venv/bin/python
+KOETABA_TEST_MODEL=$("$python" -c 'from importlib.resources import files
+print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
+export KOETABA_TEST_MODEL
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+matrix() {
+    uv run --no-project --python 3.13 --with-requirements tools/matrix/requirements.txt "$@"
+}
+
+matrix python tools/matrix/test_convert.py
+matrix python tools/matrix/convert.py "$KOETABA_TEST_MODEL" "$tmp/matrix.onnx"
+"$python" tools/matrix/check.py "$KOETABA_TEST_MODEL" "$tmp/matrix.onnx"

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 366" width="640" height="366" role="img">
+<title>Reply time in each minute, 99th percentile. Pipecat’s analyzer, 128 calls: worst minute 13.6 ms. Koetaba, 128 calls: worst minute 7.6 ms. Koetaba, 256 calls: worst minute 10.4 ms.</title>
+<style>
+svg{--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--axis:#c2c2c2;--rest:#a3a3a3;--fill:#f6f6f6;--a:#23805a;--b:#c47a12;--c:#7a62b3}
+@media (prefers-color-scheme:dark){svg{--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--axis:#474747;--rest:#7a7a7a;--fill:#242424;--a:#35a072;--b:#c98a1b;--c:#8f76cf}}
+text{font-family:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;font-size:15px;fill:var(--ink)}
+.h{font-size:19px;font-weight:600}.s{font-size:14px;fill:var(--soft)}.b{font-weight:600}.m{text-anchor:middle}.e{text-anchor:end}
+</style>
+<rect x=".5" y=".5" width="639" height="365" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<text x="24" y="36" class="h">Reply time in each minute, 99th percentile</text>
+<text x="24" y="59" class="s">Milliseconds, in three one-hour runs with four processes. Lower is better.</text>
+<path d="M56 306H616" stroke="var(--axis)"/>
+<text x="46" y="311" class="s e">0</text>
+<path d="M56 257.5H616" stroke="var(--line)"/>
+<text x="46" y="262.5" class="s e">5</text>
+<path d="M56 209H616" stroke="var(--line)"/>
+<text x="46" y="214" class="s e">10</text>
+<path d="M56 160.5H616" stroke="var(--line)"/>
+<text x="46" y="165.5" class="s e">15</text>
+<path d="M56 112H616" stroke="var(--axis)"/>
+<text x="46" y="117" class="s e">20</text>
+<text x="616" y="130" class="s e">20 ms target</text>
+<text x="56" y="328" class="s m">1</text>
+<text x="188.881" y="328" class="s m">15</text>
+<text x="331.254" y="328" class="s m">30</text>
+<text x="473.627" y="328" class="s m">45</text>
+<text x="616" y="328" class="s m">60</text>
+<text x="336" y="350" class="s m">Minute</text>
+<path d="M24 84h18" fill="none" stroke="var(--rest)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="50" y="89" class="s">Pipecat’s analyzer, 128 calls</text>
+<path d="M56.0 237.6L65.5 243.3L75.0 231.0L84.5 239.0L94.0 244.2L103.5 222.5L112.9 248.1L122.4 207.2L131.9 247.0L141.4 241.8L150.9 233.1L160.4 241.0L169.9 232.1L179.4 239.1L188.9 240.9L198.4 211.3L207.9 237.1L217.4 230.2L226.8 182.5L236.3 174.0L245.8 241.8L255.3 233.3L264.8 232.3L274.3 192.3L283.8 221.8L293.3 227.3L302.8 217.0L312.3 233.9L321.8 239.1L331.3 225.0L340.7 215.1L350.2 226.3L359.7 176.7L369.2 225.5L378.7 235.4L388.2 234.7L397.7 232.2L407.2 226.9L416.7 237.0L426.2 237.2L435.7 239.2L445.2 215.6L454.6 244.7L464.1 217.9L473.6 238.3L483.1 185.1L492.6 217.6L502.1 235.1L511.6 234.1L521.1 233.9L530.6 202.9L540.1 235.1L549.6 200.6L559.1 212.4L568.5 229.7L578.0 222.0L587.5 229.0L597.0 219.5L606.5 208.0L616.0 185.9" fill="none" stroke="var(--rest)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M273.2 84h18" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="299.2" y="89" class="s">Koetaba, 128 calls</text>
+<path d="M56.0 234.4L65.5 233.4L75.0 234.3L84.5 234.1L94.0 232.9L103.5 233.6L112.9 233.5L122.4 233.2L131.9 233.2L141.4 234.6L150.9 234.8L160.4 234.7L169.9 234.6L179.4 234.5L188.9 235.1L198.4 234.8L207.9 234.8L217.4 234.4L226.8 234.8L236.3 235.1L245.8 234.9L255.3 233.9L264.8 233.6L274.3 235.0L283.8 234.1L293.3 234.3L302.8 234.8L312.3 233.9L321.8 234.9L331.3 233.9L340.7 235.1L350.2 234.2L359.7 234.6L369.2 234.7L378.7 234.3L388.2 234.5L397.7 234.4L407.2 233.5L416.7 234.5L426.2 234.4L435.7 234.6L445.2 233.7L454.6 234.9L464.1 234.6L473.6 234.9L483.1 234.8L492.6 234.5L502.1 234.9L511.6 234.4L521.1 235.0L530.6 234.8L540.1 235.0L549.6 232.3L559.1 234.3L568.5 234.7L578.0 234.7L587.5 233.4L597.0 234.4L606.5 235.0L616.0 234.1" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M447.59999999999997 84h18" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="473.6" y="89" class="s">Koetaba, 256 calls</text>
+<path d="M56.0 238.3L65.5 244.1L75.0 243.3L84.5 243.8L94.0 244.0L103.5 243.7L112.9 243.9L122.4 243.2L131.9 243.7L141.4 241.7L150.9 223.9L160.4 221.3L169.9 220.7L179.4 219.4L188.9 220.1L198.4 218.8L207.9 213.7L217.4 218.4L226.8 220.2L236.3 220.5L245.8 215.9L255.3 220.9L264.8 218.8L274.3 212.8L283.8 218.4L293.3 219.4L302.8 220.7L312.3 219.0L321.8 220.2L331.3 217.2L340.7 218.5L350.2 212.0L359.7 217.8L369.2 220.4L378.7 218.3L388.2 220.7L397.7 218.7L407.2 220.6L416.7 211.9L426.2 218.3L435.7 220.8L445.2 218.8L454.6 220.8L464.1 218.9L473.6 219.9L483.1 211.5L492.6 218.2L502.1 219.8L511.6 217.7L521.1 219.2L530.6 217.0L540.1 219.3L549.6 205.2L559.1 217.2L568.5 219.8L578.0 218.4L587.5 220.0L597.0 216.6L606.5 220.2L616.0 211.8" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

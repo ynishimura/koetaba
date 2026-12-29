@@ -1,0 +1,38 @@
+#!/bin/sh
+# Run inside a dedicated Linux VM. The last two vCPUs drive the clients.
+set -eu
+cd "$(dirname "$0")/.."
+export PYTHONPATH="$PWD/bindings/python/python"
+export LOGURU_LEVEL=WARNING OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+cd benchmarks/pipecat
+dir=${1:-.audio/soak}
+duration=${DURATION:-3600}
+case "${CALLS:-}" in
+    "") set -- 128 256 ;;
+    *[!0-9]*|0) echo "CALLS must be one positive call count." >&2; exit 2 ;;
+    *) set -- "$CALLS" ;;
+esac
+mkdir -p "$dir"
+status=0
+for calls do
+    file="$dir/$calls.jsonl"
+    if [ -e "$file" ]; then
+        echo "Use a fresh output directory. Already recorded $file" >&2
+        exit 2
+    fi
+done
+# Match the native extension to the source being fingerprinted.
+../../scripts/build-python --group soak
+for calls do
+    file="$dir/$calls.jsonl"
+    timeout "$((duration + 120))" .venv/bin/python capacity.py \
+        --calls "$calls" --workers "${WORKERS:-8}" --clients 2 \
+        --server-loop "${SERVER_LOOP:-asyncio}" --vad-dispatch "${VAD_DISPATCH:-queued}" \
+        --client-loop "${CLIENT_LOOP:-asyncio}" --max-wait-us "${MAX_WAIT_US:-1000}" \
+        --server-affinity "${SERVER_AFFINITY:-shared}" \
+        --turn-tracking "${TURN_TRACKING:-on}" \
+        --engine "${VAD_ENGINE:-koetaba}" \
+        --seconds "$duration" --turnover 60 --out "$file" || status=1
+    if [ -s "$file" ]; then tail -1 "$file"; fi
+done
+exit "$status"

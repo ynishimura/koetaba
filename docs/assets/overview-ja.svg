@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 766 284" width="766" height="284" role="img">
+<title>Pipecat 標準: 通話ごとにモデルのセッションを作る. Koetaba: セッションは 1 つ、状態は通話ごと.</title>
+<style>
+svg{--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--axis:#c2c2c2;--rest:#a3a3a3;--fill:#f6f6f6;--a:#23805a;--b:#c47a12;--c:#7a62b3}
+@media (prefers-color-scheme:dark){svg{--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--axis:#474747;--rest:#7a7a7a;--fill:#242424;--a:#35a072;--b:#c98a1b;--c:#8f76cf}}
+text{font-family:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;font-size:15px;fill:var(--ink)}
+.h{font-size:19px;font-weight:600}.s{font-size:14px;fill:var(--soft)}.b{font-weight:600}.m{text-anchor:middle}.e{text-anchor:end}
+</style>
+<rect x=".5" y=".5" width="765" height="283" rx="10" fill="var(--card)" stroke="var(--line)"/>
+<text x="24" y="38" class="h">Pipecat 標準</text>
+<text x="24" y="61" class="s">通話ごとにモデルのセッションを作る</text>
+<text x="388" y="38" class="h">Koetaba</text>
+<text x="388" y="61" class="s">セッションは 1 つ、状態は通話ごと</text>
+<path d="M364 22V262" stroke="var(--line)"/>
+<text x="24" y="113" class="">通話 A</text>
+<path d="M84 105v6" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M90 101v14" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M96 97v22" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M102 102v12" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M108 99v18" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M114 104v8" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/>
+<path d="M126 108H152" fill="none" stroke="var(--axis)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="154" y="85" width="124" height="46" rx="7" fill="var(--fill)" stroke="var(--a)" stroke-width="1.5"/>
+<text x="216" y="106" class="m b">セッション</text>
+<text x="216" y="123" class="m s">状態 A</text>
+<path d="M279 108H338" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="388" y="113" class="">通話 A</text>
+<path d="M448 105v6" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M454 101v14" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M460 97v22" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M466 102v12" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M472 99v18" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/><path d="M478 104v8" stroke="var(--a)" stroke-width="3" stroke-linecap="round"/>
+<path d="M490 108H506" fill="none" stroke="var(--axis)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="508" y="93" width="70" height="30" rx="7" fill="var(--fill)" stroke="var(--a)" stroke-width="1.5"/>
+<text x="543" y="113" class="m s">状態 A</text>
+<path d="M579 108C598 108 594 156 612 156" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="24" y="175" class="">通話 B</text>
+<path d="M84 167v6" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M90 163v14" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M96 159v22" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M102 164v12" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M108 161v18" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M114 166v8" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/>
+<path d="M126 170H152" fill="none" stroke="var(--axis)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="154" y="147" width="124" height="46" rx="7" fill="var(--fill)" stroke="var(--b)" stroke-width="1.5"/>
+<text x="216" y="168" class="m b">セッション</text>
+<text x="216" y="185" class="m s">状態 B</text>
+<path d="M279 170H338" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="388" y="175" class="">通話 B</text>
+<path d="M448 167v6" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M454 163v14" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M460 159v22" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M466 164v12" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M472 161v18" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/><path d="M478 166v8" stroke="var(--b)" stroke-width="3" stroke-linecap="round"/>
+<path d="M490 170H506" fill="none" stroke="var(--axis)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="508" y="155" width="70" height="30" rx="7" fill="var(--fill)" stroke="var(--b)" stroke-width="1.5"/>
+<text x="543" y="175" class="m s">状態 B</text>
+<path d="M579 170C598 170 594 170 612 170" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="24" y="237" class="">通話 C</text>
+<path d="M84 229v6" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M90 225v14" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M96 221v22" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M102 226v12" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M108 223v18" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M114 228v8" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/>
+<path d="M126 232H152" fill="none" stroke="var(--axis)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="154" y="209" width="124" height="46" rx="7" fill="var(--fill)" stroke="var(--c)" stroke-width="1.5"/>
+<text x="216" y="230" class="m b">セッション</text>
+<text x="216" y="247" class="m s">状態 C</text>
+<path d="M279 232H338" fill="none" stroke="var(--c)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="388" y="237" class="">通話 C</text>
+<path d="M448 229v6" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M454 225v14" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M460 221v22" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M466 226v12" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M472 223v18" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/><path d="M478 228v8" stroke="var(--c)" stroke-width="3" stroke-linecap="round"/>
+<path d="M490 232H506" fill="none" stroke="var(--axis)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="508" y="217" width="70" height="30" rx="7" fill="var(--fill)" stroke="var(--c)" stroke-width="1.5"/>
+<text x="543" y="237" class="m s">状態 C</text>
+<path d="M579 232C598 232 594 184 612 184" fill="none" stroke="var(--c)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="613" y="132" width="100" height="76" rx="7" fill="var(--fill)" stroke="var(--ink)" stroke-width="1.5"/>
+<text x="663" y="175" class="m b">セッション</text>
+<path d="M714 156H742" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M714 170H742" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M714 184H742" fill="none" stroke="var(--c)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

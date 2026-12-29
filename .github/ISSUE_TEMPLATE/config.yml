@@ -1,0 +1,9 @@
+blank_issues_enabled: true
+# GitHub adds the link for reporting a vulnerability.
+contact_links:
+  - name: Question or idea
+    url: https://github.com/ynishimura/koetaba/discussions
+    about: Ask how to do something, or talk an idea over first.
+  - name: Silero model accuracy
+    url: https://github.com/snakers4/silero-vad/discussions
+    about: Koetaba runs the model unchanged. Ask about wrong detections here.

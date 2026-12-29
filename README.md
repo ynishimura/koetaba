@@ -1,0 +1,232 @@
+<div align="center" markdown>
+
+# ![Koetaba · 声束](docs/assets/banner.svg)
+
+**Silero voice activity detection for many concurrent calls on one CPU session.**<br>
+Use it from Rust, async Python or [Pipecat](https://github.com/pipecat-ai/pipecat).
+Try the experimental [Go and LiveKit](#go-and-livekit) integrations.
+
+**[Source alpha](#install)** · [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-23805a)](#compatibility)
+[![MIT license](https://img.shields.io/badge/license-MIT-23805a)](LICENSE)
+
+[日本語](README.ja.md) · [Documentation](docs/guide.md) · [Install](#install) · [Quick start](#quick-start) · [Benchmarks](docs/benchmarks.md) · [Changelog](CHANGELOG.md)
+
+</div>
+
+Koetaba (こえたば, “a bundle of voices”) batches audio from concurrent calls
+into a single ONNX Runtime session. In a one-hour replay of 128 calls with
+the original Silero model, it used 56.5% less server CPU time and 76.4%
+less peak memory than Pipecat's own Silero analyzer, and it detected the
+same speech.
+
+![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 4.2 cores, Koetaba 1.8. Peak memory: 2,832 MiB and 668 MiB. Reply time at the 99th percentile: 8.0 ms and 7.4 ms.](docs/assets/results.svg)
+
+[Read the results and their limits](docs/benchmarks.md). Koetaba is alpha
+software. The API can change in minor releases before 1.0.
+
+## How it works
+
+![Pipecat's analyzer runs one session per call. Koetaba runs one session for all calls and keeps a separate state for each.](docs/assets/overview.svg)
+
+Each call keeps its own audio history and model state, so its scores match a
+call that runs alone. A Rust thread collects waiting windows from up to eight
+calls and scores them in one inference.
+[See how a batch forms](docs/how-it-works.md).
+
+### Optional matrix model
+
+If scoring takes up much of your CPU time, you can
+[convert Silero v6.2.3 offline](docs/models.md#optional-matrix-model)
+and pass the checked file to `VadPool(model_path="matrix.onnx")`.
+The original model stays the default. In an
+[eight-stream Pipecat test](docs/benchmarks.md#matrix-model-on-eight-streams)
+on an Apple M2 Max, switching models within Koetaba reduced process CPU time
+in seven of eight pairs with no batch wait. The median reduction was 11.7%.
+Check scores and timing on your target CPU.
+
+## When to use it
+
+Use Koetaba when one server process handles dozens of simultaneous calls and
+runs Silero on the CPU for each of them.
+
+Look elsewhere when you have
+
+- a handful of calls. Sharing a session saves little, and waiting for a
+  batch can add latency.
+- audio that you cannot resample to 16 kHz mono PCM16LE.
+- a GPU to run the model on. Koetaba uses the CPU only.
+- a need for turn detection, diarization or transcription. Koetaba returns
+  speech probabilities, or Pipecat speech states through its adapter.
+
+| Alternative | How it differs |
+| --- | --- |
+| [silero-vad](https://github.com/snakers4/silero-vad) | The model's own Python package. Simplest for files or a few streams. It depends on PyTorch, and you manage state and batching. |
+| Pipecat's `SileroVADAnalyzer` | Built into Pipecat, with one ONNX Runtime session per call. |
+| [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | A small classic detector without a neural model. Yes or no per 10, 20 or 30 ms frame, at 8 to 48 kHz. |
+
+## Install
+
+**Koetaba is a source alpha.** Packages on PyPI and crates.io are pending.
+With Rust 1.92+ and [uv](https://docs.astral.sh/uv/), build the Python adapter
+and use the locked Pipecat environment in a POSIX shell.
+
+```sh
+git clone https://github.com/ynishimura/koetaba.git
+cd koetaba
+./scripts/build-python
+export PYTHONPATH="$PWD/bindings/python/python"
+. benchmarks/pipecat/.venv/bin/activate
+```
+
+For an isolated install, [build and test a local wheel](examples/pipecat/README.md#test-a-wheel-built-from-source).
+For Rust, run `cargo test --locked -p koetaba`. For inference, see
+[the runtime and model guide](docs/models.md).
+
+Check the installation with generated silence. No microphone, API key or
+audio file is needed. Add `--model silero_vad.onnx` when running without Pipecat.
+
+```console
+$ python -m koetaba
+OK  2 windows on two streams, silence score 0.001670
+```
+
+## Quick start
+
+### Pipecat
+
+Share one pool and give every call its own analyzer.
+
+```python
+import asyncio
+from koetaba import VadPool
+
+async def main():
+    with VadPool() as pool:
+        calls = [pool.analyzer() for _ in range(2)]
+        states = await asyncio.gather(*(c.analyze_audio(bytes(1024)) for c in calls))
+        print([state.name for state in states])  # ['QUIET', 'QUIET']
+        await asyncio.gather(*(c.cleanup() for c in calls))
+
+asyncio.run(main())
+```
+
+In a pipeline, pass `pool.analyzer()` wherever you passed
+`SileroVADAnalyzer()`. On reconnect, keep the pool and create a fresh
+analyzer so the new call starts with an empty history.
+See the [Pipecat guide](docs/guide.md#pipecat) and a
+[before and after app](examples/pipecat/README.md).
+After `QueueFull` or `InferenceError`, check `analyzer.closed` before
+[retrying a chunk](docs/guide.md#errors).
+
+### Python without a framework
+
+```python
+import asyncio
+from koetaba import VadPool
+
+async def main():
+    with VadPool(model_path="silero_vad.onnx") as pool:
+        a, b = pool.stream(), pool.stream()
+        print(await asyncio.gather(a.score(bytes(1024)), b.score(bytes(1024))))
+
+asyncio.run(main())
+```
+
+Pass exactly 32 ms per window (512 samples, 1,024 bytes). Your application
+buffers partial audio and turns probabilities into speech events. The
+[LiveKit example](examples/livekit/README.md) shows both for room tracks.
+
+### Rust
+
+```rust,no_run
+use koetaba::{Worker, WorkerConfig};
+use std::sync::mpsc;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let (tx, rx) = mpsc::channel();
+    let config = WorkerConfig::new("libonnxruntime.so", "silero_vad.onnx");
+    let worker = Worker::new(config, move |batch| {
+        let _ = tx.send(batch); // runs on the inference thread
+    })?;
+    let call = worker.open();
+    call.submit(42, &[0; 1024])?; // your token for this window
+    worker.close()?; // finish accepted work
+
+    for batch in rx {
+        for (token, score) in batch.tokens.into_iter().zip(batch.scores?) {
+            println!("window {token}: {score}");
+        }
+    }
+    Ok(())
+}
+```
+
+[`PcmFramer`](src/framing.rs) turns packets of any size into windows.
+
+## Go and LiveKit
+
+- The experimental [Go SDK](bindings/go/README.md) builds with Go and cgo.
+  Use a prebuilt library at runtime without installing Rust. The
+  [Go example](examples/go/README.md#feed-short-frames-from-an-rtc-track)
+  accepts 10 ms and 20 ms PCM packets per track.
+- Forward Opus packets from your existing LiveKit room to the
+  [Go adapter](integrations/livekit-go/README.md), or try the
+  [standalone subscriber](examples/livekit-go/README.md).
+  When the same RTP source resumes, `track.ResetAudio()` resets the Opus
+  decoder in place and discards stale scores. If a new source reuses the
+  track, stop the old reader before calling
+  [`track.Reset()`](integrations/livekit-go/README.md#loss-pauses-and-reconnects).
+  The [local room check](examples/livekit-go/LOOPBACK.md) covers signaling
+  recovery, missing packets and resuming after silence with Opus DTX.
+- Install the optional [LiveKit Agents plugin](examples/livekit-agents/README.md)
+  in a Python `AgentSession`. Jobs in separate processes on one host can use
+  [one shared worker](examples/shared-worker/README.md) over a Unix socket.
+  Use `KoetabaVAD.silero_defaults(pool)` to try LiveKit Silero's speech
+  and silence thresholds and durations.
+
+## Compatibility
+
+| | Supported |
+| --- | --- |
+| Audio | 16 kHz mono PCM16LE |
+| Python | CPython 3.11 or newer. The `pipecat` extra covers 3.11 to 3.14. |
+| Rust | 1.92 or newer |
+| Pipecat | 1.13 to 1.19 |
+| ONNX Runtime | 1.24 or newer |
+| Wheel build targets | Linux x86_64 and ARM64 (glibc 2.28), macOS on Apple silicon, Windows x86_64 and ARM64 |
+
+- Alpine Linux, Intel Macs, PyPy and free-threaded Python have no wheels.
+- The ONNX Runtime wheel for macOS requires macOS 14.
+- The Rust crate requires exactly `ort` 2.0.0-rc.15. Cargo allows one version
+  of `ort` per build, so it cannot join an application that uses another.
+- One process can load one ONNX Runtime library.
+
+The [platform checks](QUALITY.md#platform-checks) list what was tested and how.
+
+## Documentation
+
+See the [roadmap](PRODUCT_QUALITY_ROADMAP.md) for open questions and verification plans.
+
+| | |
+| --- | --- |
+| [Run Koetaba in a service](docs/guide.md) | Stream lifecycle, Pipecat, errors and monitoring |
+| [Prometheus and OpenTelemetry](docs/metrics.md) | Python, Rust and Go metrics, shared Python latency histograms, [Grafana dashboard](examples/observability/grafana.json) and alerts |
+| [Choose settings](docs/tuning.md) | Calls per process and batch wait, with measured values |
+| [Runtime and model](docs/models.md) | Downloads, checksums and telemetry |
+| [Python API](docs/api.md) and [Rust API](src/lib.rs) | Every public name |
+| [How it works](docs/how-it-works.md) | Batching, state and delivery |
+| [Questions and answers](docs/faq.md) | Accuracy, 8 kHz audio, privacy and limits |
+| [Benchmark results](docs/benchmarks.md) | Data, method and limits |
+
+Examples cover [Pipecat](examples/pipecat/README.md), [LiveKit](examples/livekit/README.md),
+[Rust](examples/pcm.rs) and [Go](examples/go/README.md).
+
+To take part, see [contributing](CONTRIBUTING.md), [support](CONTRIBUTING.md#support)
+and [security](SECURITY.md).
+
+## License
+
+Koetaba is available under the [MIT License](LICENSE). It does not bundle
+Pipecat, ONNX Runtime or the Silero model, which keep their own licenses.
+Koetaba is an independent project. It is not affiliated with or endorsed by
+Silero, Pipecat, LiveKit or Microsoft.

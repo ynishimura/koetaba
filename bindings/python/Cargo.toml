@@ -1,0 +1,21 @@
+[package]
+name = "koetaba-python"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+publish = false
+description = "Python interface to Koetaba's shared Silero inference worker"
+repository = "https://github.com/ynishimura/koetaba"
+include = [
+    "/src/*.rs", "/Cargo.toml", "/LICENSE", "/THIRD-PARTY-LICENSES.txt", "/README.md", "/pyproject.toml",
+    "/python/koetaba/*.py", "/python/koetaba/*.pyi", "/python/koetaba/py.typed",
+]
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+koetaba = { path = "../.." }
+pyo3 = { version = "=0.30.1", features = ["extension-module", "abi3-py311"] }
