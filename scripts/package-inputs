@@ -28,6 +28,8 @@ bindings/python/python/koetaba/_benchmark/server.py
 bindings/python/python/koetaba/_benchmark/summary.py
 bindings/python/python/koetaba/_benchmark/traffic.py
 bindings/python/python/koetaba/_doctor.py
+bindings/python/python/koetaba/_pool.py
+bindings/python/python/koetaba/_wire.py
 bindings/python/python/koetaba/metrics.py
 bindings/python/python/koetaba/otel.py
 bindings/python/python/koetaba/pipecat.py

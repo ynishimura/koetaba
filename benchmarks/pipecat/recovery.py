@@ -11,6 +11,7 @@ import os
 import platform
 import resource
 import signal
+import socket
 import sys
 import threading
 import time
@@ -156,7 +157,7 @@ class Routing(unittest.IsolatedAsyncioTestCase):
 
                 async def analyze_until_the_loss(audio):
                     if next(packets) == len(self.pcm) // CHUNK // 2:
-                        call._analyzer._stream._writer.transport.abort()
+                        call._analyzer._stream._socket.shutdown(socket.SHUT_RDWR)
                     return await analyze(audio)
 
                 call.analyze_audio = analyze_until_the_loss

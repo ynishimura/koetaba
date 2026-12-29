@@ -1,0 +1,80 @@
+[
+  {
+    "input": "83d8257b082c0e4e59ee54551267e73e7a97e72fac41326ad4503139423671e2",
+    "model_input": "a0bc3c2bccbcf7d8fe3245fb139c485db3aa00184fbb18649f7a23892745ced3",
+    "windows": 170,
+    "separate_resamplers": {
+      "max_score_difference": 0.0036371767749449058,
+      "scores_within_tolerance": false,
+      "state_disagreements": 0,
+      "transitions": [
+        [
+          "START_OF_SPEECH",
+          22016
+        ],
+        [
+          "END_OF_SPEECH",
+          74752
+        ]
+      ],
+      "same_transitions": true,
+      "same_durations": true
+    },
+    "same_pcm": {
+      "max_score_difference": 0.0,
+      "scores_within_tolerance": true,
+      "state_disagreements": 0,
+      "transitions": [
+        [
+          "START_OF_SPEECH",
+          22016
+        ],
+        [
+          "END_OF_SPEECH",
+          74752
+        ]
+      ],
+      "same_transitions": true,
+      "same_durations": true
+    }
+  },
+  {
+    "input": "522e7cf8adf97016d52796dbd7ef6c7ebae6b6ae0abb059b4c87269f917f49d3",
+    "model_input": "3f322633a5af0576e431e3258b26720c55b2c6ec63fbfc4a0c0b620f16be61ec",
+    "windows": 170,
+    "separate_resamplers": {
+      "max_score_difference": 0.0,
+      "scores_within_tolerance": true,
+      "state_disagreements": 0,
+      "transitions": [
+        [
+          "START_OF_SPEECH",
+          22016
+        ],
+        [
+          "END_OF_SPEECH",
+          75264
+        ]
+      ],
+      "same_transitions": true,
+      "same_durations": true
+    },
+    "same_pcm": {
+      "max_score_difference": 0.0,
+      "scores_within_tolerance": true,
+      "state_disagreements": 0,
+      "transitions": [
+        [
+          "START_OF_SPEECH",
+          22016
+        ],
+        [
+          "END_OF_SPEECH",
+          75264
+        ]
+      ],
+      "same_transitions": true,
+      "same_durations": true
+    }
+  }
+]

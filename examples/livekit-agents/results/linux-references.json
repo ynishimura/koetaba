@@ -1,0 +1,29 @@
+{
+  "stock": {
+    "source_sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "matrix_sha256": "cf42aad2cd968fd7f621429ecfb18a87a0dd943c3b1616cb8100685368b11ef0",
+    "tracks": 64,
+    "windows_checked": 66560,
+    "max_score_delta": 0,
+    "decisions_match": true,
+    "preload": "0"
+  },
+  "builtin-default": {
+    "source_sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "matrix_sha256": "cf42aad2cd968fd7f621429ecfb18a87a0dd943c3b1616cb8100685368b11ef0",
+    "tracks": 64,
+    "windows_checked": 66560,
+    "max_score_delta": 0,
+    "decisions_match": true,
+    "preload": "unset"
+  },
+  "builtin-off": {
+    "source_sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "matrix_sha256": "cf42aad2cd968fd7f621429ecfb18a87a0dd943c3b1616cb8100685368b11ef0",
+    "tracks": 64,
+    "windows_checked": 66560,
+    "max_score_delta": 0,
+    "decisions_match": true,
+    "preload": "0"
+  }
+}

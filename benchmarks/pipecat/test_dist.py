@@ -105,6 +105,8 @@ class Distribution(unittest.TestCase):
                 "_benchmark/summary.py",
                 "_benchmark/traffic.py",
                 "_doctor.py",
+                "_pool.py",
+                "_wire.py",
                 "__init__.pyi",
                 "metrics.py",
                 "otel.py",
@@ -141,6 +143,8 @@ class Distribution(unittest.TestCase):
             with self.subTest(home=home), self.assertRaisesRegex(ValueError, "home"):
                 check(files | {"koetaba/_native.abi3.so": home + b".cargo"})
         for name in (
+            "koetaba/_pool.py",
+            "koetaba/_wire.py",
             "koetaba/pipecat.py",
             "koetaba/otel.py",
             f"{info}/sboms/koetaba-python.cyclonedx.json",

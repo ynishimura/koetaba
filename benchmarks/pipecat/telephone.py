@@ -156,10 +156,13 @@ class Telephone(unittest.IsolatedAsyncioTestCase):
             async with serve(path, pool):
                 call = RemotePool(path, sample_rate=8000).stream()
                 expected = await score(pool.stream(), noise(3, 8000))
-                for a, b in zip(
-                    await score(call, noise(3, 8000)), expected, strict=True
-                ):
-                    self.assertAlmostEqual(a, b, delta=1e-6)
+                for segment in range(2):
+                    if segment:
+                        await call.reset()
+                    for a, b in zip(
+                        await score(call, noise(3, 8000)), expected, strict=True
+                    ):
+                        self.assertAlmostEqual(a, b, delta=1e-6)
                 await call.aclose()
                 with self.assertRaisesRegex(IncompatibleWorker, "16000 Hz"):
                     await RemotePool(path).stream().score(bytes(1024))

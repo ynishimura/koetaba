@@ -17,6 +17,24 @@ Koetaba は、同時に進む複数の通話の音声をまとめて 1 つの ON
 
 ![128 通話を 1 時間処理したときのサーバー負荷。平均 CPU 使用量は Pipecat 標準が 4.2 コア、Koetaba が 1.8 コア。ピークメモリは 2,832 MiB と 668 MiB。応答時間の 99 パーセンタイルは 8.0 ms と 7.4 ms](docs/assets/results-ja.svg)
 
+**LiveKit Agents ではジョブごとにプロセスを分けたまま**、[親のイベントループ上のワーカー](examples/livekit-agents/EQUAL.md#use-the-shared-worker)で SDK 内蔵の Silero を共有できます。通話ごとに履歴を分け、1 通話目からすべての推論を Unix ソケット経由でワーカーに送ります。
+
+[内蔵 Silero との Linux 比較](examples/livekit-agents/STREAMING.md)では、親、ジョブ、forkserver、リソーストラッカーを集計しました。VAD 専用に双方でモデル先読みを無効にし、ヒープの返却処理は入れていません。
+uvloop を使った 4.16 秒の試験で、2・4・8・16・32・64 通話では実行順を入れ替えても CPU 時間とピーク PSS がともに減りました。64 通話の削減量は中央値で **CPU 時間が 18.6%、ピーク PSS が 143 MiB** でした。長時間の収容能力はこの試験からは推定できません。
+
+[長い発話がある 1 通話](examples/livekit-agents/STREAMING.md#one-long-turn-in-one-job)では、標準の asyncio と 1 vCPU を使い、途中でリセットせずに 24.96 秒ずつ測りました。4 組の中央値で CPU 時間が 11.9%、ピーク PSS が 0.82 MiB 減り、両方が減ったのは 4 組中 3 組でした。両側とも発話終了時の音声を後続処理用に保持した別の 2 組でも両方が減りました。
+
+[1 通話で短い発話を 6 回繰り返した試験](examples/livekit-agents/SHORT.md)では、更新後の共有ワーカーを 1 vCPU で 24.96 秒ずつ測りました。4 組の中央値で **CPU 時間が 8.0%、ピーク PSS が 123.5 KiB 減少**しました。ピーク PSS は 4 組すべてで、CPU 時間は 3 組で減りました。イベント遅延の p99 の中央値は 8.57 ms から 8.37 ms になりました。
+メモリ差は約 257 MiB のうち 0.05% 程度です。8 vCPU と uvloop で短い発話を 3 回繰り返すと、両方が減ったのは 4 組中 1 組でした。サーバーの容量を決める際には実際の負荷でも確認してください。
+
+以前の比較では[共有スレッド](examples/livekit-agents/SMALL.md)、[明示的な区切り](examples/livekit-agents/EQUAL.md)、[ヒープ返却](examples/livekit-agents/FIRST.md)の影響も測りました。リセットすると発話履歴を失うので、実際に区切りが必要なときだけ使ってください。
+
+障害の影響を分離したい場合は [専用プロセス](examples/livekit-agents/SHARED_SDK.md)も使えます。
+Linux の 64 ジョブの短時間試験で、双方とも uvloop と SDK 標準の先読みを使った場合、内蔵版に比べて 4 組すべてで CPU 時間とメモリが減りました。削減率の中央値は CPU 時間が 16.2%、ピーク PSS が 1.40% です。標準の asyncio では 4 組中 3 組で両方が減りました。
+uvloop と標準の先読みで各 62.4 秒に延ばした 3 組では、CPU 時間が中央値で 12.9%、ピーク PSS が 0.35% 減りました。CPU 時間のばらつきが大きく、1 組ではピーク PSS が増えました。[全試行の結果と遅延](examples/livekit-agents/SHARED_SDK.md#measurement)も確認できます。
+
+公式 Silero プラグインとの比較では、別の [Linux 試験](examples/livekit-agents/LINUX.md)で ONNX ワーカーの共有により 64 ジョブのピーク PSS が約 40% 減りました。再測定では p99 が目標の 20 ms を超えた回もあります。[ジョブ内で推論した場合](examples/livekit-agents/MATCHED.md)と [macOS の測定結果](examples/livekit-agents/JOBS.md)もあります。
+
 [結果と制約](docs/benchmarks.md)（英語）も確認してください。Koetaba はアルファ版です。1.0 までは、マイナーバージョンの更新で API が変わることがあります。
 内容に差がある場合は[英語版](README.md)を優先してください。
 
@@ -36,7 +54,7 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 
 ## 向いている用途
 
-1 つのサーバープロセスで数十以上の通話を同時に扱い、通話ごとに Silero を CPU で動かしている場合に向いています。
+1 プロセスで数十以上の通話の Silero 推論を行う場合や、同じホストで複数のエージェントがプロセスごとにモデルを読み込む場合に向いています。
 
 次の場合は、ほかの方法を検討してください。
 
@@ -137,8 +155,9 @@ asyncio.run(main())
   同じ RTP 送信元が復帰したら、`track.ResetAudio()` で Opus デコーダーをそのまま初期化し、古い判定結果を破棄します。別の送信元がトラックを引き継ぐ場合は、以前の読み取り処理を止めてから [`track.Reset()`](integrations/livekit-go/README.md#loss-pauses-and-reconnects) を呼びます。
   [ローカルルームでの接続試験](examples/livekit-go/LOOPBACK.md)では、シグナリング再接続、パケット欠落、Opus DTX 有効時の無音からの復帰を確認できます。
 - [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は Python 3.13 の `AgentSession` で使えます。リポジトリ直下で `python -m pip install './examples/livekit-agents[silero]'` を実行し、`python -m livekit.plugins.koetaba` で認証情報なしで動作を確認できます。
-  同じホストで別プロセスのジョブを実行するときは、Unix ソケット経由で[推論ワーカーを共有](docs/shared-worker.md)できます。
-  `KoetabaVAD.silero_defaults(pool)` で、発話と無音の判定に LiveKit の Silero と同じしきい値と継続時間を指定できます。
+  別プロセスのジョブで共有する場合は、このソースから両方の wheel をビルドし、非公開のディレクトリを用意して `koetaba serve ~/.koetaba/vad.sock --livekit` を起動します。各ジョブでは [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs) を使います。
+  `shared` と `silero_defaults` は既定で公式プラグインの発話判定に合わせます。Agents 1.9.7 の内蔵 VAD に合わせる場合は `policy="builtin"` を指定します。
+  1 ジョブ 1 通話なら、別ワーカーが不要な [`KoetabaVAD.inline(on_error=failed)`](examples/livekit-agents/README.md#reuse-the-bundled-model) も使えます。導入前にイベントループの遅延を確認してください。
 
 ## 運用で守ること
 
@@ -178,7 +197,7 @@ Python の `VadPool` を使う場合は、次の点に注意してください�
 | [運用ガイド](docs/guide.md) | ストリームの扱い、Pipecat への組み込み、例外、監視 |
 | [Prometheus・OpenTelemetry 連携](docs/metrics.md) | Python・Rust・Go の監視、Python でのヒストグラム共有、[Grafana ダッシュボード](examples/observability/grafana.json)、アラート |
 | [設定の選び方](docs/tuning.md) | 1 プロセスあたりの通話数とバッチの待ち時間 |
-| [プロセス間でワーカーを共有する](docs/shared-worker.md) | 同じホストの全プロセスで 1 つのモデルを使う方法（0.1.1 以降） |
+| [プロセス間でワーカーを共有する](docs/shared-worker.md) | 同じホストの全プロセスで 1 つのモデルを使う方法（ソースからビルド） |
 | [モデルと実行ライブラリ](docs/models.md) | 入手方法、チェックサム、テレメトリー |
 | [Python API](docs/api.md)、[Rust API](src/lib.rs) | 公開している名前の一覧 |
 | [仕組み](docs/how-it-works.md) | バッチ処理、状態、結果の受け渡し |

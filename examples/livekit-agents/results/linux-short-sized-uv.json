@@ -1,0 +1,417 @@
+{
+  "plan": {
+    "schema": 1,
+    "streamed_input": true,
+    "calls": [
+      1
+    ],
+    "cpus": 8,
+    "rounds": 2,
+    "loops": 3,
+    "warm": 8,
+    "rate": 16000,
+    "uvloop": [],
+    "single": [],
+    "tune_wait": false,
+    "tune_affinity": false,
+    "inline": false,
+    "shared_sdk": false,
+    "parent_sdk": false,
+    "loop_sdk": true,
+    "trim": "off",
+    "flush_between": false,
+    "turn": "short",
+    "matrix_sha256": null,
+    "native_sha256": null,
+    "job_uvloop": true,
+    "deployment": false,
+    "preload": "0",
+    "arms": {
+      "D": [
+        "D"
+      ],
+      "E": [
+        "E"
+      ],
+      "F": [
+        "F"
+      ],
+      "G": [
+        "G"
+      ],
+      "H": [
+        "H"
+      ],
+      "S": [
+        "C",
+        "--policy",
+        "builtin"
+      ],
+      "A": [
+        "A"
+      ],
+      "B": [
+        "B"
+      ],
+      "C": [
+        "C"
+      ],
+      "U": [
+        "C",
+        "--uvloop"
+      ],
+      "V": [
+        "C",
+        "--policy",
+        "builtin",
+        "--uvloop"
+      ],
+      "T": [
+        "C",
+        "--batch",
+        "1"
+      ],
+      "W": [
+        "C",
+        "--wait-us",
+        "2000"
+      ],
+      "P": [
+        "C",
+        "--reserve-worker"
+      ],
+      "N": [
+        "C",
+        "--policy",
+        "builtin",
+        "--wait-us",
+        "1800"
+      ],
+      "X": [
+        "C",
+        "--policy",
+        "builtin",
+        "--reserve-worker",
+        "--uvloop",
+        "--wait-us",
+        "1800"
+      ]
+    },
+    "p99_ms": 20,
+    "publisher_p99_ms": 20
+  },
+  "rounds": [
+    {
+      "calls": 1,
+      "round": 0,
+      "order": "DH",
+      "rows": {
+        "D": {
+          "arm": "D",
+          "policy": "builtin",
+          "uvloop": null,
+          "job_uvloop": "0.24.0",
+          "matrix_sha256": null,
+          "native_sha256": null,
+          "calls": 1,
+          "windows": 390,
+          "flush_windows": [],
+          "turn": "short",
+          "retained_bytes": 0,
+          "batch": 8,
+          "wait_us": 0,
+          "startup_s": 3.291993150000053,
+          "processes": 4,
+          "owner": true,
+          "trim": "off",
+          "reserve_worker": false,
+          "cpu_s": 0.9,
+          "job_cpu_s": 0.9,
+          "worker_cpu_s": 0.0,
+          "peak_pss_kib": 265069,
+          "peak_rss_kib": 428352,
+          "worker": null,
+          "events_ms": {
+            "n": 390,
+            "p50": 3.3322,
+            "p95": 6.1894,
+            "p99": 11.7683,
+            "p99.9": 59.4908,
+            "max": 59.4908,
+            "over_20": 3
+          },
+          "publisher_ms": {
+            "n": 1248,
+            "p50": 2.506,
+            "p95": 5.0657,
+            "p99": 6.4395,
+            "p99.9": 29.0034,
+            "max": 29.7285,
+            "over_20": 3
+          },
+          "inference_ms": {
+            "n": 390,
+            "p50": 0.7053,
+            "p95": 1.782,
+            "p99": 4.2479,
+            "p99.9": 29.7671,
+            "max": 29.7671,
+            "over_20": 2
+          },
+          "sha256": "321b5e2d64ebcc6cd07ab5b94eec9e08c43ac4e7210768b596e02face3b9eace",
+          "initial_pss_kib": 264761
+        },
+        "H": {
+          "arm": "H",
+          "policy": "builtin",
+          "uvloop": null,
+          "job_uvloop": "0.24.0",
+          "matrix_sha256": null,
+          "native_sha256": null,
+          "calls": 1,
+          "windows": 390,
+          "flush_windows": [],
+          "turn": "short",
+          "retained_bytes": 0,
+          "batch": 1,
+          "wait_us": 0,
+          "startup_s": 4.553208304999998,
+          "processes": 4,
+          "owner": true,
+          "trim": "off",
+          "reserve_worker": false,
+          "cpu_s": 0.7500000000000001,
+          "job_cpu_s": 0.57,
+          "worker_cpu_s": 0.18000000000000016,
+          "peak_pss_kib": 265050,
+          "peak_rss_kib": 426976,
+          "worker": {
+            "succeeded": 430,
+            "errors": 0,
+            "model_cpu_ns": 103244549,
+            "connections": 1,
+            "resets": 0,
+            "active_streams": 1
+          },
+          "events_ms": {
+            "n": 390,
+            "p50": 3.5695,
+            "p95": 5.8672,
+            "p99": 6.6569,
+            "p99.9": 7.4178,
+            "max": 7.4178,
+            "over_20": 0
+          },
+          "publisher_ms": {
+            "n": 1248,
+            "p50": 2.6798,
+            "p95": 4.8976,
+            "p99": 5.8069,
+            "p99.9": 18.355,
+            "max": 19.4548,
+            "over_20": 0
+          },
+          "inference_ms": {
+            "n": 390,
+            "p50": 0.5714,
+            "p95": 1.1921,
+            "p99": 1.8042,
+            "p99.9": 2.2333,
+            "max": 2.2333,
+            "over_20": 0
+          },
+          "sha256": "76ac2ee2a5564e30e88ef58c4516890dd58484a8207e6f4649c8d411fb80ab33",
+          "initial_pss_kib": 264826
+        }
+      },
+      "comparisons": {
+        "loop_sdk_vs_builtin": {
+          "eligible": true,
+          "cpu_saved_pct": 16.666666666666675,
+          "pss_saved_pct": 0.007167944950181582,
+          "flag_errors": 0,
+          "jobs_with_shifted_events": 0,
+          "jobs_with_duration_changes": 0,
+          "jobs_with_audio_changes": 0,
+          "max_score_delta": 0.0
+        }
+      },
+      "input_sha256": "580c4b90c822c0e7c0126fc6a478a9004da5257cced6df5ef350b2153aba9eb5"
+    },
+    {
+      "calls": 1,
+      "round": 1,
+      "order": "HD",
+      "rows": {
+        "H": {
+          "arm": "H",
+          "policy": "builtin",
+          "uvloop": null,
+          "job_uvloop": "0.24.0",
+          "matrix_sha256": null,
+          "native_sha256": null,
+          "calls": 1,
+          "windows": 390,
+          "flush_windows": [],
+          "turn": "short",
+          "retained_bytes": 0,
+          "batch": 1,
+          "wait_us": 0,
+          "startup_s": 3.2077420070000926,
+          "processes": 4,
+          "owner": true,
+          "trim": "off",
+          "reserve_worker": false,
+          "cpu_s": 0.7,
+          "job_cpu_s": 0.53,
+          "worker_cpu_s": 0.16999999999999993,
+          "peak_pss_kib": 265094,
+          "peak_rss_kib": 426992,
+          "worker": {
+            "succeeded": 430,
+            "errors": 0,
+            "model_cpu_ns": 101522469,
+            "connections": 1,
+            "resets": 0,
+            "active_streams": 1
+          },
+          "events_ms": {
+            "n": 390,
+            "p50": 3.5772,
+            "p95": 5.8697,
+            "p99": 7.0912,
+            "p99.9": 28.4178,
+            "max": 28.4178,
+            "over_20": 1
+          },
+          "publisher_ms": {
+            "n": 1248,
+            "p50": 2.6293,
+            "p95": 4.9581,
+            "p99": 5.8208,
+            "p99.9": 12.1478,
+            "max": 21.1764,
+            "over_20": 1
+          },
+          "inference_ms": {
+            "n": 390,
+            "p50": 0.5967,
+            "p95": 1.0695,
+            "p99": 1.9913,
+            "p99.9": 3.8006,
+            "max": 3.8006,
+            "over_20": 0
+          },
+          "sha256": "b3711309d30d94f396e48c46236f7978b9949c2cdd4d47d78324a3fccc1d604f",
+          "initial_pss_kib": 264870
+        },
+        "D": {
+          "arm": "D",
+          "policy": "builtin",
+          "uvloop": null,
+          "job_uvloop": "0.24.0",
+          "matrix_sha256": null,
+          "native_sha256": null,
+          "calls": 1,
+          "windows": 390,
+          "flush_windows": [],
+          "turn": "short",
+          "retained_bytes": 0,
+          "batch": 8,
+          "wait_us": 0,
+          "startup_s": 1.676289403999931,
+          "processes": 4,
+          "owner": true,
+          "trim": "off",
+          "reserve_worker": false,
+          "cpu_s": 0.77,
+          "job_cpu_s": 0.77,
+          "worker_cpu_s": 0.0,
+          "peak_pss_kib": 265072,
+          "peak_rss_kib": 428440,
+          "worker": null,
+          "events_ms": {
+            "n": 390,
+            "p50": 3.3959,
+            "p95": 5.6288,
+            "p99": 7.758,
+            "p99.9": 25.5219,
+            "max": 25.5219,
+            "over_20": 1
+          },
+          "publisher_ms": {
+            "n": 1248,
+            "p50": 2.4552,
+            "p95": 4.9395,
+            "p99": 5.9708,
+            "p99.9": 34.4855,
+            "max": 43.8483,
+            "over_20": 3
+          },
+          "inference_ms": {
+            "n": 390,
+            "p50": 0.5963,
+            "p95": 1.2968,
+            "p99": 2.5693,
+            "p99.9": 13.6924,
+            "max": 13.6924,
+            "over_20": 0
+          },
+          "sha256": "e2fc1ce205a49072a0d40d9efc7a0b0296752dcf5043b64d30a105bcb605eacd",
+          "initial_pss_kib": 264721
+        }
+      },
+      "comparisons": {
+        "loop_sdk_vs_builtin": {
+          "eligible": true,
+          "cpu_saved_pct": 9.090909090909093,
+          "pss_saved_pct": -0.008299631798158735,
+          "flag_errors": 0,
+          "jobs_with_shifted_events": 0,
+          "jobs_with_duration_changes": 0,
+          "jobs_with_audio_changes": 0,
+          "max_score_delta": 0.0
+        }
+      },
+      "input_sha256": "580c4b90c822c0e7c0126fc6a478a9004da5257cced6df5ef350b2153aba9eb5"
+    }
+  ],
+  "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+      "koetaba/__init__.py": "f0c4821ea3caca4190ff70bc301b3a58daa3d68bb7edc0cb1926f96cf8b38266",
+      "koetaba/_pool.py": "bd1142332d4bd30a1dc0f2a2bb7702e4718bc9c59f501532a17e485aa3dec744",
+      "koetaba/_wire.py": "fec93497d58198265a505394ccfca096f363316579d4d424d821d482ffc025f0",
+      "koetaba/shared.py": "18e7f86accdfe7bd0f64393cfb2a95fbb46870b123993a735e063b0995bb2e7a",
+      "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+      "livekit/plugins/koetaba/vad.py": "7cc538f8ba2cdd1fa8e4f62d7ef0267cb0b0d6d98c27f00000db4093a5104aa5",
+      "livekit/plugins/koetaba/worker.py": "82bb4570bac6a2ef91e55332415c3d4944b58a9b24e1f3277d5ead1aa2064aad"
+    },
+    "versions": {
+      "koetaba": "0.1.0",
+      "koetaba-livekit-agents": "0.1.1",
+      "livekit": "1.3.0",
+      "livekit-agents": "1.9.7",
+      "livekit-plugins-silero": "1.9.7",
+      "livekit-local-inference": "0.3.2",
+      "onnxruntime": "1.32.0"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "script_sha256": "1ba37030b1e14831485ae98e36e56ec44385478cc4c48df2bd358e69c75714c9",
+    "cpus": 8,
+    "preload": "0",
+    "rate": 16000,
+    "warm_windows_per_call": 40,
+    "report_sha256": "052b010f58c8e5124715328364f145fd82a9ed0b95cc17692231c78fc824e5c4"
+  },
+  "paired": {
+    "1": {
+      "pairs": 2,
+      "eligible": 2,
+      "both_lower": 1,
+      "median_cpu_saved_pct": 12.878787878787884,
+      "median_pss_saved_pct": -0.0005658434239885768
+    }
+  }
+}

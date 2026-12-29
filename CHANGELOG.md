@@ -26,6 +26,35 @@ when changing its dependency range.
 
 ## Unreleased
 
+- Load the local ONNX pool only when requested. The LiveKit parent can
+  serve Silero without importing the job adapter or remote client.
+  Shared 16 kHz mono jobs score the packet buffer before wrapping it in
+  an audio frame. See [the short-turn replay](examples/livekit-agents/SHORT.md).
+
+- Transfer completed LiveKit speech audio to the end event and keep just
+  the 500 ms prefix for the next utterance. Shared 16 kHz mono streams
+  reuse the same PCM for scoring and inference events. The remote client
+  releases sent packets before waiting for the score, and SDK workers
+  read aligned PCM without changing the v1 wire format.
+
+- Reuse one response timer across remote requests. `await stream.reset()`
+  starts a new history with the next window on the same connection.
+  A hard flush on a shared LiveKit stream with `policy="builtin"` now
+  discards any active speech without a synthetic end event and restarts
+  the sample clock. See [the matched Linux trials](examples/livekit-agents/EQUAL.md).
+
+- Add [LoopSileroWorker](examples/livekit-agents/FIRST.md) to serve isolated
+  LiveKit jobs on the parent event loop. Shared streams using the builtin
+  policy collect metrics without a second event queue. Applications can
+  call `release_idle_pages()` after startup on glibc.
+
+- Offer a [shared thread for small LiveKit Agents deployments](examples/livekit-agents/SMALL.md)
+  with `SharedSileroWorker(path, in_process=True)`. Keep the job processes
+  separate. Load Koetaba's native pool extension only when needed.
+- Add a [Linux shared SDK worker](examples/livekit-agents/SHARED_SDK.md)
+  for LiveKit Agents. One process serves up to 64 calls with the SDK's
+  native Silero model. Use one persistent socket reader per remote
+  stream and handle fragmented replies without an asyncio stream buffer.
 - Add the `koetaba` command. `koetaba doctor` explains an installation that
   does not work and can print [JSON](docs/api.md#command-line).
 - Add `koetaba benchmark`, which [compares](docs/benchmarks.md#compare-on-your-machine)
@@ -55,6 +84,20 @@ when changing its dependency range.
 - Check the CPU, checksums and exact contents of every wheel and Go archive
   before a release, and add provenance to the Go archives. The release notes
   and files on GitHub now appear after all other uploads.
+- Add [LiveKit Agents process sharing](examples/livekit-agents/README.md#share-a-worker-across-jobs)
+  with `koetaba serve --livekit`, `KoetabaVAD.shared()` and a socket check
+  from a job environment without model dependencies.
+- Support `policy="builtin"` for the decision rules of the bundled Silero
+  VAD in LiveKit Agents 1.9.7. Keep the explicit plugin policy as the default.
+  Add optional `koetaba serve --uvloop` and a [Linux job comparison](examples/livekit-agents/LINUX.md).
+- Coalesce short 16 kHz mono packets before waking each AgentSession's
+  scoring task. Document the [VAD-only Linux setup](examples/livekit-agents/BUILTIN.md)
+  and its resource use against the bundled detector.
+- Add opt-in `KoetabaVAD.inline()` to reuse LiveKit's bundled model in
+  single-call jobs. Match its 500 ms prefix and 60 s speech buffer with
+  `policy="builtin"`. Check event PCM in [matched Linux trials](examples/livekit-agents/MATCHED.md).
+- Add a [Linux shared worker example](examples/livekit-agents/MATCHED.md#experimental-rust-worker)
+  that serves the same clients directly from Rust.
 
 ## LiveKit Agents plugin 0.1.1
 
