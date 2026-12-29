@@ -80,3 +80,24 @@ guide explains [each field](guide.md#monitor-a-pool).
 | `--model PATH` | Silero ONNX file. Needed without the `pipecat` extra. |
 | `--runtime PATH` | ONNX Runtime shared library. |
 | `--version` | Print the installed version. |
+
+From version 0.1.1, `koetaba` is also a command, and `koetaba doctor` explains
+an installation that does not work. It checks the packages, the runtime and
+the model, then scores silence in another process. It stays offline, installs
+nothing and prints no directory names, so you can paste its output in a report.
+
+```console
+$ koetaba doctor --runtime libonnxruntime.so
+failed    runtime        libonnxruntime.so is for Linux x86_64, not Linux arm64
+                         Run python -m pip install "onnxruntime>=1.24.3,<2", or pass --runtime
+```
+
+It accepts `--model` and `--runtime`. The exit status is 1 when a check fails.
+With `--json` it prints an object with `schema`, `ok` and `checks`. Each check
+has these fields.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `python`, `package`, `pipecat`, `prometheus`, `opentelemetry`, `runtime`, `model` or `inference` |
+| `status` | `ok`, `optional` for an extra that is not installed, `warning` for an unsupported one that this check did not need, `failed` or `skipped` |
+| `detail`, `fix` | Text for people. It can change between versions. |

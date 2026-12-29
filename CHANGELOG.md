@@ -24,6 +24,11 @@ Private modules such as `_native`, exception text, the experimental
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
 
+## Unreleased
+
+- Add the `koetaba` command. `koetaba doctor` explains an installation that
+  does not work and can print [JSON](docs/api.md#command-line).
+
 ## LiveKit Agents plugin 0.1.1
 
 - Package the optional [Python plugin](examples/livekit-agents/README.md)

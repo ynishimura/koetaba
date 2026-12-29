@@ -90,7 +90,7 @@ def check_pipecat_install(wheel):
         # also spawn Python children, so clear the source import path for all.
         together(
             partial(command, "env", "-u", "PYTHONPATH", python, "-E", BENCH / f"{check}.py")
-            for check in ("compatibility", "migration", "lifecycle")
+            for check in ("compatibility", "migration", "lifecycle", "doctor")
         )
 
 

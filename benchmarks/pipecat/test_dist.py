@@ -76,6 +76,7 @@ class Distribution(unittest.TestCase):
             for name in (
                 "__init__.py",
                 "__main__.py",
+                "_doctor.py",
                 "__init__.pyi",
                 "metrics.py",
                 "otel.py",
@@ -94,6 +95,7 @@ class Distribution(unittest.TestCase):
                 f"{info}/METADATA": self.metadata,
                 f"{info}/WHEEL": b"Tag: cp311-abi3-macosx_11_0_arm64\n",
                 f"{info}/RECORD": b"",
+                f"{info}/entry_points.txt": b"[console_scripts]",
                 f"{info}/sboms/koetaba-python.cyclonedx.json": b"{}",
             }
         )
