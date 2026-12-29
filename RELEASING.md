@@ -51,6 +51,15 @@ series that the example supports.
    is deployed. A `v*` tag cannot be moved or deleted. To fix a failed release,
    use the next version.
 
+## Recheck a published wheel
+
+Run [Verify PyPI installation](https://github.com/ynishimura/koetaba/actions/workflows/verify-pypi.yml)
+from `main` with an existing tag such as `v0.1.0`. This read-only workflow
+installs the exact version from PyPI with pip on five platforms and checks
+inference in a clean virtual environment. It cannot publish or move a tag.
+Pull requests editing either workflow test the current public package.
+On Windows ARM64 the check uses the model-only path described in the README.
+
 ## Supporting a new Pipecat release
 
 The adapter overrides Pipecat internals. Install the new release next to a

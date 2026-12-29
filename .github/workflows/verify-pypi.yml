@@ -1,0 +1,71 @@
+name: Verify PyPI installation
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Published version tag
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.1.0
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - '.github/workflows/verify-pypi.yml'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
+    steps:
+      # No checkout, project tool shims or local wheels on the consumer side.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install from PyPI and score generated silence
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          # Pull requests test the current public package. Releases must match exactly.
+          pin=""
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.+-]*$ ]] || exit 1
+            pin="==${RELEASE_TAG#v}"
+          fi
+          python -m venv .venv
+          py=.venv/bin/python
+          if [[ "$RUNNER_OS" == Windows ]]; then py=.venv/Scripts/python.exe; fi
+          packages=("koetaba[pipecat]$pin")
+          check=(-m koetaba)
+          # Pipecat compiles some of its own dependencies on Windows ARM64.
+          if [[ "$RUNNER_OS-$RUNNER_ARCH" == Windows-ARM64 ]]; then
+            curl -fsSLO https://raw.githubusercontent.com/snakers4/silero-vad/v6.2.3/src/silero_vad/data/silero_vad.onnx
+            echo "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3  silero_vad.onnx" | sha256sum -c -
+            packages=("koetaba$pin" "onnxruntime>=1.24.3,<2")
+            check+=(--model silero_vad.onnx)
+          fi
+          # A newly uploaded version can take a moment to appear on every mirror.
+          for attempt in {1..10}; do
+            if "$py" -I -m pip --isolated --disable-pip-version-check --no-cache-dir install \
+                --index-url https://pypi.org/simple --only-binary=koetaba "${packages[@]}"; then
+              break
+            fi
+            if [[ $attempt == 10 || -z "$pin" ]]; then exit 1; fi
+            sleep 30
+          done
+          "$py" -I -m pip check
+          "$py" -I -m koetaba --version
+          "$py" -I "${check[@]}"
