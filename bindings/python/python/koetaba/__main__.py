@@ -6,7 +6,7 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
-from . import VadPool, __version__
+from . import VadPool, __version__, _benchmark
 
 
 async def check(runtime, model):
@@ -72,7 +72,13 @@ def main():
         server.add_argument(
             option, type=kind, default=value, help=f"{text} (default: {value})"
         )
+    benchmark = commands.add_parser(
+        "benchmark", help="compare Koetaba with stock Pipecat on this machine"
+    )
+    _benchmark.add_arguments(benchmark)
     args = parser.parse_args()
+    if args.command == "benchmark":
+        return _benchmark.main(args)
     if args.command == "doctor":
         from ._doctor import main as diagnose
 

@@ -48,6 +48,7 @@ def fingerprint():
         "bindings/python/Cargo.toml",
         "bindings/python/src/*.rs",
         "bindings/python/python/koetaba/*.py",
+        "bindings/python/python/koetaba/_benchmark/*.py",
         "benchmarks/pipecat/uv.lock",
         "benchmarks/pipecat/capacity.py",
         "benchmarks/pipecat/measure.py",

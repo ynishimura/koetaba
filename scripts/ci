@@ -35,12 +35,12 @@ step() {
             fi
             ;;
         bindings) ./scripts/build-python ;;
-        smoke|migration|lifecycle|compatibility|doctor|shared_worker|voices|random_calls|snippets)
+        smoke|migration|lifecycle|compatibility|doctor|shared_worker|benchmark_cli|voices|random_calls|snippets)
             PYTHONPATH="$PWD/bindings/python/python" LOGURU_LEVEL=WARNING \
                 "$bench/.venv/bin/python" "$bench/$name.py" "$@"
             ;;
         coverage)
-            # Other processes run __main__.py, _doctor.py and metrics.py.
+            # Other processes run __main__.py, _doctor.py, _benchmark and metrics.py.
             python="$bench/.venv/bin/python" package="$PWD/bindings/python/python"
             export PYTHONPATH="$package" LOGURU_LEVEL=WARNING
             ORT_LIBRARY=$("$python" -c 'import koetaba; print(koetaba._runtime())')
@@ -54,7 +54,7 @@ print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
                 measure run -p --branch --source="$package/koetaba" "$bench/$test.py"
             done
             measure combine -q
-            measure report -m --omit '*/__main__.py,*/_doctor.py,*/metrics.py'
+            measure report -m --omit '*/__main__.py,*/_doctor.py,*/_benchmark/*,*/metrics.py'
             ;;
         *) echo "Usage: ./scripts/ci [--pipecat | STEP]" >&2; exit 2 ;;
     esac
@@ -64,7 +64,7 @@ print(files("pipecat.audio.vad.data") / "silero_vad.onnx")')
 base="fmt clippy test doc licenses unit"
 case "${1:-}" in
     "") steps=$base ;;
-    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility doctor shared_worker random_calls snippets" ;;
+    --pipecat) steps="speech $base bindings smoke migration lifecycle compatibility doctor shared_worker benchmark_cli random_calls snippets" ;;
     *) step "$@"; exit ;;
 esac
 for name in $steps; do step "$name"; done
