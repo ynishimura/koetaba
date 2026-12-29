@@ -4,15 +4,29 @@ build-backend = "uv_build"
 
 [project]
 name = "koetaba-livekit-agents"
-version = "0.1.0"
+version = "0.1.1"
 description = "LiveKit Agents VAD with a shared Koetaba inference pool"
 license = "MIT"
 license-files = ["LICENSE"]
-readme = "README.md"
+readme = "PYPI.md"
 requires-python = ">=3.13,<3.14"
-# The application injects a local or remote pool. Keep Koetaba itself
-# separate so installing this wheel never fetches it from a registry.
-dependencies = ["livekit-agents>=1.9.6,<=1.9.7"]
+keywords = ["livekit", "silero", "vad", "voice activity detection"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = ["koetaba>=0.1.0,<0.2", "livekit-agents>=1.9.6,<=1.9.7"]
+
+[project.optional-dependencies]
+# Load the model from the reference wheel only when the application asks for it.
+silero = ["livekit-plugins-silero>=1.9.6,<=1.9.7", "onnxruntime>=1.24.3,<2"]
+
+[project.urls]
+Repository = "https://github.com/ynishimura/koetaba"
+Documentation = "https://github.com/ynishimura/koetaba/tree/main/examples/livekit-agents"
+Issues = "https://github.com/ynishimura/koetaba/issues"
 
 [tool.uv.build-backend]
 module-name = "livekit.plugins.koetaba"

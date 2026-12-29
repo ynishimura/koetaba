@@ -1,0 +1,123 @@
+# Only this package uses v-livekit-agents-* tags. See RELEASING.md.
+name: LiveKit Agents
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/livekit-agents.yml
+      - .github/workflows/release.yml
+      - examples/livekit-agents/**
+      - examples/shared-worker/**
+      - benchmarks/pipecat/prepare.sh
+  workflow_dispatch:
+  push:
+    tags: ["v-livekit-agents-*"]
+
+permissions:
+  contents: read
+
+env:
+  MISE_AUTO_INSTALL: "false"
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      wheel: ${{ steps.check.outputs.wheel }}
+      source: ${{ steps.check.outputs.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &uv
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: uv
+          cache: false
+      - name: Build the wheel from its source distribution
+        run: |
+          uv lock --check --project examples/livekit-agents
+          uv build --out-dir dist examples/livekit-agents
+          uvx --from twine==6.2.0 twine check --strict dist/*.whl dist/*.tar.gz
+      - name: Check contents, dependencies, version and SHA-256 hashes
+        id: check
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then args=(--tag "$GITHUB_REF_NAME"); fi
+          python3 examples/livekit-agents/check_dist.py dist "${args[@]}" | tee "$RUNNER_TEMP/SHA256SUMS"
+          cat "$RUNNER_TEMP/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+          echo "wheel=$(sha256sum dist/*.whl | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "source=$(sha256sum dist/*.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Test both supported Agents versions with generated speech
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+          ./scripts/ci speech
+          sh examples/livekit-agents/check_matrix.sh koetaba==0.1.0 dist/*.whl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: livekit-agents
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.repository == 'ynishimura/koetaba' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: livekit-agents
+          path: dist
+      - name: Verify the exact tested files
+        env: &hashes
+          WHEEL_SHA: ${{ needs.package.outputs.wheel }}
+          SOURCE_SHA: ${{ needs.package.outputs.source }}
+        run: |
+          cd dist
+          prefix="koetaba_livekit_agents-${GITHUB_REF_NAME#v-livekit-agents-}"
+          test "$(find . -mindepth 1 | wc -l)" -eq 2
+          echo "$WHEEL_SHA  $prefix-py3-none-any.whl" | sha256sum -c
+          echo "$SOURCE_SHA  $prefix.tar.gz" | sha256sum -c
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  install:
+    needs: [package, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            mise.toml
+            mise.lock
+          sparse-checkout-cone-mode: false
+      - *uv
+      - name: Verify registry digests and install from PyPI outside the checkout
+        env: *hashes
+        run: |
+          cd "$RUNNER_TEMP"
+          version=${GITHUB_REF_NAME#v-livekit-agents-}
+          uv venv --seed --python 3.13 test-env
+          python=test-env/bin/python
+          for _ in {1..10}; do
+            if curl -fsSL "https://pypi.org/pypi/koetaba-livekit-agents/$version/json" |
+              jq -e '([.urls[].digests.sha256] | sort) == ([$ENV.WHEEL_SHA, $ENV.SOURCE_SHA] | sort)' &&
+              "$python" -I -m pip --isolated install --no-cache-dir --only-binary=:all: \
+                --index-url https://pypi.org/simple "koetaba-livekit-agents[silero]==$version"; then
+              "$python" -I -m pip check
+              "$python" -I -m livekit.plugins.koetaba
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
