@@ -1,0 +1,2 @@
+# The msrv job runs the tests, so they must build with the oldest Rust as well.
+check-incompatible-msrv-in-tests = true

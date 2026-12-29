@@ -88,7 +88,7 @@ outputs = []
 [tasks.clippy]
 description = "Lint the Rust code"
 run = "scripts/ci clippy"
-sources = ["@group:rust"]
+sources = ["@group:rust", "clippy.toml"]
 outputs = []
 
 [tasks.test]

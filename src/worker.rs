@@ -593,7 +593,8 @@ mod tests {
     impl Inbox for Simulation {
         fn ready(&self) -> Option<Job> {
             let mut coming = self.coming.borrow_mut();
-            coming.pop_front_if(|job| job.arrival <= self.now.get())
+            let arrived = coming.front()?.arrival <= self.now.get();
+            arrived.then(|| coming.pop_front())?
         }
 
         fn within(&self, start: Instant, wait: Duration) -> Option<Job> {
