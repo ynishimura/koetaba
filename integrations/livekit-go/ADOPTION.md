@@ -23,7 +23,7 @@ retain its installed LiveKit and Pion versions.
 | --- | --- | --- |
 | Resource limits | [Shared worker checks](../../benchmarks/pipecat/shared_worker.py) and Go backpressure tests | Sustained slow clients, fairness across tenants and independent security review |
 | Distribution | [SDK archive and loader](../../bindings/go/README.md), offline Go builds, race tests, glibc 2.28 inference, ABI mismatch rejection and Rust score comparison in `./scripts/quality --functional` | Signed provenance and an independent installer |
-| LiveKit Go | [Disposable room check](../../examples/livekit-go/LOOPBACK.md) with mute, rejoin, track limits, forced removal, signaling interruption, DTX and packets omitted at the RTP reader | Loss on the network before retransmission, full media transport interruption and comparison under load |
+| LiveKit Go | [Disposable room check](../../examples/livekit-go/LOOPBACK.md) with mute, rejoin, track limits, forced removal, signaling interruption, DTX, [loss, jitter and reordering on the network, and media outages of 2 to 45 s](../../examples/livekit-go/LOOPBACK.md#impair-the-network) next to an unaffected track | Links with real latency, comparison under load |
 | LiveKit Agents | [Two-wheel checks](../../examples/livekit-agents/README.md) on Agents 1.9.6 and 1.9.7, 16/48 kHz synthetic audio against stock Silero and a local AgentServer process using IPC | Deployment with independent supervision, real conversation evaluation with consent and more server versions |
 
 The Go SDK and adapter have run on macOS arm64 and on Linux arm64 and

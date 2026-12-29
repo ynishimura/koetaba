@@ -61,7 +61,60 @@ extension before rebuilding it.
    start method. The outage and rollback use `spawn`.
 
 The expected removal prints a disconnect reason. The Go SDK mode stops
-after step 4. These are functional checks on one host. The signaling
-interrupt leaves the media transport up. Omitting packets at the reader
-does not exercise network retransmission. The checks do not measure
-latency, throughput, WAN recovery or accuracy on human conversations.
+after step 4 and the network impairment below. These are functional
+checks on one host. The signaling interrupt leaves the media transport
+up. Omitting packets at the reader does not exercise the network. The
+checks do not measure latency, throughput or accuracy on human
+conversations.
+
+## Impair the network
+
+[The media check](check_media.py) runs after step 4 and takes about five
+minutes. Two callers speak in different patterns. One subscriber reaches
+the server through a UDP relay that loses, delays and reorders packets
+of the first caller, or drops all media while signaling stays up. A
+second subscriber hears both callers through a relay that changes nothing.
+
+Each step must meet these conditions.
+
+- The unaffected caller has the same utterances on both paths, within
+  200 ms at each end. Pauses under 300 ms are joined. The check exchanges
+  the two tracks in the recorded events and requires the comparison to fail.
+- After an outage starts during speech, the utterance ends within 2 s.
+  No state changes until media returns.
+- After media returns, both callers match the clean path again.
+- A caller who leaves during speech and publishes a new track starts quiet.
+  The old track reports nothing more.
+
+Three runs on an Apple M2 Max with LiveKit Server 1.14.1 gave the following
+ranges. Each impairment lasted 15 s, or 750 packets.
+
+| Impairment | Packets lost | Resets | Speech reported, relative to the clean path |
+| --- | ---: | ---: | ---: |
+| 1% loss | 7 | 7 | 96 to 97% |
+| 3% loss | 24 | 23 | 99 to 100% |
+| 10% loss | 76 | 70 | 88 to 92% |
+| Up to 10 ms jitter | 0 | 0 | 100% |
+| Up to 20 ms jitter | 0 | 0 to 3 | 100% |
+| Up to 40 ms jitter | 0 | 99 to 100 | 81 to 82% |
+
+The relay saw no packet sent a second time, so every loss reached the
+adapter. Jitter beyond the 20 ms packet interval reorders packets. The
+adapter drops a late packet and resets for the gap it left. Each reset ends
+the current utterance, so join short pauses before acting on the end of speech.
+
+| Media outage | Speech ended after | First state after media returned | What the room did |
+| ---: | ---: | ---: | --- |
+| 2 s | 0.56 to 0.58 s | 0.04 s | Kept its connection |
+| 20 s | 0.56 to 0.60 s | 1.17 to 2.09 s | Joined a new session |
+| 45 s | 0.54 to 0.60 s | 1.33 to 1.63 s | Joined a new session |
+
+In 28 other outages of 16 to 60 s, up to seven at a time, speech ended
+within 0.60 s and the first state came within 8.7 s of media. The SDK waits
+longer between later attempts. It gives up after ten, and the subscriber
+then exits with an error.
+
+On a busy machine the synthetic publisher sometimes connects but never
+sends media. The check then stops with a timeout. Run it again.
+
+To run the subscriber under Go's race detector, set `GOFLAGS=-race`.
