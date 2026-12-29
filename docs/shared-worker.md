@@ -2,8 +2,22 @@
 
 A `VadPool` serves the calls of one process. If every call or agent job runs
 in a process of its own, each process loads its own model and no two calls
-share a batch. From version 0.1.1 one worker can serve all of them over a
-Unix socket on the same Linux or macOS host. This feature is experimental.
+share a batch. With a build from this checkout, one worker can serve all of
+them over a Unix socket on the same Linux or macOS host. This experimental
+feature is absent from the original Koetaba 0.1.0 release.
+
+For LiveKit Agents on Linux, the [shared SDK worker](../examples/livekit-agents/SHARED_SDK.md)
+uses the same socket client with the SDK's own Silero model. It runs
+one prediction at a time in a forkserver child by default, with one
+history per connection. For a [smaller deployment](../examples/livekit-agents/SMALL.md)
+it can run in a thread in the AgentServer parent or directly on the
+[parent event loop](../examples/livekit-agents/FIRST.md). The latter
+holds up other parent tasks during each prediction. All three SDK
+options work without an ONNX Runtime installation.
+
+The [Linux Rust example](../examples/livekit-agents/MATCHED.md#experimental-rust-worker)
+serves the same clients directly. It has fixed limits and different shutdown
+behavior. The CLI options below apply to the Python worker.
 
 Keep `VadPool` when one process handles the calls. It is faster, because
 audio and scores stay in the process.
@@ -16,8 +30,25 @@ koetaba serve ~/.koetaba/vad.sock
 ```
 
 The worker loads the model, scores one window and then prints `Listening on`
-and the path. Without the `pipecat` extra, add `--model` and `--runtime` as in
-[runtime and model](models.md). Let a supervisor such as systemd restart it.
+and the path. For [LiveKit Agents](../examples/livekit-agents/README.md#share-a-worker-across-jobs),
+add `--livekit` to use the model installed with `livekit-plugins-silero`
+and install `onnxruntime` in the worker environment. For custom assets
+pass `--model` and `--runtime` as in [runtime and model](models.md).
+Choose either `--livekit` or `--model`. Let a supervisor such as systemd restart it.
+
+To try a different event loop for socket I/O, install `uvloop` in the
+worker environment and add `--uvloop` to `koetaba serve`. The default
+is Python's asyncio loop. Job event loops and batching stay unchanged.
+The command fails if the requested loop is missing. Check worker CPU
+and end-to-end p99 at your own call count before selecting a loop.
+
+On Linux you can also separate the worker and application with CPU
+affinity. For example, if CPUs 0–7 are available, start the agent server
+with `taskset -c 0-5` before its usual command. Run
+`taskset -c 6-7 koetaba serve ~/.koetaba/vad.sock --livekit` separately.
+The server's child processes inherit its CPU mask. Check the
+[Linux replay](../examples/livekit-agents/LINUX.md) and measure on your
+host before reserving CPU time for inference.
 
 SIGTERM and Ctrl-C stop it. Windows that it already accepted get their
 scores first. After a crash, the next worker replaces the socket that was left
@@ -59,6 +90,12 @@ asyncio.run(main())
 
 [`KoetabaVAD`](../examples/livekit-agents/README.md#share-a-worker-across-jobs)
 for LiveKit Agents accepts a `RemotePool` too.
+
+For an explicit segment boundary within the same call, use
+`await stream.reset()`. It waits for any outstanding score. The next
+window carries the protocol's fresh-history flag, retaining the socket
+and sequence number. A reset sends no extra request. Close the stream
+when the call ends. An interrupted connection still raises `StreamClosed`.
 
 ## Errors
 

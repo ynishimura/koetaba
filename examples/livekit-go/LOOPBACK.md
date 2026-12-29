@@ -47,12 +47,18 @@ extension before rebuilding it.
 5. [The Python check](../livekit-agents/check_room.py) connects a real
    `AgentSession` to a fresh local room and checks for speaking followed
    by listening with Koetaba's model. It disables recording and output.
-6. [The dispatch check](../livekit-agents/check_worker.py) registers an
-   `AgentServer`, dispatches a separate process through LiveKit and checks
-   for speech followed by listening using the shared worker over a local
-   Unix socket. It drains the server before checking pool counters. A
-   second job starts after the socket closes. It must report the worker
-   failure and close without indicating speech.
+6. [The dispatch check](../livekit-agents/check_worker.py) registers a
+   local `AgentServer` with two idle slots and a fixed load for the test.
+   It dispatches two rooms to distinct processes, both using one VAD worker
+   over a Unix socket. While one room receives speech the other must stay
+   quiet, then detect its own speech. The check drains the server before
+   checking pool counters. A third job starts after the socket closes.
+   It must report the worker failure and close without indicating speech.
+   With the socket still down, the dispatcher explicitly requests the
+   SDK's bundled VAD for a new room and checks for speech.
+   A new `koetaba serve` process then opens the same socket path. Two fresh
+   jobs must detect speech. Healthy runs use the SDK's normal process
+   start method. The outage and rollback use `spawn`.
 
 The expected removal prints a disconnect reason. The Go SDK mode stops
 after step 4. These are functional checks on one host. The signaling

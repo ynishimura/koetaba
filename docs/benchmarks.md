@@ -1,5 +1,34 @@
 # Benchmark results
 
+For process-per-job deployments, see the LiveKit Agents replays on
+[Linux](../examples/livekit-agents/LINUX.md) and [macOS](../examples/livekit-agents/JOBS.md).
+They measure the VAD path through `AgentSession` including local socket overhead.
+The Linux replay separates the bundled VAD from the explicit Silero plugin.
+The [shared SDK results](../examples/livekit-agents/SHARED_SDK.md)
+count the CPU and PSS of a dedicated Silero process alongside all room
+processes. They compare identical native predictions under matched
+job settings.
+The [1–16 job trials](../examples/livekit-agents/SMALL.md) include
+the parent process when comparing a shared worker thread against
+the default. They also measure direct scoring within individual jobs.
+The [single-job follow-up](../examples/livekit-agents/FIRST.md) keeps
+the socket even with one job. It separates parent-loop performance from
+the effect of releasing unused heap pages.
+The [matched one-job trials](../examples/livekit-agents/EQUAL.md) disable
+heap trimming on both sides and report continuous streams separately from
+streams with explicit resets.
+The [streaming replay](../examples/livekit-agents/STREAMING.md) reuses
+one input block across periods. It measures initial and peak PSS, including
+the parent, and checks how long a consumer retains event audio.
+The [repeated short utterances](../examples/livekit-agents/SHORT.md)
+use a single continuous call and count every prediction on the parent loop.
+The [matched job trials](../examples/livekit-agents/MATCHED.md) keep
+the same CPU mask, job loop and SDK preload within each pair and
+compare the audio returned with the events.
+See [the VAD-only trial](../examples/livekit-agents/BUILTIN.md#results-at-64-jobs)
+for the cost of changing job loops, model preload and inference together,
+and for controls that keep the SDK settings matched.
+
 The call counts and reply times come from paced WebSocket replays through
 Pipecat. Reply time runs from the scheduled send to the reply and includes
 WebSockets, codecs and VAD. It excludes transcription, LLMs and speech

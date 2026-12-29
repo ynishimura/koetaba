@@ -14,6 +14,7 @@ step() {
         test)
             cargo test --locked --workspace --all-features
             cargo test --locked -p koetaba --example core_replay
+            cargo test --locked -p koetaba --example shared_worker
             ;;
         doc) RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps ;;
         licenses)
@@ -22,7 +23,10 @@ step() {
                 exit 1
             }
             ;;
-        unit) uv run --no-project --python 3.13 python -m unittest discover -s "$bench" ;;
+        unit)
+            uv run --no-project --python 3.13 python -m unittest discover -s "$bench"
+            uv run --no-project --python 3.13 python examples/livekit-agents/test_linux_jobs.py
+            ;;
         ruff) ruff check "$bench" examples bindings/python/python tools scripts/package-go scripts/third-party-licenses ;;
         workflows)
             grep -lE '^#!.*sh$' scripts/* "$bench/prepare.sh" | xargs shellcheck

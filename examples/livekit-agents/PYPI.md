@@ -1,7 +1,7 @@
 # Koetaba VAD for LiveKit Agents
 
-Share one Silero inference pool across Python `AgentSession` instances on
-the same event loop. Each audio stream keeps its own model state.
+Share one Silero inference pool across Python `AgentSession` instances.
+Each audio stream keeps its own model state.
 Koetaba maintains this experimental plugin independently of LiveKit.
 
 ## Install and check
@@ -18,6 +18,32 @@ python -m livekit.plugins.koetaba
 Already have a pool? Install `koetaba-livekit-agents` without extras and pass
 it to `KoetabaVAD(pool)`. This installs Koetaba 0.1.x and LiveKit Agents
 1.9.6 or 1.9.7. Installing the base `koetaba` alone leaves LiveKit optional.
+
+On Linux, this checkout also provides
+`livekit.plugins.koetaba.worker.SharedSileroWorker`. It runs the
+bundled Silero model in a single AgentServer child. Call
+`await worker.start()` in the parent's request handler before
+accepting the job. Give each room its own
+`KoetabaVAD.shared(path, policy="builtin", on_error=failed)`.
+Drain the jobs before calling `await worker.aclose()`. To keep the
+room processes but share one inference thread in the AgentServer
+parent, use `SharedSileroWorker(path, in_process=True)`. This removes
+the extra worker process. For low traffic you can instead use
+`livekit.plugins.koetaba.worker.LoopSileroWorker(path)` with the same
+lifecycle. The parent event loop pauses for each native prediction.
+In either parent mode, a native crash can stop AgentServer.
+
+For shared streams using `policy="builtin"`, `flush()` drops any active
+speech without an end event and restarts the sample clock, as in the
+bundled detector. The next segment starts on the same socket with a
+fresh model history. Close the stream when the call ends.
+
+With a build from this checkout and one real-time call per job, use
+`KoetabaVAD.inline(on_error=failed)` to reuse the SDK's bundled
+Silero model. This also works without extras. The job yields between
+predictions, but a single prediction runs synchronously on its event
+loop. Test the impact on other tasks before switching. The shared
+worker remains available for jobs that need inference isolation.
 
 ## Use in a session
 
@@ -55,7 +81,21 @@ async def run(agent, room):
 `silero_defaults` opts into LiveKit Silero's decision policy. Use the regular
 constructor for Koetaba's thresholds. The detector resamples to 16 kHz and
 emits one inference per 512 samples. Flush before changing sample rates.
-Separate worker processes need a separate transport to share inference.
+
+## One process per job
+
+With matching builds that include the experimental shared worker, start
+`koetaba serve ~/.koetaba/vad.sock --livekit` on the host with the Silero
+extra. Create the directory with mode 0700 first. The released Koetaba
+0.1.0 wheel lacks this command. On Linux or macOS, check connectivity from
+the job environment with `python -m livekit.plugins.koetaba --socket ~/.koetaba/vad.sock`.
+Use `KoetabaVAD.shared(socket_path, on_error=failed)` in each job instead of
+loading a model per process. Do not reopen a failed stream mid-call.
+The default policy matches the explicit Silero plugin. When replacing
+the bundled Silero detector selected by omitting `vad` in Agents 1.9.7,
+pass `policy="builtin"` to `shared` or `silero_defaults` for unsmoothed
+scores and 250 ms minimum silence.
+See the [deployment and rollback steps](https://github.com/ynishimura/koetaba/tree/main/examples/livekit-agents#share-a-worker-across-jobs).
 
 [Integration guide, supported versions and local checks](https://github.com/ynishimura/koetaba/tree/main/examples/livekit-agents)
 · [Koetaba](https://github.com/ynishimura/koetaba)

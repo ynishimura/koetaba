@@ -7,6 +7,51 @@ LiveKit. Its wheel leaves the base Koetaba installation and the
 3.13 with LiveKit Agents 1.9.6 (RTC 1.2.1) and 1.9.7 (RTC 1.3.0).
 The development lock uses 1.9.7.
 
+**One process per job?** On Linux try the
+[shared SDK worker](SHARED_SDK.md) to keep inference off the room loops.
+It uses the bundled Silero model in a separate process by default.
+For [1–16 jobs](SMALL.md), the AgentServer parent can host the worker
+on a thread, saving the cost of a separate interpreter. To keep the
+socket even at one job, [LoopSileroWorker](FIRST.md) runs predictions
+on the parent's event loop. For one call per job you can also [score directly on the job loop](#reuse-the-bundled-model).
+For per-job ONNX sessions, [run one ONNX worker for the host](#share-a-worker-across-jobs).
+Compare the [matched job settings](MATCHED.md), the
+[Linux built-in and plugin baselines](LINUX.md) or the
+[macOS plugin results](JOBS.md) for memory, CPU, latency and speech decisions.
+
+[Matched one-job trials](EQUAL.md) compare continuous input and explicit
+VAD resets with identical CPU budgets, model preload and heap settings.
+A reset discards model context. Only use it for an actual segment boundary.
+The [streaming comparison](STREAMING.md) includes long utterances and
+up to 64 jobs. The [short-turn replay](SHORT.md) checks repeated speech
+in a single continuous call with the lighter worker and job imports.
+
+## Reuse the bundled model
+
+For one real-time stream per job, install the plugin from this checkout
+without the Silero extra. Keep the SDK's Linux model preload and your
+current event loop. Use the same error callback as for a shared worker.
+
+```python
+from livekit.agents import AgentSession
+from livekit.plugins.koetaba import KoetabaVAD
+
+
+def make_session(on_error):
+    return AgentSession(vad=KoetabaVAD.inline(on_error=on_error))
+```
+
+Koetaba groups the packets into 32 ms windows. Each stream owns a
+`livekit.local_inference.VAD` with its own recurrent state. The SDK can
+share read-only weights through the Linux forkserver. This path needs
+no ONNX session, socket, worker or inference thread in the job.
+
+The event loop yields between windows. **One synchronous prediction
+can still delay other tasks in the same job.** Check publisher and
+event p99 on your hardware. For multiple active streams per process,
+bursty input or isolation from model stalls, use a worker. Omit the
+`vad` argument on new sessions to go back to the SDK default.
+
 ## Install in an existing application
 
 The plugin targets Koetaba 0.1.x. Before its first PyPI upload, install
@@ -201,15 +246,88 @@ The plugin never retries a window.
 
 ## Share a worker across jobs
 
-An in-process pool cannot batch calls in separate agent processes. With
-Koetaba 0.1.1 or newer, start [one worker for the host](../../docs/shared-worker.md)
-and pass each job's detector a `RemotePool`:
+These instructions use ONNX Runtime and support batching. If the
+application uses the SDK's built-in Silero, it can instead run
+[one SDK worker per AgentServer](SHARED_SDK.md#install-and-run)
+without an ONNX installation. Both use the same socket client.
+
+[LiveKit Agents runs each job in a separate process](https://docs.livekit.io/agents/server/job/).
+Calling `silero.VAD.load()` in [prewarm](https://docs.livekit.io/agents/server/options/)
+creates a plugin session in each process. On Linux or macOS you can keep job
+isolation and run one Koetaba model per host. Each stream has its own connection and
+model history. Only 16 kHz mono PCM windows and scores cross the socket.
+
+Use **both wheels built from this checkout**. The original Koetaba 0.1.0
+release lacks the shared worker. In the worker's Python 3.13 environment,
+install the wheels and the reference model, then start one supervised
+process outside the job entrypoint.
+
+```sh
+uv pip install "$dist"/koetaba-*.whl "$dist"/koetaba_livekit_agents-*.whl \
+  livekit-plugins-silero==1.9.7 onnxruntime==1.32.0
+mkdir -p -m 700 "$HOME/.koetaba"
+koetaba serve "$HOME/.koetaba/vad.sock" --livekit
+```
+
+On Linux, try [separate CPU sets for jobs and the worker](LINUX.md#reserve-cpus-for-the-worker-on-linux)
+if tail latency rises under load. Test the same total CPU allocation.
+
+In the job environment, install the same two wheels without the Silero
+extra. Check the **running worker** from the same user account before
+dispatching jobs. A missing worker fails the check.
+
+```sh
+uv pip install "$dist"/koetaba-*.whl "$dist"/koetaba_livekit_agents-*.whl
+python -m livekit.plugins.koetaba --socket "$HOME/.koetaba/vad.sock"
+```
+
+Remove the per-process `silero.VAD.load()` from prewarm. In each job, use
+the following VAD with your usual session options. [check_worker.py](check_worker.py)
+shows a complete dispatched job, including failure handling.
 
 ```python
-from koetaba.shared import RemotePool
+import logging
+from pathlib import Path
 
-vad = KoetabaVAD.silero_defaults(RemotePool(socket_path), on_error=failed)
+from livekit.agents import AgentSession
+from livekit.plugins.koetaba import KoetabaVAD
+
+
+def new_session():
+    def failed(exc):
+        logging.error("VAD failed (%s)", type(exc).__name__)
+        session.shutdown(drain=False)
+
+    path = Path.home() / ".koetaba/vad.sock"
+    session = AgentSession(vad=KoetabaVAD.shared(path, on_error=failed))
+    return session
 ```
+
+Choose the policy that matches the application you are migrating.
+Both `shared` and `silero_defaults` accept the same option.
+
+| Previous setup in Agents 1.9.7 | Policy | Score | Minimum silence |
+| --- | --- | --- | --- |
+| Explicit [Silero plugin](#compare-with-the-livekit-silero-plugin) | `policy="plugin"` (default) | Smoothed | 550 ms |
+| Omitted `vad` argument, bundled Silero active | `policy="builtin"` | Raw | 250 ms |
+
+For the second case use `KoetabaVAD.shared(path, on_error=failed, policy="builtin")`.
+Passing `vad=None` disables VAD. A matching policy does not guarantee identical
+model scores. The SDK can still preload its own local models on Linux.
+If you never run the local turn detector, compare the
+[Linux VAD-only configuration](BUILTIN.md) against your current setup.
+
+The client connects when the first full window arrives. The optional `timeout`
+defaults to five seconds for connection and for each score. For custom
+thresholds use `KoetabaVAD(RemotePool(path), on_error=failed)` with
+`RemotePool` from `koetaba.shared`.
+
+Allow one connection per active stream. Set `--idle-timeout` for the
+longest gap without frames, including mute. Use a private directory on
+one trusted host. Read the [limits and failure modes](../../docs/shared-worker.md).
+Worker loss affects every connected job. Start a fresh session after a
+restart. To roll back, route **new** jobs to your previous deployment
+with its original Silero prewarm and let existing jobs drain.
 
 To test this with two jobs, keep the environment above and run
 `"$venv/bin/python" examples/livekit-agents/check_shared.py` on macOS or Linux.
@@ -217,7 +335,9 @@ To test this with two jobs, keep the environment above and run
 a 48 kHz job is active. Each job, including the replacement, checks its
 initial silent score against fresh state on the same connection used for
 speech. Both surviving sessions must return to listening. After worker
-shutdown a new session must report `PoolClosed` and close.
+shutdown a new session must report `PoolClosed` and close. Restarting
+the listener must fail an established stream once without replaying its
+audio. A fresh session must detect speech again.
 
 ## Event behavior
 
@@ -236,9 +356,16 @@ Thresholds must satisfy `0 < deactivation_threshold <= activation_threshold <= 1
   and emits an inference event per complete 512-sample window. Event
   frames are 16 kHz mono. Sample indices and timestamps advance by 512
   samples and 32 ms per inference.
-- End events retain up to the last 30 seconds of audio, including up to 160 ms of
-  lead-in. For longer utterances, use streaming STT to preserve every frame.
-- Flush before changing the input sample rate. A flush ends active speech,
-  drops an incomplete window and resets the resampler and Silero history.
-  Cancellation closes a remote stream. Inference errors propagate through
-  the event iterator.
+- Inline and `policy="builtin"` use the bundled detector's 500 ms prefix
+  and retain up to the first 60.5 seconds including that prefix. Other
+  modes retain the last 30 seconds including up to 160 ms of lead-in.
+  For longer utterances, use streaming STT to preserve every frame.
+- Flush before changing the input sample rate. A flush drops incomplete
+  audio and resets the resampler and Silero history. For
+  `KoetabaVAD.shared(..., policy="builtin")` the next segment restarts
+  the sample index and timestamp on the same connection. As in the
+  bundled detector, a hard flush during speech discards that segment
+  without synthesizing an end event. This also applies to `end_input()`,
+  which calls `flush()`. Other Koetaba modes emit an end for active
+  speech. Cancellation closes a remote stream. Inference errors
+  propagate through the event iterator.

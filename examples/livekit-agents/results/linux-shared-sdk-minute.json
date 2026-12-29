@@ -1,0 +1,248 @@
+{
+  "plan": {
+    "schema": 1,
+    "calls": [
+      64
+    ],
+    "rounds": 1,
+    "loops": 15,
+    "warm": 8,
+    "rate": 16000,
+    "uvloop": [],
+    "single": [],
+    "tune_wait": false,
+    "tune_affinity": false,
+    "inline": false,
+    "shared_sdk": true,
+    "matrix_sha256": null,
+    "native_sha256": null,
+    "job_uvloop": true,
+    "deployment": false,
+    "preload": "unset",
+    "arms": {
+      "D": [
+        "D"
+      ],
+      "E": [
+        "E"
+      ],
+      "F": [
+        "F"
+      ],
+      "S": [
+        "C",
+        "--policy",
+        "builtin"
+      ],
+      "A": [
+        "A"
+      ],
+      "B": [
+        "B"
+      ],
+      "C": [
+        "C"
+      ],
+      "U": [
+        "C",
+        "--uvloop"
+      ],
+      "V": [
+        "C",
+        "--policy",
+        "builtin",
+        "--uvloop"
+      ],
+      "T": [
+        "C",
+        "--batch",
+        "1"
+      ],
+      "W": [
+        "C",
+        "--wait-us",
+        "2000"
+      ],
+      "P": [
+        "C",
+        "--reserve-worker"
+      ],
+      "N": [
+        "C",
+        "--policy",
+        "builtin",
+        "--wait-us",
+        "1800"
+      ],
+      "X": [
+        "C",
+        "--policy",
+        "builtin",
+        "--reserve-worker",
+        "--uvloop",
+        "--wait-us",
+        "1800"
+      ]
+    },
+    "p99_ms": 20,
+    "publisher_p99_ms": 20
+  },
+  "rounds": [
+    {
+      "calls": 64,
+      "round": 0,
+      "order": "DF",
+      "rows": {
+        "D": {
+          "arm": "D",
+          "policy": "builtin",
+          "uvloop": null,
+          "job_uvloop": "0.24.0",
+          "matrix_sha256": null,
+          "native_sha256": null,
+          "calls": 64,
+          "windows": 124800,
+          "batch": 8,
+          "wait_us": 0,
+          "startup_s": 1.6387724219999882,
+          "processes": 66,
+          "reserve_worker": false,
+          "cpu_s": 50.419999999999995,
+          "job_cpu_s": 50.42,
+          "worker_cpu_s": 0,
+          "peak_pss_kib": 1904715,
+          "peak_rss_kib": 29640856,
+          "worker": {},
+          "events_ms": {
+            "n": 124800,
+            "p50": 0.5909,
+            "p95": 1.5897,
+            "p99": 2.3296,
+            "p99.9": 8.5086,
+            "max": 39.6472,
+            "over_20": 29
+          },
+          "publisher_ms": {
+            "n": 399360,
+            "p50": 0.3788,
+            "p95": 1.2906,
+            "p99": 1.9187,
+            "p99.9": 4.1577,
+            "max": 33.1011,
+            "over_20": 10
+          },
+          "inference_ms": {
+            "n": 124800,
+            "p50": 0.1558,
+            "p95": 0.3495,
+            "p99": 0.8522,
+            "p99.9": 4.2463,
+            "max": 30.1451,
+            "over_20": 6
+          },
+          "sha256": "904fdcc541fc0e13cf0622047cf77071850c4c12d35cddd105605d042778a0e9"
+        },
+        "F": {
+          "arm": "F",
+          "policy": "builtin",
+          "uvloop": null,
+          "job_uvloop": "0.24.0",
+          "matrix_sha256": null,
+          "native_sha256": null,
+          "calls": 64,
+          "windows": 124800,
+          "batch": 1,
+          "wait_us": 0,
+          "startup_s": 1.6343765599999642,
+          "processes": 67,
+          "reserve_worker": false,
+          "cpu_s": 49.989999999999995,
+          "job_cpu_s": 41.87,
+          "worker_cpu_s": 8.120000000000001,
+          "peak_pss_kib": 1898018,
+          "peak_rss_kib": 29981640,
+          "worker": {
+            "succeeded": 127360,
+            "errors": 0,
+            "model_cpu_ns": 4842862507,
+            "active_streams": 64
+          },
+          "events_ms": {
+            "n": 124800,
+            "p50": 0.6013,
+            "p95": 1.6508,
+            "p99": 2.4402,
+            "p99.9": 29.3337,
+            "max": 81.047,
+            "over_20": 166
+          },
+          "publisher_ms": {
+            "n": 399360,
+            "p50": 0.3939,
+            "p95": 1.3309,
+            "p99": 1.9685,
+            "p99.9": 15.2997,
+            "max": 73.3046,
+            "over_20": 345
+          },
+          "inference_ms": {
+            "n": 124800,
+            "p50": 0.1292,
+            "p95": 0.3553,
+            "p99": 1.0657,
+            "p99.9": 4.9225,
+            "max": 77.7306,
+            "over_20": 31
+          },
+          "sha256": "813d916c5f7368e90e728712f27ff2b2a9ff8ff980c618be02acf7873ab041f8"
+        }
+      },
+      "comparisons": {
+        "shared_sdk_vs_builtin": {
+          "eligible": true,
+          "cpu_saved_pct": 0.852836176120586,
+          "pss_saved_pct": 0.3516011581785161,
+          "flag_errors": 0,
+          "jobs_with_shifted_events": 0,
+          "jobs_with_duration_changes": 0,
+          "jobs_with_audio_changes": 0,
+          "max_score_delta": 0.0
+        }
+      },
+      "input_sha256": "b00fec2ba3f0a30a37bcf5fe212d9f93feb7edd1b90d7b32355a101dc6e90499"
+    }
+  ],
+  "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+      "koetaba/shared.py": "795985085549a4fa47d7e53d3468f390992c495e59bd3e296688c74e3588d473",
+      "livekit/plugins/koetaba/vad.py": "6093e1666a5a2224f1c6bcd726812e413f38bdc79881f3339a251ad1e5444209",
+      "livekit/plugins/koetaba/worker.py": "3add1ce8abb974311672f6a0c395db23bdb42bb4084c17feafd4826a392b1d5c"
+    },
+    "versions": {
+      "koetaba": "0.1.0",
+      "koetaba-livekit-agents": "0.1.1",
+      "livekit": "1.3.0",
+      "livekit-agents": "1.9.7",
+      "livekit-plugins-silero": "1.9.7",
+      "livekit-local-inference": "0.3.2",
+      "onnxruntime": "1.32.0"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "script_sha256": "c849cf43f4a2e70528fd67f190298065f747790ac88a1636cb1d3cb7e752948d",
+    "cpus": 8,
+    "preload": "unset",
+    "rate": 16000,
+    "warm_windows_per_call": 40
+  },
+  "paired": {
+    "64": {
+      "pairs": 1,
+      "eligible": 1,
+      "both_lower": 1,
+      "median_cpu_saved_pct": 0.852836176120586,
+      "median_pss_saved_pct": 0.3516011581785161
+    }
+  }
+}
