@@ -81,6 +81,10 @@ If the model gets stuck or the inference thread crashes, `koetaba serve` ends
 with status 1 so that its supervisor can start a new one. Every client then
 gets `StreamClosed`.
 
+The [recovery example](../examples/recovery/README.md) has a supervisor that
+also replaces a worker that hangs. It moves calls to stock Silero during an
+outage and gives new calls the worker again when it is stable.
+
 ## Watch the load
 
 ```console
