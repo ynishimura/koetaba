@@ -43,6 +43,7 @@ series that the example supports.
    that the version does not meet.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
    invalidates earlier one-hour trials, so repeat the Linux trials here.
+   [Collect the evidence](#collect-the-evidence) in one directory.
 4. Merge. Pull requests skip macOS, so check it on a Mac with
    `mise run --force ci` and run the CI workflow by hand on `main`. Then push the
    tag `v<version>`. [The release workflow](.github/workflows/release.yml)
@@ -62,6 +63,29 @@ series that the example supports.
    See [below](#when-a-release-stops-halfway) if a job fails.
 5. Once the crate, the wheel and the Go SDK are out, set `baseline` in
    [`scripts/check-compat`](scripts/check-compat) to that version.
+
+## Collect the evidence
+
+[`readiness.py`](benchmarks/pipecat/readiness.py) reads a directory of evidence
+for the current commit and says what passed, failed, is stale or is missing. It
+changes nothing, here or in a registry.
+
+```sh
+python3 benchmarks/pipecat/readiness.py EVIDENCE          # or --json
+```
+
+| File | How to make it |
+| --- | --- |
+| `quality.json` | `./scripts/quality --functional --json > EVIDENCE/quality.json` |
+| `github.json` | Run the CI and Go workflows by hand on `main`, then `gh api "repos/ynishimura/koetaba/commits/$(git rev-parse HEAD)/check-runs?per_page=100"` |
+| `128.jsonl`, `256.jsonl`, `stock-128.jsonl` | The [one-hour Linux trials](QUALITY.md#reproduce-the-linux-evidence) |
+| `recovery.json` | `python benchmarks/pipecat/recovery.py --drill EVIDENCE/recovery.json` with the new wheel installed |
+| `livekit-jobs.json`, `livekit-media.json` | Nothing checks these yet, so a candidate cannot be ready. |
+| `install.json` | After the release, `gh run view RUN_ID --json jobs` for the [Install workflow](#check-a-published-version) |
+
+A verdict covers the evidence and not the speed. A control that missed its
+deadlines still counts, and its numbers appear next to it. Work that is not
+committed makes the candidate not ready.
 
 ## What stops a release
 

@@ -33,6 +33,7 @@ from pipecat.processors.audio.vad_processor import VADProcessor
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples/recovery"
 sys.path[:0] = [str(EXAMPLES), str(EXAMPLES.parent / "pipecat")]
 from calls import run_pipeline
+from capacity import fingerprint
 from detectors import CallAnalyzer, Detectors, NoDetector
 
 CHUNK, PACKET = 640, 0.02
@@ -493,8 +494,10 @@ async def drill(faults, clients):
         "python": platform.python_version(),
         "platform": f"{platform.system()} {platform.machine()}",
         "cpus": os.cpu_count(),
+        "fingerprint": fingerprint(),
         "supervisor": FAST,
         "detectors": ROUTING,
+        "budget": BUDGET,
         "clients": clients,
         "faults": results,
         "calls": len(calls),
