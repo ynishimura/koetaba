@@ -89,6 +89,10 @@ jobs:
           # Keep revisions under test out of the public module proxy.
           GOPROXY: direct
           GONOSUMDB: "*"
+          # Git's background maintenance races with the next fetch of Go.
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: maintenance.auto
+          GIT_CONFIG_VALUE_0: "false"
         run: |
           app=$RUNNER_TEMP/app
           mkdir "$app"
