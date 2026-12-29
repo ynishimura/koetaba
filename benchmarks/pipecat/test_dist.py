@@ -79,6 +79,7 @@ class Distribution(unittest.TestCase):
                 "_benchmark/__init__.py",
                 "_benchmark/__main__.py",
                 "_benchmark/audio.py",
+                "_benchmark/report.py",
                 "_benchmark/server.py",
                 "_benchmark/summary.py",
                 "_benchmark/traffic.py",

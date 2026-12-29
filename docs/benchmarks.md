@@ -141,6 +141,8 @@ changes from round to round.
 | `--rounds` | `3` | Trials of each configuration |
 | `--sample-rate` | `16000` | Rate at which both engines hear the calls. With `8000`, Pipecat does not convert them to 16 kHz. |
 | `--smoke` | | Only check that both engines agree on two calls |
+| `--json`, `--html` | | Files for [a report](#save-and-share-a-report) |
+| `--from` | | Show trials that `--json` saved instead of running new ones |
 
 | Result | What it measures |
 | --- | --- |
@@ -158,6 +160,43 @@ instead of numbers, and the exit status is 1.
 
 A few seconds on a busy laptop cannot show how many calls a server can hold.
 Use this command to compare settings, then replay your real load for longer.
+
+### What it suggests
+
+After the tables the command names one tested configuration for each number of
+calls, or tells you to keep the current analyzer.
+
+```text
+1 call: keep the current analyzer, because ready in 1 process did not save 5% CPU time in every round.
+4 calls: VadPool(max_batch_size=8, max_wait_us=0) in 1 process. It saved 19.1% CPU time (11.7 to 27.9) with a reply p99 of 3.90 ms.
+```
+
+A configuration is suggested only if all of these hold in at least three rounds:
+
+- every reply, window and speech decision matched stock Pipecat,
+- the reply p99 stayed within 20 ms, the time between two packets,
+- it saved at least 5% CPU time against stock Pipecat with as many processes,
+- stock Pipecat with another tested number of processes did not use less.
+
+If several configurations are within 5% of the least CPU time, the one with
+the lowest reply p99 is named. The command never suggests settings that it did
+not run, and it lists what it tested.
+
+### Save and share a report
+
+```console
+$ koetaba benchmark --calls 8,32 --policies ready,wait1000us --json result.json --html report.html
+```
+
+`result.json` has every trial with its order, raw counters and errors, the
+settings, the versions and the SHA-256 of the model and the audio. A value
+that the system cannot tell is `null`. `report.html` shows the same numbers
+with a dot for each round. It is one file without scripts that loads nothing.
+Neither contains audio, host names or directories.
+
+`koetaba benchmark --from result.json` prints the saved trials again and can
+write the page later. The field `schema` changes when the format does, and
+the command refuses a schema that it does not know.
 
 ## Measure your own service
 

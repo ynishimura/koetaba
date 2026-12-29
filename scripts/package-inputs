@@ -22,6 +22,7 @@ bindings/python/python/koetaba/__main__.py
 bindings/python/python/koetaba/_benchmark/__init__.py
 bindings/python/python/koetaba/_benchmark/__main__.py
 bindings/python/python/koetaba/_benchmark/audio.py
+bindings/python/python/koetaba/_benchmark/report.py
 bindings/python/python/koetaba/_benchmark/server.py
 bindings/python/python/koetaba/_benchmark/summary.py
 bindings/python/python/koetaba/_benchmark/traffic.py

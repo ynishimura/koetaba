@@ -65,6 +65,14 @@ Look elsewhere when you have
 | Pipecat's `SileroVADAnalyzer` | Built into Pipecat, with one ONNX Runtime session per call. |
 | [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | A small classic detector without a neural model. Yes or no per 10, 20 or 30 ms frame, at 8 to 48 kHz. |
 
+To find out on your own machine, install `koetaba[pipecat]` 0.1.1 or later and run
+the comparison. It needs no recordings or API keys, and also tells you when to
+[keep the analyzer you have](docs/benchmarks.md#what-it-suggests).
+
+```sh
+koetaba benchmark --calls 8,32 --html report.html
+```
+
 ## Install
 
 ```sh
