@@ -80,12 +80,14 @@ python3 benchmarks/pipecat/readiness.py EVIDENCE          # or --json
 | `github.json` | Run the CI and Go workflows by hand on `main`, then `gh api "repos/ynishimura/koetaba/commits/$(git rev-parse HEAD)/check-runs?per_page=100"` |
 | `128.jsonl`, `256.jsonl`, `stock-128.jsonl` | The [one-hour Linux trials](QUALITY.md#reproduce-the-linux-evidence) |
 | `recovery.json` | `python benchmarks/pipecat/recovery.py --drill EVIDENCE/recovery.json` with the new wheel installed |
-| `livekit-jobs.json`, `livekit-media.json` | Nothing checks these yet, so a candidate cannot be ready. |
+| `livekit-jobs.json` | The [replay of LiveKit jobs](examples/livekit-agents/LINUX.md#reproduce) with `--rounds 6 --loops 29 --warm 188`, then `linux_series.py OUT --summarize` |
+| `livekit-media.json` | `scripts/check-livekit /path/to/livekit-server EVIDENCE/livekit-media.json` |
 | `install.json` | After the release, `gh run view RUN_ID --json jobs` for the [Install workflow](#check-a-published-version) |
 
 A verdict covers the evidence and not the speed. A control that missed its
-deadlines still counts, and its numbers appear next to it. Work that is not
-committed makes the candidate not ready.
+deadlines still counts, and its numbers appear next to it. So does a LiveKit
+replay in which the shared worker loses. Work that is not committed makes the
+candidate not ready.
 
 ## What stops a release
 

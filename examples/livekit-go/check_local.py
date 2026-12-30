@@ -36,7 +36,7 @@ async def process(*args, expected_exit=0, stdin=None, **variables):
         raise RuntimeError(f"{args[0]} exited with status {child.returncode}")
 
 
-def access(keys, identity, *, publish, minutes=2):
+def access(keys, identity, *, publish, minutes=2, room="local-test"):
     return (
         api.AccessToken(*keys)
         .with_identity(identity)
@@ -44,7 +44,7 @@ def access(keys, identity, *, publish, minutes=2):
         .with_grants(
             api.VideoGrants(
                 room_join=True,
-                room="local-test",
+                room=room,
                 can_publish=publish,
                 can_subscribe=not publish,
             )
@@ -87,6 +87,9 @@ async def server(executable, *, keys=None, rtc=()):
                 sender = access((key, secret), "publisher", publish=True)
                 listener = access((key, secret), "listener", publish=False)
                 yield url, sender, listener, admin
+            # One signal waits for participants that ended without leaving.
+            child.send_signal(signal.SIGINT)
+            await asyncio.sleep(0.2)
             return
         raise RuntimeError("The loopback server failed to start")
 

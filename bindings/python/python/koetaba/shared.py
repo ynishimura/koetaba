@@ -47,6 +47,7 @@ __all__ = ["IncompatibleWorker", "RemotePool", "RemoteStream", "WorkerStats", "s
 
 _SIZE = struct.Struct("!H")  # size of the statistics that follow
 _TIMEOUT = 5.0
+_LOST = "lost the connection to the shared worker"
 
 
 def __getattr__(name):
@@ -371,7 +372,7 @@ class RemoteStream:
         self._partial = b""
         self._sequence = 0
         self._fresh = True
-        self._closed = False
+        self._closed = ""  # or the reason
 
     async def score(self, pcm: bytes) -> float:
         """Return a speech probability for exactly 32 ms of mono PCM16LE.
@@ -387,7 +388,7 @@ class RemoteStream:
         _check_window(pcm, self._pool._window)
         async with self._lock:
             if self._closed:
-                raise StreamClosed("stream closed")
+                raise StreamClosed(self._closed)
             try:
                 if self._socket is None:
                     await self._connect()
@@ -415,8 +416,8 @@ class RemoteStream:
                 if self._pending is None:
                     raise  # Opening the socket failed before sending a request.
                 # Never send the window again. The worker may have scored it.
-                self._close()
-                raise StreamClosed("lost the connection to the shared worker") from exc
+                self._close(_LOST)
+                raise StreamClosed(_LOST) from exc
             finally:
                 self._pending = None
             answered, status, score = _REPLY.unpack(reply)
@@ -435,7 +436,7 @@ class RemoteStream:
         """Start a fresh history on the next window, keeping the v1 connection."""
         async with self._lock:
             if self._closed:
-                raise StreamClosed("stream closed")
+                raise StreamClosed(self._closed)
             self._fresh = True
 
     async def _connect(self):
@@ -453,7 +454,7 @@ class RemoteStream:
         # installed across windows, with no stream buffer on the usual path.
         pending = self._pending
         if pending is None or pending.done():
-            self._close()
+            self._close(_LOST)
             return
         try:
             part = self._socket.recv(_REPLY.size - len(self._partial))
@@ -462,10 +463,8 @@ class RemoteStream:
         except OSError:
             part = b""
         if not part:
-            self._close()
-            pending.set_exception(
-                StreamClosed("lost the connection to the shared worker")
-            )
+            self._close(_LOST)
+            pending.set_exception(StreamClosed(_LOST))
             return
         reply = self._partial + part
         if len(reply) == _REPLY.size:
@@ -495,8 +494,8 @@ class RemoteStream:
             await self._loop.sock_sendall(self._socket, remaining)
             return await self._pending
 
-    def _close(self):
-        self._closed = True
+    def _close(self, reason="stream closed"):
+        self._closed = self._closed or reason
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None

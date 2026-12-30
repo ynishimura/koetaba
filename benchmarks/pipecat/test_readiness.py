@@ -58,6 +58,42 @@ def drill(**fault):
     }
 
 
+def replay(*, rounds=6, windows=3750, source=SOURCES, **pair):
+    """A complete replay in which the shared worker cost more CPU time."""
+    pair = {
+        "eligible": True, "cpu_saved_pct": -5, "pss_saved_pct": 40, "flag_errors": 0,
+        "jobs_with_shifted_events": 0, "jobs_with_duration_changes": 0,
+    } | pair  # fmt: skip
+    names = ("koetaba/shared.py", "livekit/plugins/koetaba/vad.py")
+    return {
+        "plan": {"fingerprint": source, "rate": 16000, "preload": "unset"},
+        "environment": {"code": readiness.replayed(names)},
+        "rounds": [
+            {
+                "calls": calls,
+                "rows": {
+                    arm: {"windows": calls * windows, "events_ms": {"p99": 9}}
+                    for arm in "DSABC"
+                },
+                "comparisons": dict.fromkeys(readiness.PAIRS, pair),
+            }
+            for calls in readiness.JOBS
+            for _ in range(rounds)
+        ],
+    }
+
+
+def network(commit=COMMIT, ended=0.5):
+    rows = {
+        side: [
+            {kind: float(value) if "." in value else int(value), "ended_after": ended}
+            for kind, value in map(str.split, names)
+        ]
+        for side, names in readiness.NETWORKS.items()
+    }
+    return {"commit": commit} | rows
+
+
 def quality(**changed):
     names = ("ci", "lint", "wheel", "rustsec", "osv")
     checks = [{"name": name} for name in names]
@@ -73,6 +109,8 @@ class Readiness(unittest.TestCase):
         self.save("128.jsonl", recording("koetaba", 128))
         self.save("256.jsonl", recording("koetaba", 256))
         self.save("stock-128.jsonl", recording("stock", 128))
+        self.save("livekit-jobs.json", replay())
+        self.save("livekit-media.json", network())
 
     def save(self, name, value):
         text = value if isinstance(value, str) else json.dumps(value)
@@ -90,14 +128,12 @@ class Readiness(unittest.TestCase):
         self.assertEqual(rows[file]["result"], result, rows[file])
         self.assertIn(detail, str(rows[file]["detail"]))
         for name, row in rows.items():
-            if name != file and not name.startswith("livekit"):
+            if name != file:
                 self.assertEqual(row["result"], "pass", row)
 
     def test_complete_evidence_passes_and_reports_its_hash(self):
         rows = self.results()
-        self.assertEqual(
-            [row["result"] for row in rows.values()], ["pass"] * 6 + ["missing"] * 2
-        )
+        self.assertEqual({row["result"] for row in rows.values()}, {"pass"}, rows)
         self.assertEqual(len(rows["quality.json"]["sha256"]), 64)
         saved = rows["stock-128.jsonl"]["detail"]
         self.assertEqual(saved["CPU time saved by Koetaba, %"], 60)
@@ -150,9 +186,43 @@ class Readiness(unittest.TestCase):
         self.save("stock-128.jsonl", recording("stock", 128, states_sha256="f" * 64))
         self.only("stock-128.jsonl", "fail", "'same speech states': False")
 
-    def test_a_file_that_nothing_checks_is_no_pass(self):
-        self.save("livekit-jobs.json", {})
-        self.assertEqual(self.results()["livekit-jobs.json"]["result"], "fail")
+    def test_a_slower_shared_worker_is_evidence_and_shows_its_cost(self):
+        self.save("livekit-jobs.json", replay(eligible=False))
+        row = self.results()["livekit-jobs.json"]
+        self.assertEqual(row["result"], "pass")
+        shown = row["detail"]["min, median and max of the rounds"]
+        shared = shown["shared_vs_builtin"][64]
+        self.assertEqual(shared["CPU time saved, %"], [-5, -5, -5])
+        self.assertEqual(shared["rounds within 20 ms"], "0/6")
+
+    def test_livekit_jobs_without_a_control_or_enough_work(self):
+        missing = replay()
+        del missing["rounds"][0]["rows"]["D"]
+        for detail, evidence in {
+            "KeyError: 'D'": missing,
+            "'too short': [1, 2, 4, 8, 16, 32, 64]": replay(rounds=5),
+            "'too short': [1, 2, 4, 8, 16, 32, 64], ": replay(windows=130),
+            "shared_vs_plugin at 64": replay(flag_errors=1),
+        }.items():
+            with self.subTest(detail):
+                self.save("livekit-jobs.json", evidence)
+                self.only("livekit-jobs.json", "fail", detail)
+
+    def test_livekit_jobs_of_other_sources(self):
+        self.save("livekit-jobs.json", replay(source="d" * 64))
+        self.only("livekit-jobs.json", "stale", "d" * 64)
+        other = replay()
+        other["environment"]["code"]["koetaba/shared.py"] = "e" * 64
+        self.save("livekit-jobs.json", other)
+        self.only("livekit-jobs.json", "stale", "e" * 64)
+
+    def test_livekit_media_that_was_cut_short_or_left_speech_active(self):
+        self.save("livekit-media.json", network(COMMIT + "-dirty"))
+        self.only("livekit-media.json", "stale", "-dirty")
+        self.save("livekit-media.json", network() | {"python": []})
+        self.only("livekit-media.json", "fail", "python outage 45")
+        self.save("livekit-media.json", network(ended=2.1))
+        self.only("livekit-media.json", "fail", "go outage 20")
 
     def test_registry_checks_do_not_decide_readiness(self):
         for end, result in (("success", "pass"), ("cancelled", "fail")):
