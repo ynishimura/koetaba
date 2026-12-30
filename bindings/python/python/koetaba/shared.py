@@ -35,6 +35,7 @@ from ._wire import (
     _UNSUPPORTED,
     _VERSION,
     _WELCOME,
+    _WINDOW,
     _listen,
     _private,
 )
@@ -47,7 +48,14 @@ if TYPE_CHECKING:
 __all__ = ["IncompatibleWorker", "RemotePool", "RemoteStream", "WorkerStats", "serve"]
 
 _SIZE = struct.Struct("!H")  # size of the statistics that follow
+_PCM_TYPES = (bytes, bytearray)
+_SINGLE = object()
+_SINGLE_REQUESTS = {
+    size: struct.Struct(f"{_REQUEST.format}{size}s") for size in (_WINDOW // 2, _WINDOW)
+}
+_PAIR_REQUEST = struct.Struct(f"{_REQUEST.format}{_WINDOW}s{_WINDOW}s")
 _PAIR_REPLY = struct.Struct("!IBfIBf")  # Two consecutive _REPLY records.
+_READ_LIMIT = _PAIR_REPLY.size + 1
 _TIMEOUT = 5.0
 _LOST = "lost the connection to the shared worker"
 
@@ -374,6 +382,18 @@ class _AnalyzerPool:
         return await stream.score(pcm)
 
 
+def _pack_views(sequence, flags, size, pcm, second):
+    # Struct's 's' cannot pack a view. Join typed inputs directly instead
+    # of first copying each window into a temporary bytes object.
+    pcm = memoryview(pcm).cast("B")
+    _check_window(pcm, size)
+    if second is _SINGLE:
+        return _REQUEST.pack(sequence, flags, size) + pcm
+    second = memoryview(second).cast("B")
+    _check_window(second, size)
+    return b"".join((_REQUEST.pack(sequence, flags, 2 * size), pcm, second))
+
+
 class RemoteStream:
     """One Silero history in the shared worker, on a connection of its own."""
 
@@ -401,34 +421,37 @@ class RemoteStream:
         """Score two consecutive 16 kHz windows already available to a paired SDK client."""
         if self._pool._version != _PAIR_VERSION:
             raise ValueError("score_pair requires RemotePool(paired=True)")
-        if not isinstance(second, (bytes, bytearray)):
-            second = memoryview(second).cast("B")
-        _check_window(second, self._pool._window)
         return await self._score(first, second)
 
-    async def _score(self, pcm, second=None):
-        if not isinstance(pcm, (bytes, bytearray)):
-            pcm = memoryview(pcm).cast("B")
-        _check_window(pcm, self._pool._window)
+    async def _score(self, pcm, second=_SINGLE):
         # Keep cancellation while waiting for a turn outside the active request.
         await self._lock.acquire()
         try:
             if self._closed:
                 raise StreamClosed(self._closed)
+            # Validate after waiting and pack before yielding again. A queued
+            # bytearray can resize, and struct's 's' silently pads or truncates.
+            sequence, flags = self._sequence, _FRESH if self._fresh else 0
+            size = self._pool._window
+            single = second is _SINGLE
+            self._reply_size = _REPLY.size if single else _PAIR_REPLY.size
+            if not isinstance(pcm, _PCM_TYPES) or (
+                not single and not isinstance(second, _PCM_TYPES)
+            ):
+                packet = _pack_views(sequence, flags, size, pcm, second)
+            elif single:
+                _check_window(pcm, size)
+                packet = _SINGLE_REQUESTS[size].pack(sequence, flags, size, pcm)
+            else:
+                _check_window(pcm, size)
+                _check_window(second, size)
+                packet = _PAIR_REQUEST.pack(sequence, flags, 2 * size, pcm, second)
+            del pcm, second
             try:
                 if self._socket is None:
                     await self._connect()
-                sequence, flags = self._sequence, _FRESH if self._fresh else 0
                 self._pending = self._loop.create_future()
                 self._deadline = self._loop.time() + self._pool.timeout
-                if second is None:
-                    self._reply_size = _REPLY.size
-                    packet = _REQUEST.pack(sequence, flags, self._pool._window) + pcm
-                else:
-                    self._reply_size = _PAIR_REPLY.size
-                    header = _REQUEST.pack(sequence, flags, 2 * self._pool._window)
-                    packet = b"".join((header, pcm, second))
-                del pcm, second
                 try:
                     sent = self._socket.send(packet)
                 except BlockingIOError:
@@ -452,7 +475,7 @@ class RemoteStream:
                 raise StreamClosed(_LOST) from exc
             finally:
                 self._pending = None
-            if self._reply_size == _PAIR_REPLY.size:
+            if not single:
                 # Validate both replies before committing either window.
                 a, status, first, b, next_status, second = _PAIR_REPLY.unpack(reply)
                 if (
@@ -508,28 +531,28 @@ class RemoteStream:
         self._socket = sock
 
     def _receive(self):
-        # The lock permits one outstanding request. Keep a single reader
-        # installed across windows, with no stream buffer on the usual path.
+        # Only one request is outstanding. Read up to one byte beyond the
+        # largest reply so trailing data cannot become the next score.
         pending = self._pending
         if pending is None or pending.done():
             self._close(_LOST)
             return
         try:
-            part = self._socket.recv(self._reply_size - len(self._partial))
+            part = self._socket.recv(_READ_LIMIT)
         except BlockingIOError:
             return
         except OSError:
             part = b""
-        if not part:
+        if self._partial and part:
+            part = self._partial + part
+            self._partial = b""
+        if len(part) == self._reply_size:
+            pending.set_result(part)
+        elif 0 < len(part) < self._reply_size:
+            self._partial = part
+        else:
             self._close(_LOST)
             pending.set_exception(StreamClosed(_LOST))
-            return
-        reply = self._partial + part
-        if len(reply) == self._reply_size:
-            self._partial = b""
-            pending.set_result(reply)
-        else:
-            self._partial = reply
 
     def _expire(self):
         # Keep at most one timer. A later request may have replaced the one

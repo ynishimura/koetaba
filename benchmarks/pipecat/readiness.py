@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tomllib
 from functools import partial
+from itertools import permutations
 from pathlib import Path
 from statistics import median
 
@@ -164,9 +165,23 @@ def jobs(path, sources, commit):
     current(code, replayed(code))
     if plan["rate"] != 16000 or plan["preload"] != "unset":
         raise ValueError("not 16 kHz input with LiveKit's own preload setting")
+    if plan["warm"] * 5 * 32 < 30_000:
+        raise ValueError("less than 30 seconds of warm-up")
     rounds, changed, detail = {}, [], {name: {} for name in PAIRS}
     for item in result["rounds"]:
         rounds.setdefault(item["calls"], []).append(item)
+    orders = ["".join(order) for order in permutations("ABC")]
+    wrong_order = sorted(
+        calls
+        for calls, items in rounds.items()
+        if any(
+            item["round"] != i
+            or sorted(item["order"]) != sorted("DSABC")
+            or "".join(arm for arm in item["order"] if arm in "ABC")
+            != orders[i % ROUNDS]
+            for i, item in enumerate(items)
+        )
+    )
     short = sorted(
         calls
         for calls in JOBS
@@ -206,8 +221,9 @@ def jobs(path, sources, commit):
                     item["rows"][shared]["events_ms"]["p99"] for item in items
                 ),
             }
-    return not short and not changed, {
+    return not short and not wrong_order and not changed, {
         "too short": short,
+        "wrong order": wrong_order,
         "other speech decisions": changed,
         "min, median and max of the rounds": detail,
     }

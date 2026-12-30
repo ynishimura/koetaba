@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import linux_burst as burst
 import linux_rooms as rooms
 
 PLAN = {"arm": "S", "calls": 2, "seconds": 120, "turnover": 60, "begin": 100.0}
@@ -53,6 +54,52 @@ def judged(calls, jobs, **changes):
     return report | {"verdict": rooms.verdict(report)}
 
 
+class Burst(unittest.TestCase):
+    def test_burst_warms_every_detector_before_scoring_in_both_orders(self):
+        self.assertEqual(
+            list(burst.orders(8, 2)), [(-1, "DTM"), (0, "DTM"), (1, "MTD")]
+        )
+        self.assertEqual(list(burst.orders(1, 1)), [(-1, "DT"), (0, "DT")])
+
+    def test_burst_shards_verify_actual_worker_counts_and_inline_has_no_socket(self):
+        self.assertEqual(next(burst.orders(8, 1, inline=True)), (-1, "DTMI"))
+        cpus = [1, 3, 5, 7]
+        hashes = ["a", "b", "c", "d"]
+        jobs = [{"hash": tag, "ms": [0.5] * 650} for tag in hashes]
+        workers = [
+            {"succeeded": 650, "paired": 234, "errors": 0, "cpus": [cpu]}
+            for cpu in cpus
+        ]
+        burst.verify("M", cpus, hashes, jobs, workers, worker_threads=4)
+        burst.verify("I", cpus, hashes, jobs, [])
+        with self.assertRaises(ValueError):
+            burst.verify("M", cpus, hashes, jobs, workers[:2], worker_threads=4)
+
+    def test_rejects_changed_or_missing_work_and_wrong_thread_placement(self):
+        jobs = [{"hash": tag, "ms": [0.5] * 650} for tag in ("a", "b")]
+        worker = {"succeeded": 650, "paired": 234, "errors": 0}
+        counters = [worker | {"cpus": [cpu]} for cpu in (4, 7)]
+
+        def check(rows=jobs, threads=counters):
+            burst.verify("M", [4, 7], ["a", "b"], rows, threads)
+
+        check()
+        burst.verify("D", [4, 7], ["a", "b"], jobs, [])
+        for rows in (jobs[::-1], jobs[:1], [jobs[0], jobs[1] | {"ms": [0.5]}]):
+            with self.assertRaises(ValueError):
+                check(rows=rows)
+        for wrong in (
+            {"cpus": [4]},
+            {"errors": 1},
+            {"paired": 233},
+            {"succeeded": 649},
+        ):
+            with self.assertRaises(ValueError):
+                check(threads=[counters[0], counters[1] | wrong])
+        with self.assertRaises(ValueError):
+            check(threads=counters[:1])
+
+
 class Rooms(unittest.TestCase):
     def test_worker_cpu_selects_one_agent_cpu_for_t_only(self):
         args = ["--server", "server", "--output", "out.json", "--cpus", "2"]
@@ -65,6 +112,103 @@ class Rooms(unittest.TestCase):
         for flags in (["--worker-cpu", "0"], valid[:-1] + ["-1"], valid[:-1] + ["2"]):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 rooms.arguments(args + flags)
+
+    def test_two_threads_share_the_agent_budget_and_keep_the_same_slot(self):
+        args = ["--server", "server", "--output", "out", "--cpus", "2", "--arms", "M"]
+        rooms.arguments(args + ["--worker-cpu", "0"])
+        for flags in (["--worker-cpu", "1"], ["--calls", "1"], ["--cpus", "1"]):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                rooms.arguments(args + flags)
+        plan = PLAN | {"arm": "M", "socket": "vad.sock", "worker_cpus": [4, 7]}
+        self.assertEqual(rooms.worker_socket(plan, 0), rooms.worker_socket(plan, 2))
+        self.assertNotEqual(rooms.worker_socket(plan, 0), rooms.worker_socket(plan, 1))
+        report = judged(*run()) | {"plan": plan, "jobs": 3}
+        one = {
+            "connections": 2,
+            "errors": 0,
+            "paired": 200,
+            "succeeded": report["windows"],
+            "active_streams": 0,
+            "resets": 0,
+            "model_cpu_ns": 40,
+            "cpus": [4],
+        }
+        for change in (
+            {},
+            {"cpus": [4]},
+            {"active_streams": 1},
+            {"connections": 0},
+            {"paired": 0},
+            {"errors": 1},
+            {"succeeded": 0},
+        ):
+            two = one | {"cpus": [7]} | change
+            total = rooms.worker_totals([one, two])
+            self.assertEqual(total["model_cpu_ns"], 80)
+            self.assertEqual(
+                rooms.verdict(report | {"worker": total})["complete"], not change
+            )
+        self.assertFalse(rooms.verdict(report | {"worker": one})["complete"])
+
+    def test_worker_threads_use_the_selected_budget_and_cover_all_slots(self):
+        args = [
+            "--server",
+            "server",
+            "--output",
+            "out",
+            "--calls",
+            "8",
+            "--cpus",
+            "8",
+            "--arms",
+            "D",
+            "I",
+            "M",
+            "--worker-threads",
+            "4",
+        ]
+        opts = rooms.arguments(args + ["--worker-cpu", "4"])
+        self.assertEqual(opts.worker_threads, 4)
+        for flags in (
+            ["--worker-cpu", "5"],
+            ["--calls", "3"],
+            ["--cpus", "3"],
+            ["--worker-threads", "1"],
+            ["--arms", "D", "T"],
+        ):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                rooms.arguments(args + flags)
+        plan = PLAN | {
+            "calls": 8,
+            "arm": "M",
+            "socket": "vad.sock",
+            "worker_cpus": [4, 5, 6, 7],
+        }
+        self.assertEqual(
+            [rooms.worker_socket(plan, slot) for slot in range(8)],
+            [f"vad.sock.{i}" for i in range(4)] * 2,
+        )
+        report = judged(*run()) | {"plan": plan, "jobs": 8}
+        rows = [
+            {
+                "connections": 2,
+                "errors": 0,
+                "paired": 200,
+                "succeeded": report["windows"],
+                "cpus": [i],
+                "active_streams": 0,
+                "resets": 0,
+                "model_cpu_ns": 1,
+            }
+            for i in plan["worker_cpus"]
+        ]
+        self.assertTrue(
+            rooms.verdict(report | {"worker": rooms.worker_totals(rows)})["complete"]
+        )
+        rows[3]["cpus"] = [6]
+        self.assertFalse(
+            rooms.verdict(report | {"worker": rooms.worker_totals(rows)})["complete"]
+        )
 
     def test_shared_thread_must_drain_and_keep_its_cpu(self):
         report = judged(*run()) | {
@@ -321,13 +465,49 @@ class Rooms(unittest.TestCase):
                 result = rooms.verdict(report | {"worker": worker | {"paired": pairs}})
                 self.assertEqual(result["complete"], expected)
 
+    def test_summary_rejects_mixed_trials_and_preserves_sub_mib_deltas(self):
+        with TemporaryDirectory() as folder:
+            one, two = (Path(folder, name) for name in ("quick.json", "other.json"))
+
+            def write(path, **changes):
+                rows = [
+                    {
+                        "round": 0,
+                        "plan": PLAN | {"arm": arm, **changes},
+                        "usage": {
+                            "agents_cpu_s": 1,
+                            "worker_cpu_s": 0,
+                            "pss_mib": 100,
+                            "pss_kib": 102400 + extra,
+                        },
+                        "events_ms": {"p99": 1, "over_20": 0},
+                        "verdict": {"complete": True},
+                    }
+                    for arm, extra in (("D", 512), ("M", 0))
+                ]
+                path.write_text(json.dumps({"runs": rows}))
+
+            write(one)
+            for changes in (
+                {"seconds": 60},
+                {"turnover": None},
+                {"cpus": 4},
+                {"job_uvloop": True},
+                {"preload": "0"},
+            ):
+                write(two, **changes)
+                table, enough = rooms.summary([one, two])
+                self.assertFalse(enough)
+                self.assertIn("separately", table)
+            self.assertIn("-0.5%", rooms.summary([one])[0])
+
     def test_summary_leaves_out_pairs_with_an_incomplete_run(self):
         def ran(number, arm, cpu, complete=True):
             return {
                 "round": number,
                 "plan": {"arm": arm, "calls": 4},
                 "usage": {"agents_cpu_s": cpu, "worker_cpu_s": 0.0, "pss_mib": 100},
-                "events_ms": {"p99": cpu / 10},
+                "events_ms": {"p99": cpu / 10, "over_20": number + 1},
                 "verdict": {"complete": complete},
             }
 
@@ -348,8 +528,13 @@ class Rooms(unittest.TestCase):
             table, enough = rooms.summary([one, two])
             self.assertTrue(enough)
             *_, bundled, shared = table.splitlines()
-            self.assertIn("| 2/3 | 15.0 s | | 100 MiB | | 1.50 ms | 2.00 ms |", bundled)
+            self.assertIn(
+                "| 2/3 | 15.0 s | | 100 MiB | | 1.500 ms | | 2.000 ms | 2 |", bundled
+            )
             self.assertIn("| 2/3 | 16.0 s | +10.0% (+0.0 to +20.0) |", shared)
+            self.assertIn(
+                "| 1.600 ms | +10.0% (+0.0 to +20.0) | 2.000 ms | 2 |", shared
+            )
             two.write_text(
                 json.dumps({"runs": [ran(0, "D", 1), ran(0, "S", 1, False)]})
             )

@@ -10,12 +10,13 @@ from collections import Counter
 from contextlib import aclosing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import koetaba
 import numpy as np
 from koetaba import StreamClosed, shared
 from livekit import rtc
-from livekit.local_inference import VAD
+from livekit.local_inference import VAD, init_vad
 from livekit.plugins.koetaba import KoetabaVAD
 from livekit.plugins.koetaba.worker import (
     _TIMEOUT,
@@ -178,9 +179,7 @@ async def affinity(path):
             SharedSileroWorker(path, in_process=threaded, cpu=cpu)
         ) as worker:
             await worker.start()
-            worker._control.send("stats")
-            assert worker._control.poll(5)
-            assert worker._control.recv()["cpus"] == [cpu]
+            assert worker.stats()["cpus"] == [cpu]
             assert os.sched_getaffinity(0) == original
         assert not path.exists()
     async with aclosing(SharedSileroWorker(path, cpu=max(original) + 1)) as worker:
@@ -253,13 +252,15 @@ async def check(path):
     assert not path.exists()
 
     async with aclosing(SharedSileroWorker(path, in_process=True)) as worker:
-        owners = await asyncio.gather(*(worker.start() for _ in range(3)))
+        # First audio from simultaneous jobs must not pay for loading the model.
+        with patch("livekit.local_inference.init_vad", wraps=init_vad) as load:
+            owners = await asyncio.gather(*(worker.start() for _ in range(3)))
+            load.assert_called_once_with()
         assert set(owners) == {os.getpid()}
         thread = worker._runner
         # Listening for startup on the control fd needs no executor thread.
         assert set(threading.enumerate()) == {*threads, thread}
-        worker._control.send("stats")
-        assert worker._control.poll(5) and "cpus" not in worker._control.recv()
+        assert "cpus" not in worker.stats()
         await wire(path)
         await wire(path, 2)
         await asyncio.gather(*(compare(i) for i in range(16)))
@@ -278,6 +279,17 @@ async def check(path):
             await compare(888)
         assert "koetaba._native" not in sys.modules
     assert not path.exists()
+
+    async with aclosing(SharedSileroWorker(path, in_process=True)) as worker:
+        with patch(
+            "livekit.local_inference.init_vad", side_effect=RuntimeError("load")
+        ):
+            try:
+                await worker.start()
+            except RuntimeError as exc:
+                assert str(exc) == "load" and not path.exists()
+            else:
+                raise AssertionError("Worker reported ready without a model")
 
     async with aclosing(SharedSileroWorker(path)) as worker:
         pids = await asyncio.gather(*(worker.start() for _ in range(3)))
@@ -329,12 +341,47 @@ async def check(path):
     assert not path.exists()
 
 
+async def siblings(root):
+    """Two selectors in one process keep separate counters and histories."""
+    left, right = root / "left.sock", root / "right.sock"
+    rng = random.Random(2026)
+
+    async def compare(stream, model):
+        frames = rng.randbytes(1024), rng.randbytes(1024)
+        expected = tuple(model.predict(np.frombuffer(p, dtype="<i2")) for p in frames)
+        assert await stream.score_pair(*frames) == expected
+
+    async with (
+        aclosing(SharedSileroWorker(left, in_process=True)) as a,
+        aclosing(SharedSileroWorker(right, in_process=True)) as b,
+    ):
+        assert await asyncio.gather(a.start(), b.start()) == [os.getpid()] * 2
+        async with (
+            aclosing(shared.RemotePool(left, paired=True).stream()) as first,
+            aclosing(shared.RemotePool(right, paired=True).stream()) as second,
+        ):
+            with VAD() as one, VAD() as two:
+                await asyncio.gather(compare(first, one), compare(second, two))
+                assert a.stats()["paired"] == b.stats()["paired"] == 1
+                await a.aclose()
+                assert not left.exists() and right.exists()
+                await compare(second, two)
+                await a.start()
+                assert a.stats()["connections"] == 0
+                await compare(second, two)
+        counters = b.stats()
+        assert counters["succeeded"] == 6 and counters["paired"] == 3
+        assert counters["connections"] == 1 and counters["active_streams"] == 0
+    assert not left.exists() and not right.exists()
+
+
 async def main():
     pair_boundary()
     with TemporaryDirectory(dir="/tmp") as root:
         async with asyncio.timeout(40):
             await check(Path(root) / "vad.sock")
             await affinity(Path(root) / "affinity.sock")
+            await siblings(Path(root))
     print("SDK worker histories, metrics, fragments, capacity, crash and restart OK")
 
 
