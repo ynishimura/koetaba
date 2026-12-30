@@ -6,6 +6,13 @@ job that AgentServer starts in a process of its own. Callers leave at staggered
 moments, one per slot and minute, and a new room with a new job takes the place.
 Use it to choose a number of calls for one host, and to hold that load for an hour.
 
+With version 0.1.1 and an undisturbed network, every setup stayed far below the 20 ms
+limit. The worker inside AgentServer usually needed less CPU time than LiveKit's bundled
+detector: less in [44 of 48 pairs](#six-pairs-on-hosted-machines) on small hosted machines,
+and 9 to 10% less [with 48 calls and paired requests](#five-setups-with-48-calls) on a
+larger one. `koetaba serve` needed more, 12.8% [in an hour with 32 calls](#one-hour-with-32-calls).
+Peak memory differed by less than 3% on the larger machine.
+
 ## Short feedback loop
 
 After the [Linux setup](#run-it), keep the VM and Python environment running.
@@ -419,6 +426,63 @@ Agents 1.9.7 on a host shared with other workloads. In short screens
 with eight agent CPUs, CPU time sometimes went up. Two pairs on one
 machine cannot establish a cost saving for a deployment.
 
+## One hour with 32 calls
+
+Two trials of one hour each with the source of version 0.1.1 on 31 December 2026,
+one after the other. Every minute each of the 32 rooms was replaced by a new one
+with a new job. The Linux arm64 VM had eight CPUs for the agents and two for
+LiveKit Server and the callers, on a shared Apple M2 Max. The jobs used asyncio
+and the SDK's normal preload.
+
+| | Bundled detector (D) | `koetaba serve` (S) |
+| --- | ---: | ---: |
+| Jobs, all finished | 1,952 | 1,952 |
+| Windows in the hour | 3,575,220 | 3,575,041 |
+| Utterances missed or split | 0 of 25,095 | 0 of 25,095 |
+| Event p99 | 0.615 ms | 0.938 ms |
+| Worst minute p99 | 0.702 ms | 1.020 ms |
+| Longest event | 71.1 ms | 18.1 ms |
+| CPU time | 3,492.5 s | 3,940.0 s (+12.8%) |
+| Peak memory | 1,765 MiB | 1,815 MiB (+2.8%) |
+
+Both met the 20 ms limit in every minute. Memory did not grow over the hour with
+either. **`koetaba serve` cost more CPU time and memory than the bundled detector**,
+as in the other series with it on this page. It scored 1.03 windows per batch, so
+almost nothing was shared.
+
+The first attempt at D [stopped in its 54th minute](results/linux-rooms-hour-stalled.json)
+and counts as incomplete. The driver read the callers' reports only after the
+measurement. Once they filled the pipe, all callers waited. The driver now reads
+them all the time, and both hours were run again. [Data](results/linux-rooms-hour.json).
+
+## Five setups with 48 calls
+
+Four rounds of two minutes with the source of version 0.1.1 on 31 December 2026, on
+the same machine and with the same settings as the hour above. Every second round
+ran in the reverse order. `paired=True` sends
+[two windows in one request](SHARED_SDK.md#send-two-ready-windows-together) when one
+packet completes both.
+
+| Detector | CPU time | Change in four pairs | Memory | Change | Event p99 | Highest |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LiveKit's bundled detector (D) | 175.1 s | | 2,273 MiB | | 0.64 ms | 0.64 ms |
+| Worker on AgentServer's loop (L) | 164.0 s | -6.4% (-7.1 to -5.0) | 2,266 MiB | -0.3% (-0.4 to 0.0) | 0.53 ms | 0.53 ms |
+| The same with `paired=True` (P) | 158.2 s | -9.1% (-9.9 to -8.4) | 2,263 MiB | -0.4% (-0.6 to -0.1) | 0.45 ms | 0.46 ms |
+| Worker on a thread of AgentServer, `paired=True` (T) | 157.5 s | -9.9% (-10.0 to -9.2) | 2,264 MiB | -0.3% (-0.6 to -0.3) | 0.46 ms | 0.47 ms |
+| `koetaba serve` (S) | 195.3 s | +11.8% (+11.0 to +13.0) | 2,315 MiB | +1.8% (+1.7 to +2.6) | 1.04 ms | 1.12 ms |
+
+All 20 runs were complete, and none of 30,075 utterances was missed or split. Paired
+requests saved 36% of the requests and 3.1% of the CPU time, P against L, and less in
+every round. The thread made no clear difference (T against P: -1.8 to +0.2%).
+All of these savings are of the CPU time of a job that only listens. Speech
+recognition, a language model and speech output add to both sides and make the share
+smaller. [Data](results/linux-rooms-pairs.json).
+
+The set was run twice. In [the first one](results/linux-rooms-pairs-incomplete.json)
+one run of `koetaba serve` was incomplete, because LiveKit Server
+[kept a caller who had left](#what-is-measured). Its 19 complete runs agree: medians
+of -6.2% (L), -9.4% (P), -10.0% (T) and +11.5% (S).
+
 ## First results with a separate ONNX worker
 
 One run of two minutes per cell, D and S with the decision rules of LiveKit's
@@ -467,6 +531,21 @@ pair the worker on the loop needed less CPU time than the bundled detector, and
 than cost, for example a model of your own. A crash of the model on the loop ends
 AgentServer and with it every job. The [data](results/linux-rooms-hosted.json) has every minute.
 
+The same comparison ran again on three later revisions. The last two have the Python
+code of version 0.1.1. Each cell is the median change in CPU time of six pairs, with
+the smallest and the largest.
+
+| Calls | Detector | [First](results/linux-rooms-hosted.json) | [Second](results/linux-rooms-hosted-2.json) | [Third](https://github.com/ynishimura/koetaba/actions/runs/52732506887) | [Fourth](results/linux-rooms-hosted-3.json) |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4 | Worker on AgentServer's loop | -7.2% (-15.6 to -1.7) | -3.1% (-11.0 to +6.7) | -10.6% (-19.2 to -5.0) | -6.9% (-9.9 to +15.8) |
+| 4 | `koetaba serve` | +14.8% (+8.1 to +18.0) | +15.8% (+12.0 to +22.6) | +12.7% (+2.7 to +16.2) | +16.8% (+12.7 to +22.4) |
+| 12 | Worker on AgentServer's loop | -6.4% (-12.3 to -1.6) | -5.8% (-11.9 to -0.6) | -10.7% (-14.3 to -4.7) | -7.4% (-13.0 to +14.0) |
+| 12 | `koetaba serve` | +14.5% (+12.4 to +22.4) | +15.4% (+8.4 to +27.3) | +4.9% (-0.9 to +19.3) | +13.2% (+9.4 to +18.2) |
+
+All 144 runs were complete and within the limit. The worker on the loop needed less
+CPU time than the bundled detector in 44 of 48 pairs, and `koetaba serve` more in 47
+of 48. The third comparison kept only its log.
+
 ## Lose the worker
 
 The worker was killed after one minute. Every job had
@@ -512,6 +591,13 @@ A run is **incomplete**, and no evidence for any detector, if
 - a minute is missing or had fewer than 90% of the planned calls,
 - the active detector was another one than planned, or
 - the worker refused or failed a window, or a process stayed behind.
+
+"Had no job" can also mean that the job never wrote its report. LiveKit Server
+1.14.1 sometimes keeps a caller who has left for about 20 seconds and then reports
+`CONNECTION_TIMEOUT`. LiveKit Agents does not close a session for that reason, and
+the job is cancelled when its room closes. Killed callers have the same effect with
+D and S. A loop of callers that joined and left without any agent met it once in
+2,601 calls, so the detector has no part in it.
 
 A complete run can still be slow or use more CPU time. Its values are reported
 as they are. One host says nothing about a fleet. The jobs only listen: they

@@ -155,6 +155,9 @@ can also serve existing single-window clients on the same socket.
 detector = KoetabaVAD.shared(path, policy="builtin", paired=True, on_error=failed)
 ```
 
+In [four rounds with 48 rooms](ROOMS.md#five-setups-with-48-calls) this used 3.1%
+less CPU time than single requests, and 9.1% less than LiveKit's bundled detector.
+
 Use `SharedSileroWorker(path, in_process=True)` in the parent to put the
 selector and model on one thread. The default child process gives fault
 isolation. With `LoopSileroWorker`, two consecutive predictions can occupy

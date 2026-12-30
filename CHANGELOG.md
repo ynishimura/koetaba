@@ -31,7 +31,11 @@ explains an installation and compares it with your current one. Code written for
 0.1.0 needs no change, and new options are off until you set them. This is still
 an alpha.
 
-The one-hour trials of this version are still to be recorded here.
+In [one-hour trials of this version](docs/benchmarks.md#one-hour-at-128-and-256-calls)
+the first reply after a reconnect took 2.9 ms at p99 with 256 Pipecat calls, and no
+minute missed the 20 ms target with 128 or 256. At 128 calls Koetaba used 57.8% less
+CPU time and 77.3% less peak memory than Pipecat's own analyzer. Its replies took
+6.8 ms at p99, against 4.6 ms.
 
 New commands:
 
@@ -60,9 +64,11 @@ One worker for several processes, experimental:
   [next to clients that misbehave](docs/shared-worker.md#overload), and two LiveKit
   Agents jobs recover [from packet loss, outages and a killed worker](examples/livekit-go/LOOPBACK.md#agents-that-share-a-worker).
 - [Real LiveKit rooms](examples/livekit-agents/ROOMS.md) compare detectors for
-  minutes or an hour. On both hosts so far `koetaba serve` used more CPU time than
-  the detector that LiveKit Agents bundles. On the hosted machines the worker on
-  AgentServer's event loop used less.
+  minutes or an hour. `koetaba serve` used more CPU time than the detector that
+  LiveKit Agents bundles, 12.8% more in an hour with 32 calls. On hosted machines the
+  worker on AgentServer's event loop used less in 44 of 48 pairs, and with paired
+  requests 9.1% less [with 48 calls](examples/livekit-agents/ROOMS.md#five-setups-with-48-calls)
+  on a larger one.
 - See [what a shared worker counts](docs/metrics.md#shared-worker) and
   [what exporting it costs](examples/observability/README.md#shared-worker-of-livekit-agents-jobs).
 
@@ -110,7 +116,8 @@ Koetaba 0.1.1.
 - `KoetabaVAD.shared(..., policy="builtin", paired=True)` sends
   [two windows in one request](examples/livekit-agents/SHARED_SDK.md#send-two-ready-windows-together)
   when one packet completes both. It needs a worker with the model of the SDK, not
-  `koetaba serve`. In rooms it saved 36% of the requests, but no consistent CPU time.
+  `koetaba serve`. With [48 rooms](examples/livekit-agents/ROOMS.md#five-setups-with-48-calls)
+  it saved 36% of the requests and 3.1% of the CPU time.
 - `policy="builtin"` follows the decision rules of the Silero VAD that LiveKit
   Agents 1.9.7 bundles, with its 500 ms prefix and 60 s speech buffer. The rules
   of the plugin stay the default. A hard flush with `policy="builtin"` discards
@@ -155,7 +162,7 @@ Koetaba 0.1.1.
 First release on PyPI and crates.io. This is an alpha with two known gaps.
 
 - At 256 calls the first reply after a reconnect took
-  [48.5 ms at p99](docs/benchmarks.md#one-hour-at-128-and-256-calls), above the
+  [48.5 ms at p99](docs/benchmarks.md#before-the-first-release), above the
   20 ms target. At 128 calls it took 3.3 ms.
 - Those one-hour trials ran on earlier code and have not been repeated on this
   version. Measure your own load before relying on a call count.
