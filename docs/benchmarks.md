@@ -68,13 +68,33 @@ These runs have limits.
 
 - They do not establish the maximum capacity of either engine.
 - At 256 calls the first reply after a reconnect took 48.5 ms at p99, above
-  the 20 ms the [current check](../QUALITY.md) requires.
+  the 20 ms the [current check](../QUALITY.md) requires. Version 0.1.0 took
+  [3.1 ms](#version-010) with the same settings.
 - An earlier 256-call run exceeded the per-minute budget twice. The host
   was shared with other work.
 - With [eight processes](../benchmarks/pipecat/CAPACITY.md#matched-hour-after-fixing-analyzer-lifetime)
   Koetaba had worse latency than stock.
 
 [Full report and raw data](../benchmarks/pipecat/CAPACITY.md#four-workers-at-128-and-256-calls)
+
+### Version 0.1.0
+
+We repeated the three trials with the released code.
+
+| | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls |
+| --- | ---: | ---: | ---: |
+| Server CPU time | 11,617.8 s | 4,776.1 s | 8,541.2 s |
+| Peak sampled server RSS | 2,751.7 MiB | 624.3 MiB | 729.0 MiB |
+| Reply p99 | 5.734 ms | 6.876 ms | 6.779 ms |
+| Worst minute p99 | 15.481 ms | 104.644 ms | 7.126 ms |
+| First reply after a reconnect, p99 | 42.578 ms | 2.850 ms | 3.143 ms |
+
+Koetaba at 256 calls met every limit. Koetaba at 128 calls did not. One minute
+of 60 had a p99 of 104.6 ms, and we do not know why. VAD states were identical
+at 128 calls. Koetaba used 58.9% less server CPU time and 77.3% less peak
+memory there, and stock had the lower reply p99.
+
+[Full report and raw data](../benchmarks/pipecat/CAPACITY.md#version-010-at-128-and-256-calls)
 
 ## Reading a reconnect
 
@@ -87,7 +107,7 @@ For example, a five-second Linux ARM64 check with the original model used
 four calls and eight replacements. Koetaba returned 1,000 replies, scored
 620 windows and matched stock Pipecat's speech states. The slowest first
 reply arrived 3.431 ms after its scheduled send. With only eight samples,
-p99 is the maximum. The 256-call reconnect target still needs a full replay.
+p99 is the maximum. The [one-hour replay](#version-010) at 256 calls has 15,355.
 
 The [Linux report](../QUALITY.md#reproduce-the-linux-evidence) records
 `join_p99_sample` for the session at that percentile. In this example the

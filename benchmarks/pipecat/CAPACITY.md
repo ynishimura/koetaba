@@ -12,7 +12,7 @@ Revision `8e1ff9c` adds a 20 ms p99 requirement across all first replies
 after replacement. It also rotates slot assignments to spread simultaneous
 replacements across processes while keeping the original frame deadlines.
 At 256 slots, the historical four-worker result below fails the new check.
-An hourly run with the new routing is still needed.
+[Version 0.1.0](#version-010-at-128-and-256-calls) passes it.
 
 These [one-minute diagnostics](results/soak/8e1ff9c-loaded) ran on a busy
 host using the same four-worker settings for both engines. Both completed
@@ -31,6 +31,47 @@ Sender p99 alone exceeded 20 ms in two runs. Neither engine has a
 passing point in this series. The [capacity comparison](SOAK_REPORT.md#compare-call-limits)
 returns `ratio: null`. There is no measured maximum or evidence of a
 twofold increase in maximum call count from these trials.
+
+## Version 0.1.0 at 128 and 256 calls
+
+Three consecutive one-hour trials of the released code on 30 December 2026,
+with the settings of the [historical trials](#four-workers-at-128-and-256-calls)
+below and the new routing. The host was a shared Mac. Each trial started after
+its CPUs had been at least 80% idle for three minutes.
+
+| | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls |
+| --- | ---: | ---: | ---: |
+| Replies | 23,040,000 | 23,040,000 | 46,080,000 |
+| Replacements | 7,677 | 7,677 | 15,355 |
+| Server CPU seconds | 11,617.8 | 4,776.1 | 8,541.2 |
+| Peak sampled RSS, MiB | 2,751.7 | 624.3 | 729.0 |
+| Reply p99, ms | 5.734 | 6.876 | 6.779 |
+| Reply p99.9, ms | 22.517 | 9.173 | 11.734 |
+| Worst minute p99, ms | 15.481 | **104.644** | 7.126 |
+| Worst second p99, ms | 157.753 | 311.107 | 137.258 |
+| Replies over 20 ms | 29,228 | 11,230 | 22,688 |
+| First reply p99, ms | 42.578 | 2.850 | 3.143 |
+| First replies over 20 ms | 335 | 19 | 31 |
+| Data | [raw](results/soak/v0.1.0/stock-128.jsonl) | [raw](results/soak/v0.1.0/koetaba-128.jsonl) | [raw](results/soak/v0.1.0/koetaba-256.jsonl) |
+
+Koetaba at 256 calls meets every limit. Its first reply p99 was 48.541 ms in
+the historical trial. In the session at that percentile the new call was ready
+16.0 ms before its first frame was due. The client sent that frame 2.5 ms late
+and the reply came 0.7 ms later. The code, the routing and the activity on the
+host all differ between the two trials, so they do not show which of these
+caused the improvement.
+
+**Koetaba at 128 calls fails.** The p99 of its 11th minute was 104.644 ms, with
+late replies in five of its seconds. The delay came after the send. The other
+59 minutes stayed below 7 ms. Another program was using the host during that
+part of the trial, but the recorded CPU load was no higher than in the minutes
+around it, so the cause is not known. The trial counts as failed. No minute was
+left out.
+
+At 128 calls both engines returned the same VAD states. Koetaba used 58.9% less
+server CPU time and 77.3% less peak sampled RSS. Stock had the lower p99 over
+all replies. Its first reply p99 exceeds 20 ms. In the session at that
+percentile the server needed 34 ms to set up the new call.
 
 ## Four workers at 128 and 256 calls
 
