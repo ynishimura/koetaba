@@ -294,6 +294,20 @@ class Rooms(unittest.TestCase):
 
         asyncio.run(hour())
 
+    def test_a_job_report_is_whole_when_the_driver_finds_it(self):
+        found, write = [], Path.write_text
+
+        def slowly(path, text):
+            write(path, "")
+            found.extend(folder.glob("job-*.json"))
+            write(path, text)
+
+        with TemporaryDirectory() as name, patch.object(Path, "write_text", slowly):
+            folder = Path(name)
+            rooms.save_job(folder, "3-1", {"pid": 1})
+            self.assertEqual(found, [])
+            self.assertEqual(json.loads((folder / "job-3-1.json").read_text())["pid"], 1)
+
     def test_quick_is_a_separate_short_screen(self):
         options = ["--server", "server", "--output", "out.json"]
         normal = rooms.arguments(options)
