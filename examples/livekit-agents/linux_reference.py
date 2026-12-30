@@ -4,14 +4,17 @@ import argparse
 import asyncio
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 from compare_silero import replay
 from koetaba import VadPool
-from linux_jobs import MODEL, digest, track
-from linux_series import summarize
 from livekit import rtc
 from livekit.plugins.koetaba import KoetabaVAD
+
+sys.path.insert(0, str(Path(__file__).parent / "src/livekit/plugins/koetaba/_replay"))
+from jobs import MODEL, digest, track
+from series import summarize
 
 
 async def reference(pool, pcm, warm):

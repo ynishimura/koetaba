@@ -61,6 +61,8 @@ when changing its dependency range.
   CPU time, memory and latency with stock Pipecat on your machine. It shows
   no savings when a reply, a window or a speech decision differs, suggests
   only settings that it ran, and can save a JSON file and an HTML page.
+- Add `koetaba benchmark --profile livekit`, which [compares](docs/benchmarks.md#livekit-agents-jobs)
+  a shared worker with the other detectors for LiveKit Agents jobs on Linux.
 - Add `koetaba serve` and `koetaba.shared.RemotePool`. Processes on one Linux
   or macOS host can [share one worker](docs/shared-worker.md) over a Unix
   socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the

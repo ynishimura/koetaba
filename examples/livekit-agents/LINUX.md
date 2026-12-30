@@ -136,7 +136,7 @@ were built locally from development sources based on `079af70`.
 The version fields describe those builds. The published 0.1.0 wheel
 does not include the shared worker.
 
-[linux_jobs.py](linux_jobs.py) starts a fresh interpreter per trial and
+[jobs.py](src/livekit/plugins/koetaba/_replay/jobs.py) starts a fresh interpreter per trial and
 uses Linux `forkserver` with the SDK preload and freeze modules.
 `LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE` was unset. Each job starts
 one real `AgentSession` with manual turn handling and recording off.

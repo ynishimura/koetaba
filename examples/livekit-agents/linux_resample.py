@@ -3,15 +3,18 @@
 import argparse
 import asyncio
 import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from compare_silero import compare, digest, replay
 from koetaba import VadPool
 from koetaba.shared import serve
-from linux_jobs import MODEL, track
 from livekit import rtc
 from livekit.plugins.koetaba import KoetabaVAD
+
+sys.path.insert(0, str(Path(__file__).parent / "src/livekit/plugins/koetaba/_replay"))
+from jobs import MODEL, track
 
 
 async def check(plan, slot, pool, path):

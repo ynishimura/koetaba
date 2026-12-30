@@ -74,6 +74,7 @@ assert __version__ == koetaba._native.__version__'
         # The first release has no shared worker.
         if [ "$base" != koetaba==0.1.0 ]; then
             "$python" "$here/test_compare_jobs.py"
+            "$python" "$here/test_replay.py"
             "$python" "$here/check_shared.py" "$client"
         fi
     )
