@@ -47,6 +47,41 @@ times as frequent as in a usual Prometheus setup, so the share of scrapes is
 smaller there. Runners are shared machines. Repeat the comparison with your own
 hardware, interval and load before sizing a service.
 
+## Shared worker of LiveKit Agents jobs
+
+One [shared worker](../../docs/metrics.md#shared-worker) can serve many jobs,
+and only the worker exports. These trials ran 8, 32 and 64 `AgentSession` jobs
+in processes of their own against one worker, with both exporters and without.
+Both sides had the three histograms and one collection per second. Each value
+is the median of six pairs in alternating order, with the lowest and highest
+change in brackets.
+
+| Jobs | CPU, jobs and worker | Change with both exporters | Change in the worker alone | Memory | Event p99, without and with |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 10.0 s | +0.1% (−2.9 to +8.3) | +3.0% (−2.6 to +9.2) | +4.5 MiB | 8.92 and 8.92 ms |
+| 32 | 14.3 s | +1.7% (−3.4 to +4.5) | +0.9% (−3.8 to +6.8) | +8.8 MiB | 4.25 and 4.25 ms |
+| 64 | 23.1 s | −1.9% (−4.5 to +0.3) | −1.1% (−3.9 to +0.7) | +10.3 MiB | 3.40 and 3.41 ms |
+
+The changes go in both directions, so the cost is smaller than the differences
+between trials. Each trial fails unless both backends end with exactly the
+windows that the worker scored, whatever the number of jobs, and unless all
+speech decisions match. The jobs heard 21 s of speech each on eight CPUs of a
+Linux arm64 VM. Encoding, HTTP and the backend are left out, as above.
+The recordings for [8](../livekit-agents/results/linux-exporters-8.json),
+[32](../livekit-agents/results/linux-exporters-32.json) and
+[64 jobs](../livekit-agents/results/linux-exporters-64.json) have every trial.
+
+To repeat them, prepare the environment of the
+[LiveKit replay](../livekit-agents/LINUX.md#reproduce) as `$py` and `$work`, and
+the one of this folder with `uv sync --project examples/observability --locked`.
+The worker takes its OpenTelemetry packages from here, because LiveKit Agents
+[needs an older SDK](../../docs/metrics.md#shared-worker).
+
+```sh
+"$py" examples/livekit-agents/linux_series.py "$work/exporters" --data "$work" \
+  --calls 8 32 64 --rounds 6 --loops 5 --exporters examples/observability
+```
+
 ## Reproduce the comparison
 
 The workflow `Pipecat CPU comparison` runs it once a week and on request. To run it

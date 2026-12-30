@@ -11,7 +11,7 @@ import platform
 import sys
 import time
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from importlib.metadata import distribution, version
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -254,6 +254,14 @@ async def worker(conn, plan):
     from koetaba import VadPool
     from koetaba.shared import serve
 
+    monitored = nullcontext()
+    if plan.exporters:
+        # Agents pins an OpenTelemetry SDK that is too old for shared histograms,
+        # so only the worker uses the packages of examples/observability.
+        site = plan.exporters.glob(".venv/lib/python*/site-packages")
+        sys.path[:0] = map(str, (plan.exporters, *site))
+        from overhead import monitoring
+
     sizes = Counter()
     waits, runs, delivery = [], [], []
 
@@ -271,9 +279,12 @@ async def worker(conn, plan):
     ) as pool:
         await pool.stream().score(bytes(1024))
         pool._register_latency(record)
+        if plan.exporters:
+            monitored = monitoring(pool, "shared", 1.0)
         async with serve(plan.socket, pool, max_clients=max(plan.calls, 64)):
-            conn.send("ready")
-            await asyncio.to_thread(conn.recv)
+            async with monitored as seen:
+                conn.send("ready")
+                await asyncio.to_thread(conn.recv)
             stats = pool.stats()._asdict()
             if stats["active_streams"] != plan.calls or stats[
                 "succeeded"
@@ -298,6 +309,11 @@ async def worker(conn, plan):
                     "queue_ms": timing(waits),
                     "model_ms": timing(runs),
                     "delivery_ms": timing(delivery),
+                    **(
+                        {"exports": seen["counts"], "collections": len(seen["ages"])}
+                        if seen
+                        else {}
+                    ),
                 }
             )
             await asyncio.to_thread(conn.recv)
@@ -567,6 +583,7 @@ def trial(plan):
             "trim": plan.trim,
             "cpus": plan.cpus,
             "reserve_worker": plan.reserve_worker,
+            "exporters": bool(plan.exporters),
             "cpu_s": sum(used.values()),
             "job_cpu_s": [used[p.pid] for p in children[-plan.calls :]],
             "worker_cpu_s": used[children[0].pid] if server else 0,
@@ -631,6 +648,7 @@ if __name__ == "__main__":
     parser.add_argument("--matrix", type=Path)
     parser.add_argument("--native", type=Path)
     parser.add_argument("--reserve-worker", action="store_true")
+    parser.add_argument("--exporters", type=Path)
     parser.add_argument("--data", type=Path, default=Path("/data"))
     args = parser.parse_args()
     if args.native and (
@@ -649,7 +667,7 @@ if __name__ == "__main__":
     if args.reserve_worker and (args.cpus < 3 or args.arm != "C"):
         parser.error("CPU reservation requires a shared worker and at least three CPUs")
     if args.arm != "C" and (
-        args.uvloop or args.wait_us or args.batch != 8 or args.matrix
+        args.uvloop or args.wait_us or args.batch != 8 or args.matrix or args.exporters
     ):
         parser.error("worker tuning requires the shared arm")
     if args.owner and args.arm not in "DGH":
