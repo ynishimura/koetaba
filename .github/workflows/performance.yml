@@ -97,7 +97,7 @@ jobs:
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.2
-          install_args: uv go@1.27.5
+          install_args: go uv
           cache: false
       - name: Build both wheels and LiveKit Server
         run: |
@@ -105,8 +105,8 @@ jobs:
           uv build --wheel --out-dir dist examples/livekit-agents
           uv venv --python 3.13 env
           uv pip install --python env dist/*.whl livekit-agents==1.9.7 livekit-plugins-silero==1.9.7 onnxruntime==1.32.0 psutil==7.2.2
-          server=$(mise x go@1.27.5 -- go mod download -json github.com/livekit/livekit-server@v1.14.1 | jq -r .Dir)
-          mise x go@1.27.5 -- go build -C "$server" -mod=readonly -o "$RUNNER_TEMP/livekit-server" ./cmd/server
+          server=$(mise x -- go mod download -json github.com/livekit/livekit-server@v1.14.1 | jq -r .Dir)
+          mise x -- go build -C "$server" -mod=readonly -o "$RUNNER_TEMP/livekit-server" ./cmd/server
       - name: Call the agents in real rooms
         run: |
           mkdir results
