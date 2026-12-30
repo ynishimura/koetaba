@@ -170,9 +170,31 @@ Tell these cases apart before you restart anything.
 | `stalled` rises, `koetaba status` says ready | Slow clients | Look at the clients. |
 | `koetaba status` fails several times in a row | The worker is gone or stuck | Restart it. |
 
-`benchmarks/pipecat/overload.py` runs eight healthy calls next to processes
-that do all of this at once, and fails if a healthy call loses a window or
-waits longer than its budget.
+`benchmarks/pipecat/overload.py` runs healthy calls next to a process that does
+one of these things, and fails if a healthy call loses a window or waits longer
+than its budget. It ran five times with 48 healthy calls and room for 16 others,
+for 30 s per fault, on eight CPUs of a Linux arm64 VM:
+
+| The other process | Its connections | Healthy windows scored | Score after a window is due, p99 | Longest wait between two scores |
+| --- | ---: | ---: | ---: | ---: |
+| Does nothing | 0 | 450,240 of 450,240 | 3.0 to 4.1 ms | 52 ms |
+| Sends without a pause | 16 | 225,120 of 225,120 | 3.1 to 3.3 ms | 37 ms |
+| | 128 | 225,120 of 225,120 | 4.5 to 5.9 ms | 70 ms |
+| Never reads its scores | 16 | 225,120 of 225,120 | 2.6 to 2.8 ms | 42 ms |
+| | 128 | 225,120 of 225,120 | 3.4 to 3.5 ms | 40 ms |
+| Stops halfway through a window | 16 | 225,120 of 225,120 | 3.0 to 3.6 ms | 55 ms |
+| | 128 | 225,120 of 225,120 | 4.2 to 4.6 ms | 66 ms |
+| Reconnects in a loop | 16 | 225,120 of 225,120 | 3.0 to 4.2 ms | 54 ms |
+| | 128 | 225,120 of 225,120 | 7.0 to 7.3 ms | 45 ms |
+
+A window is due every 32 ms. After each fault the worker had no client, stream,
+waiting window or open file left, and its memory stayed between 72 and 80 MiB.
+The [recording](../benchmarks/pipecat/results/overload/linux-48.jsonl) has every
+run. These are fault tests on one machine and no capacity results:
+
+```sh
+python benchmarks/pipecat/overload.py --calls 48 --seconds 30 --cycles 5
+```
 
 ## Run it inside your own process
 
