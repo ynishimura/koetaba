@@ -75,6 +75,17 @@ class PairedClient(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(StreamClosed):
             await self.stream.score(FIRST)
 
+    async def test_extra_bytes_after_fragment_reject_entire_pair(self):
+        reader, writer, task = await self.connect()
+        await reader.readexactly(2055)
+        await self.first_reply(writer, 0)
+        writer.write(REPLY.pack(1, 0, 0.75) + b"x")
+        with self.assertRaises(StreamClosed):
+            await task
+        self.assertEqual(self.stream._sequence, 0)
+        with self.assertRaises(StreamClosed):
+            await self.stream.score(FIRST)
+
     async def test_wrong_second_sequence_closes_stream(self):
         reader, writer, task = await self.connect()
         await reader.readexactly(2055)
@@ -114,6 +125,27 @@ class PairedClient(unittest.IsolatedAsyncioTestCase):
             await task
         with self.assertRaises(StreamClosed):
             await self.stream.score(FIRST)
+
+    async def test_queued_pair_checks_sizes_before_packing(self):
+        reader, writer, pair = await self.connect()
+        await reader.readexactly(2055)
+        buffer = SECOND.copy()
+        waiting = asyncio.create_task(self.stream.score_pair(FIRST, buffer))
+        await asyncio.sleep(0)
+        buffer.clear()
+        writer.write(REPLY.pack(0, 0, 0.25) + REPLY.pack(1, 0, 0.75))
+        self.assertEqual(await pair, (0.25, 0.75))
+        with self.assertRaises(ValueError):
+            await asyncio.wait_for(waiting, 1)
+
+        first, second = memoryview(FIRST).cast("h"), memoryview(SECOND).cast("h")
+        valid = asyncio.create_task(self.stream.score_pair(first, second))
+        self.assertEqual(
+            await reader.readexactly(2055),
+            struct.pack("!IBH", 2, 0, 2048) + FIRST + SECOND,
+        )
+        writer.write(REPLY.pack(2, 0, 0.5) + REPLY.pack(3, 0, 0.75))
+        self.assertEqual(await valid, (0.5, 0.75))
 
     async def test_failed_second_prediction_never_returns_a_partial_score(self):
         reader, writer, task = await self.connect()
