@@ -10,6 +10,7 @@ on:
     paths:
       - '.github/workflows/performance.yml'
       - 'benchmarks/pipecat/releases.py'
+      - 'examples/livekit-agents/check_network.py'
       - 'examples/livekit-agents/linux_rooms.py'
 
 permissions:
@@ -88,6 +89,11 @@ jobs:
       fail-fast: false
       matrix:
         machine: [1, 2, 3]
+        include:
+          - options: --arms D S L --calls 4 12 --rounds 2
+          # Every job loses its worker at the same moment.
+          - machine: loss
+            options: --arms F --calls 16 --rounds 3
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -99,26 +105,56 @@ jobs:
           version: 2026.12.2
           install_args: go uv
           cache: false
-      - name: Build both wheels and LiveKit Server
+      - &server
+        name: Build LiveKit Server
+        run: |
+          server=$(mise x -- go mod download -json github.com/livekit/livekit-server@v1.14.1 | jq -r .Dir)
+          mise x -- go build -C "$server" -mod=readonly -o "$RUNNER_TEMP/livekit-server" ./cmd/server
+      - name: Build both wheels
         run: |
           uv tool run maturin==1.17.0 build --release --locked --manifest-path bindings/python/Cargo.toml --out dist
           uv build --wheel --out-dir dist examples/livekit-agents
           uv venv --python 3.13 env
           uv pip install --python env dist/*.whl livekit-agents==1.9.7 livekit-plugins-silero==1.9.7 onnxruntime==1.32.0 psutil==7.2.2
-          server=$(mise x -- go mod download -json github.com/livekit/livekit-server@v1.14.1 | jq -r .Dir)
-          mise x -- go build -C "$server" -mod=readonly -o "$RUNNER_TEMP/livekit-server" ./cmd/server
       - name: Call the agents in real rooms
         run: |
           mkdir results
           lscpu | grep -E '^(Architecture|CPU\(s\)|Model name):'
           env/bin/python examples/livekit-agents/linux_rooms.py --server "$RUNNER_TEMP/livekit-server" \
-            --cpus 2 --arms D S L --calls 4 12 --rounds 2 --seconds 120 \
+            --cpus 2 ${{ matrix.options }} --seconds 120 \
             --output "results/rooms-${{ matrix.machine }}.json" ||
             echo "::warning::A run was incomplete. The summary leaves out its pair."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: rooms-${{ matrix.machine }}
+          path: results
+          retention-days: 90
+
+  # Lost packets, outages and a killed worker. Its result is release evidence.
+  faults:
+    if: github.repository == 'ynishimura/koetaba' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: go uv
+          cache: false
+      - *server
+      - name: Disturb a Go subscriber and Python agents
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg libjpeg-dev libopus-dev pkg-config zlib1g-dev
+          mkdir results
+          mise x -- ./scripts/check-livekit "$RUNNER_TEMP/livekit-server" results/livekit-media.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: livekit-media
           path: results
           retention-days: 90
 
@@ -137,5 +173,9 @@ jobs:
           merge-multiple: true
       - name: Compare the detectors within each round
         run: |
-          echo '## LiveKit Agents jobs in real rooms' >> "$GITHUB_STEP_SUMMARY"
-          python3 examples/livekit-agents/linux_rooms.py --summarize results/rooms-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo '## LiveKit Agents jobs in real rooms'
+            python3 examples/livekit-agents/linux_rooms.py --summarize results/rooms-[0-9].json
+            printf '\n## After the loss of their shared worker\n\n'
+            python3 examples/livekit-agents/linux_rooms.py --summarize results/rooms-loss.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"

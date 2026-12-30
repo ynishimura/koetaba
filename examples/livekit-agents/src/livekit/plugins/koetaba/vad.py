@@ -1,11 +1,12 @@
 """LiveKit Agents VAD with shared inference or a job-local SDK model."""
 
 import asyncio
+import logging
 import math
 import time
 from collections import deque
 from collections.abc import Callable
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 
 from livekit import rtc
 from livekit.agents import vad
@@ -18,6 +19,9 @@ _WINDOW = 512
 _INTERVAL = _WINDOW / _RATE
 _PREFIX = 5  # 160 ms of audio preceding the trigger
 _HISTORY = int(30 / _INTERVAL)
+_CONTEXT = 31  # 1 s that a call's next detector hears again
+
+_log = logging.getLogger(__package__)
 
 
 def _windows(seconds: float) -> int:
@@ -46,8 +50,72 @@ class _InlineStream:
         await asyncio.sleep(0)
         return self._model.predict(self._samples(pcm, dtype="<i2"))
 
+    async def reset(self):
+        self._model.reset()
+
     async def aclose(self):
         self._model.close()
+
+
+def _worker_failures():
+    # Two of these load the native module, which a job needs only now.
+    from koetaba import InferenceError, PoolClosed, QueueFull, StreamClosed
+    from koetaba.shared import IncompatibleWorker
+
+    return InferenceError, PoolClosed, QueueFull, StreamClosed, IncompatibleWorker
+
+
+class _FallbackPool:
+    """The shared worker until it fails, then a model in this job for good."""
+
+    def __init__(self, pool):
+        self.pool = pool
+        self.reason = None
+
+    def stream(self):
+        return _InlineStream() if self.reason else _FallbackStream(self)
+
+
+class _FallbackStream:
+    def __init__(self, pool):
+        self._pool = pool
+        self._scorer = pool.pool.stream()
+        self._recent = deque(maxlen=_CONTEXT)
+
+    async def score(self, pcm):
+        if self._recent is None:
+            return await self._scorer.score(pcm)
+        try:
+            score = await self._scorer.score(pcm)
+        except _worker_failures() as exc:
+            await self._replace(exc)
+            # Nobody has seen a score for this window, and the worker's history
+            # is gone. The next detector can have it without counting it twice.
+            return await self._scorer.score(pcm)
+        self._recent.append(pcm)
+        return score
+
+    async def _replace(self, reason):
+        await self._scorer.aclose()
+        _log.warning("The shared worker failed. This job scores its audio: %s", reason)
+        self._pool.reason = reason
+        self._scorer = _InlineStream()
+        # A model without context can take speech for silence and end a turn.
+        recent, self._recent = self._recent, None
+        for pcm in recent:
+            await self._scorer.score(pcm)
+
+    async def reset(self):
+        from koetaba import StreamClosed
+
+        # The next window finds out if the worker is gone.
+        with suppress(StreamClosed):
+            await self._scorer.reset()
+        if self._recent is not None:
+            self._recent.clear()
+
+    async def aclose(self):
+        await self._scorer.aclose()
 
 
 class _BuiltinHistory:
@@ -130,11 +198,17 @@ class KoetabaVAD(vad.VAD):
         return cls.silero_defaults(_InlinePool(), on_error=on_error, policy="builtin")
 
     @classmethod
-    def shared(cls, socket_path, *, on_error, timeout=5.0, policy="plugin"):
+    def shared(
+        cls, socket_path, *, on_error, timeout=5.0, policy="plugin", fallback=False
+    ):
         """Use LiveKit's Silero policy and one connection per stream.
 
         Create this in each job. The first complete window connects to the
         worker. Handle errors in the session that owns this detector.
+
+        With fallback=True the call goes on with LiveKit's bundled Silero in
+        this job when the worker fails, is full or is absent. It stays there.
+        on_error then only reports a failure of that model.
         """
         try:
             from koetaba.shared import RemotePool
@@ -142,8 +216,9 @@ class KoetabaVAD(vad.VAD):
             raise RuntimeError(
                 "Install a Koetaba build with shared worker support"
             ) from exc
+        pool = RemotePool(socket_path, timeout=timeout)
         detector = cls.silero_defaults(
-            RemotePool(socket_path, timeout=timeout), on_error=on_error, policy=policy
+            _FallbackPool(pool) if fallback else pool, on_error=on_error, policy=policy
         )
         detector._shared_builtin = policy == "builtin"
         return detector
@@ -163,6 +238,11 @@ class KoetabaVAD(vad.VAD):
         )
         detector._policy = policy
         return detector
+
+    @property
+    def fallback_reason(self) -> Exception | None:
+        """Why this detector left the shared worker, or None."""
+        return getattr(self._pool, "reason", None)
 
     @property
     def model(self):
