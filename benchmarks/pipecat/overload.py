@@ -22,8 +22,7 @@ from tempfile import TemporaryDirectory
 from koetaba import QueueFull, StreamClosed, VadPool, shared
 from koetaba.shared import RemotePool, serve
 
-HEALTHY = 8  # calls that must not notice
-LIMIT = 24  # places in the worker, so 16 are left for the others
+OTHERS = 16  # places in the worker besides those of the healthy calls
 STALL_SECONDS = 0.5  # after which the worker drops a client
 EFFECT_SECONDS = 60  # for a fault to show before the healthy calls start
 SETTLE_SECONDS = 3  # to forget the clients that are gone
@@ -32,10 +31,10 @@ WINDOW = 0.032
 HELLO = shared._HELLO.pack(shared._MAGIC, shared._VERSION, 16000, 512)
 
 
-async def healthy(path, windows):
+async def healthy(path, healthy_calls, windows):
     """Score live audio. Measure from when each window is due."""
     pool = RemotePool(path, timeout=30)
-    streams = [pool.stream() for _ in range(HEALTHY)]
+    streams = [pool.stream() for _ in range(healthy_calls)]
     for stream in streams:
         await stream.score(bytes(1024))
     print("ready", flush=True)
@@ -46,7 +45,7 @@ async def healthy(path, windows):
         noise = random.Random(i)
         waits, last, gap = [], start, 0
         for n in range(windows):
-            due = start + (n + i / HEALTHY) * WINDOW
+            due = start + (n + i / healthy_calls) * WINDOW
             await asyncio.sleep(max(0, due - time.monotonic()))
             try:
                 await stream.score(noise.randbytes(1024))
@@ -166,7 +165,7 @@ async def settle(worker, descriptors):
 
 
 def happened(fault, connections, before, now):
-    if connections > LIMIT - HEALTHY and now.refused == before.refused:
+    if connections > OTHERS and now.refused == before.refused:
         return False
     if fault in ("never_read", "stop_halfway"):
         return now.stalled > before.stalled
@@ -179,8 +178,8 @@ def memory_mib():
     return round(int(subprocess.check_output(command)) / 1024, 1)
 
 
-async def trial(worker, path, fault, connections, windows, descriptors):
-    calls = await spawn(path, "healthy", windows)
+async def trial(worker, path, healthy_calls, fault, connections, windows, descriptors):
+    calls = await spawn(path, "healthy", healthy_calls, windows)
     noise = None
     try:
         await calls.stdout.readline()
@@ -206,8 +205,9 @@ async def trial(worker, path, fault, connections, windows, descriptors):
     return {
         "fault": fault or "none",
         "connections": connections if fault else 0,
+        "calls": healthy_calls,
         "healthy": done,
-        "expected": HEALTHY * windows,
+        "expected": healthy_calls * windows,
         "least": min(len(call["waits"]) for call in results),
         "p50_ms": round(waits[len(waits) // 2], 2),
         "p99_ms": round(waits[-(-99 * len(waits) // 100) - 1], 2),
@@ -234,10 +234,11 @@ async def main(args):
     os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
     windows = round(args.seconds / WINDOW)
     failed = False
+    limit = args.calls + OTHERS
     cases = [(None, 0)]
     # Fill the free places first, then ask for more than there are.
-    cases += [(fault, LIMIT - HEALTHY) for fault in FAULTS]
-    cases += [(fault, 2 * LIMIT) for fault in FAULTS]
+    cases += [(fault, OTHERS) for fault in FAULTS]
+    cases += [(fault, 2 * limit) for fault in FAULTS]
     cases.append((None, 0))
     with TemporaryDirectory(dir="/tmp") as folder:
         path = Path(folder) / "vad.sock"
@@ -246,14 +247,20 @@ async def main(args):
             "model_path": os.environ.get("SILERO_MODEL"),
         }
         with VadPool(**assets) as pool:
-            limits = {"max_clients": LIMIT, "timeout": STALL_SECONDS}
+            limits = {"max_clients": limit, "timeout": STALL_SECONDS}
             async with serve(path, pool, **limits) as worker:
                 descriptors = len(os.listdir("/dev/fd"))
                 memory = []
                 for cycle in range(args.cycles):
                     for fault, connections in cases:
                         row = await trial(
-                            worker, path, fault, connections, windows, descriptors
+                            worker,
+                            path,
+                            args.calls,
+                            fault,
+                            connections,
+                            windows,
+                            descriptors,
                         )
                         row["cycle"] = cycle + 1
                         row["problems"] = list(problems(row, args.budget_ms))
@@ -270,13 +277,13 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--child"]:
         _, _, path, role, *numbers = sys.argv
         numbers = list(map(int, numbers))
-        job = healthy(path, *numbers)
-        if role != "healthy":
-            job.close()
-            job = misbehave(path, role, *numbers)
-        asyncio.run(job)
+        if role == "healthy":
+            asyncio.run(healthy(path, *numbers))
+        else:
+            asyncio.run(misbehave(path, role, *numbers))
         sys.exit()
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--calls", type=int, default=8, help="that must not notice")
     parser.add_argument("--seconds", type=float, default=2, help="of healthy audio")
     parser.add_argument("--cycles", type=int, default=1, help="repeats of every fault")
     parser.add_argument(
