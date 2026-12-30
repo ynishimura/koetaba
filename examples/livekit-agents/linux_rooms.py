@@ -208,10 +208,16 @@ async def run_job(ctx):
     await closed.wait()
     row |= {"closed": clock(), "due": [round(t, 3) for t in due], "late": late}
     row["fallback"] = str(getattr(detector, "fallback_reason", None) or "")
-    path = Path(plan["folder"]) / f"job-{ctx.job.metadata}.json"
-    path.write_text(json.dumps(row))
+    save_job(Path(plan["folder"]), ctx.job.metadata, row)
     pools.close()
     ctx.shutdown()
+
+
+def save_job(folder, name, row):
+    """The driver reads a report as soon as it exists, so it has to be whole then."""
+    path = folder / f"job-{name}.part"
+    path.write_text(json.dumps(row))
+    path.rename(path.with_suffix(".json"))
 
 
 async def agent_server():
