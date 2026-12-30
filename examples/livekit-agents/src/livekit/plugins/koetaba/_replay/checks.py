@@ -1,6 +1,9 @@
 """Pure checks for the paced, four-detector LiveKit replay."""
 
+import hashlib
 import math
+import platform
+from importlib.metadata import distribution, version
 from statistics import median
 
 ENVIRONMENT = (
@@ -41,6 +44,46 @@ def replay_blocks(voice, rate, slot, warm, loops, *, long_turn=False):
         yield period
     if rate == 48000:
         yield bytes(packet)
+
+
+def identity():
+    """The model, code and versions that are installed here."""
+
+    def digest(package, name):
+        path = distribution(package).locate_file(name)
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    return {
+        "model": digest(
+            "livekit-plugins-silero", "livekit/plugins/silero/resources/silero_vad.onnx"
+        ),
+        "code": {
+            name: digest(package, name)
+            for package, name in (
+                ("koetaba", "koetaba/__init__.py"),
+                ("koetaba", "koetaba/_pool.py"),
+                ("koetaba", "koetaba/_wire.py"),
+                ("koetaba", "koetaba/shared.py"),
+                ("koetaba-livekit-agents", "livekit/plugins/koetaba/__init__.py"),
+                ("koetaba-livekit-agents", "livekit/plugins/koetaba/vad.py"),
+                ("koetaba-livekit-agents", "livekit/plugins/koetaba/worker.py"),
+            )
+        },
+        "kernel": platform.release(),
+        "python": platform.python_version(),
+        "versions": {
+            name: version(name)
+            for name in (
+                "koetaba",
+                "koetaba-livekit-agents",
+                "livekit",
+                "livekit-agents",
+                "livekit-plugins-silero",
+                "livekit-local-inference",
+                "onnxruntime",
+            )
+        },
+    }
 
 
 def timing(samples):

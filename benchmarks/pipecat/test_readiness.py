@@ -83,6 +83,31 @@ def replay(*, rounds=6, windows=3750, source=SOURCES, **pair):
     }
 
 
+def hours(source=SOURCES, seconds=3600, **shared):
+    """An hour of 16 calls with each detector. The shared worker cost more."""
+    runs = []
+    for arm, detector in ("D", "agents.inference"), ("S", "plugins.koetaba"):
+        minute = {"n": 30000, "p99": 4.0}
+        runs.append(
+            {
+                "plan": {"arm": arm, "calls": 16, "seconds": seconds},
+                "environment": {"code": readiness.replayed(["koetaba/shared.py"])},
+                "detectors": [f"livekit.{detector}.vad"],
+                "minutes": [minute | {"minute": i + 1} for i in range(60)],
+                "problems": [],
+                "events_ms": minute,
+                "jobs": 976,
+                "behind_s": 0.0,
+                "left_over": 0,
+                "usage": {"agents_cpu_s": 900, "worker_cpu_s": 0, "pss_mib": 1200},
+            }
+        )
+    pool = {"queue_full": 0, "inference_errors": 0, "inflight": 0}
+    runs[1] |= {"worker": {"pool": pool}} | shared
+    runs[1]["usage"] = runs[1]["usage"] | {"worker_cpu_s": 200}
+    return {"fingerprint": source, "runs": runs}
+
+
 def network(commit=COMMIT, ended=0.5):
     rows = {
         side: [
@@ -110,6 +135,7 @@ class Readiness(unittest.TestCase):
         self.save("256.jsonl", recording("koetaba", 256))
         self.save("stock-128.jsonl", recording("stock", 128))
         self.save("livekit-jobs.json", replay())
+        self.save("livekit-rooms.json", hours())
         self.save("livekit-media.json", network())
 
     def save(self, name, value):
@@ -215,6 +241,29 @@ class Readiness(unittest.TestCase):
         other["environment"]["code"]["koetaba/shared.py"] = "e" * 64
         self.save("livekit-jobs.json", other)
         self.only("livekit-jobs.json", "stale", "e" * 64)
+
+    def test_an_hour_of_rooms_may_cost_more_and_has_to_be_whole(self):
+        shown = self.results()["livekit-rooms.json"]["detail"]
+        self.assertEqual(shown["S"]["CPU time, s"], 1100)
+        slow = [{"minute": i + 1, "n": 9, "p99": 21 * (i == 7)} for i in range(60)]
+        without = hours()
+        del without["runs"][0]
+        other = hours()
+        other["runs"][0]["plan"]["calls"] = 8
+        for detail, evidence in {
+            "D: not one hour": hours(seconds=600),
+            "S: a minute is missing": hours(minutes=slow[:59]),
+            "'minutes over 20 ms': [8]": hours(minutes=slow),
+            "S: call 3-1 had no job": hours(problems=["call 3-1 had no job"]),
+            "S: unexpected detectors": hours(detectors=["livekit.plugins.silero.vad"]),
+            "KeyError: 'D'": without,
+            "different plans": other,
+        }.items():
+            with self.subTest(detail):
+                self.save("livekit-rooms.json", evidence)
+                self.only("livekit-rooms.json", "fail", detail)
+        self.save("livekit-rooms.json", hours(source="d" * 64))
+        self.only("livekit-rooms.json", "stale", "d" * 64)
 
     def test_livekit_media_that_was_cut_short_or_left_speech_active(self):
         self.save("livekit-media.json", network(COMMIT + "-dirty"))

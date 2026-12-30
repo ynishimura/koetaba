@@ -81,6 +81,7 @@ python3 benchmarks/pipecat/readiness.py EVIDENCE          # or --json
 | `128.jsonl`, `256.jsonl`, `stock-128.jsonl` | The [one-hour Linux trials](QUALITY.md#reproduce-the-linux-evidence) |
 | `recovery.json` | `python benchmarks/pipecat/recovery.py --drill EVIDENCE/recovery.json` with the new wheel installed |
 | `livekit-jobs.json` | The [replay of LiveKit jobs](examples/livekit-agents/LINUX.md#reproduce) with `--rounds 6 --loops 29 --warm 188`, then `linux_series.py OUT --summarize` |
+| `livekit-rooms.json` | One hour each with the bundled detector and a shared worker, [in real rooms](examples/livekit-agents/ROOMS.md#run-it) |
 | `livekit-media.json` | `scripts/check-livekit /path/to/livekit-server EVIDENCE/livekit-media.json` |
 | `install.json` | After the release, `gh run view RUN_ID --json jobs` for the [Install workflow](#check-a-published-version) |
 

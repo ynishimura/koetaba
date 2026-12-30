@@ -72,6 +72,9 @@ when changing its dependency range.
   and replay outages against the example Prometheus alerts.
 - `StreamClosed` on a remote stream now says when the shared worker was lost,
   also when no window was waiting at that moment.
+- Compare detectors with LiveKit Agents jobs [in real rooms](examples/livekit-agents/ROOMS.md)
+  for minutes or an hour. On the first host the shared worker used more CPU time
+  than LiveKit's bundled detector.
 - Check two LiveKit Agents jobs that share a worker [through packet loss, jitter,
   outages and a killed worker](examples/livekit-go/LOOPBACK.md#agents-that-share-a-worker).
 - Add an example that [recovers from a failed worker](examples/recovery/README.md)
