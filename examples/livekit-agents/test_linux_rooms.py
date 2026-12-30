@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import os
+import sys
 import unittest
 from contextlib import redirect_stderr
 from copy import deepcopy
@@ -273,10 +274,25 @@ class Rooms(unittest.TestCase):
     def test_quick_abandons_a_stalled_caller(self):
         async def stalled():
             publishing = SimpleNamespace(stdout=asyncio.StreamReader())
+            calls = asyncio.create_task(rooms.read_calls(publishing))
             with self.assertRaisesRegex(TimeoutError, "WebRTC"):
-                await rooms.read_calls(publishing, timeout=0)
+                await rooms.finished_calls(calls, timeout=0)
 
         asyncio.run(stalled())
+
+    def test_callers_never_wait_for_the_end_of_the_measurement(self):
+        # An hour of 32 calls prints more than a pipe and its reader hold.
+        code = "for n in range(4000): print('{\"call\": \"%d\"%s}' % (n, ' ' * 100))"
+
+        async def hour():
+            publishing = await asyncio.create_subprocess_exec(
+                sys.executable, "-c", code, stdout=asyncio.subprocess.PIPE
+            )
+            calls = asyncio.create_task(rooms.read_calls(publishing))
+            await asyncio.wait_for(publishing.wait(), 10)
+            self.assertEqual(len(await rooms.finished_calls(calls, timeout=1)), 4000)
+
+        asyncio.run(hour())
 
     def test_quick_is_a_separate_short_screen(self):
         options = ["--server", "server", "--output", "out.json"]
