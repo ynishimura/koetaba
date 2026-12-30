@@ -6,6 +6,7 @@ preload. These have different costs and speech policies. Use the
 [matching policy](README.md#share-a-worker-across-jobs) when moving jobs
 to a Koetaba worker.
 
+The same jobs also run [in real rooms](ROOMS.md) with audio over WebRTC.
 See the [matched job trials](MATCHED.md) for the inline path and the
 Linux Rust worker. The [shared SDK trial](SHARED_SDK.md) keeps Silero in
 one separate SDK process. The [earlier deployment comparison](BUILTIN.md)

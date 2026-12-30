@@ -1,7 +1,8 @@
 # Benchmark results
 
 For process-per-job deployments, see the LiveKit Agents replays on
-[Linux](../examples/livekit-agents/LINUX.md) and [macOS](../examples/livekit-agents/JOBS.md).
+[Linux](../examples/livekit-agents/LINUX.md), [in real rooms](../examples/livekit-agents/ROOMS.md)
+and on [macOS](../examples/livekit-agents/JOBS.md).
 They measure the VAD path through `AgentSession` including local socket overhead.
 The Linux replay separates the bundled VAD from the explicit Silero plugin.
 The [shared SDK results](../examples/livekit-agents/SHARED_SDK.md)

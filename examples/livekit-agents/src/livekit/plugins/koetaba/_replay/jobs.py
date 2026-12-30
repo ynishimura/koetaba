@@ -7,7 +7,6 @@ import json
 import math
 import multiprocessing as mp
 import os
-import platform
 import sys
 import time
 from collections import Counter
@@ -17,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import psutil
-from checks import replay_blocks, timing
+from checks import identity, replay_blocks, timing
 
 clock = time.monotonic
 PRELOAD = "livekit.agents.ipc._preload"
@@ -592,33 +591,7 @@ def trial(plan):
             "peak_rss_kib": max(s[1] for s in samples),
             "worker": details,
             "jobs": results,
-            "model": digest(MODEL.read_bytes()),
-            "code": {
-                name: digest(distribution(package).locate_file(name).read_bytes())
-                for package, name in (
-                    ("koetaba", "koetaba/__init__.py"),
-                    ("koetaba", "koetaba/_pool.py"),
-                    ("koetaba", "koetaba/_wire.py"),
-                    ("koetaba", "koetaba/shared.py"),
-                    ("koetaba-livekit-agents", "livekit/plugins/koetaba/__init__.py"),
-                    ("koetaba-livekit-agents", "livekit/plugins/koetaba/vad.py"),
-                    ("koetaba-livekit-agents", "livekit/plugins/koetaba/worker.py"),
-                )
-            },
-            "kernel": platform.release(),
-            "python": platform.python_version(),
-            "versions": {
-                name: version(name)
-                for name in (
-                    "koetaba",
-                    "koetaba-livekit-agents",
-                    "livekit",
-                    "livekit-agents",
-                    "livekit-plugins-silero",
-                    "livekit-local-inference",
-                    "onnxruntime",
-                )
-            },
+            **identity(),
             **metrics,
         }
     finally:

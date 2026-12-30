@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import subprocess
+import sys
 import tomllib
 from functools import partial
 from pathlib import Path
@@ -19,6 +20,9 @@ from statistics import median
 
 from capacity import evaluate, fingerprint
 from quality import ROOT, check_load
+
+sys.path.insert(0, str(ROOT / "examples/livekit-agents"))
+from linux_rooms import verdict
 
 # "passed" stands for every job of the CI workflow, and "sdk" for the Go one.
 PLATFORMS = [
@@ -208,6 +212,39 @@ def jobs(path, sources, commit):
     }
 
 
+def rooms(path, sources, commit):
+    """One hour of the same calls with the bundled detector and a shared worker.
+
+    The shared worker has to meet its deadlines. It may use more CPU or memory.
+    """
+    result = json.loads(path.read_text())
+    current(result["fingerprint"], sources)
+    runs = {run["plan"]["arm"]: run for run in result["runs"]}
+    problems, detail = [], {}
+    for arm in "DS":
+        run = runs[arm]
+        code = run["environment"]["code"]
+        current(code, replayed(code))
+        found = verdict(run)
+        problems += [f"{arm}: {problem}" for problem in found["problems"]]
+        if run["plan"]["seconds"] < 3600:
+            problems.append(f"{arm}: not one hour")
+        detail[arm] = {
+            "calls": run["plan"]["calls"],
+            "jobs": run["jobs"],
+            "p99_ms": run["events_ms"]["p99"],
+            "minutes over 20 ms": found["minutes_over_limit"],
+            "CPU time, s": round(
+                run["usage"]["agents_cpu_s"] + run["usage"]["worker_cpu_s"], 1
+            ),
+            "memory, MiB": run["usage"]["pss_mib"],
+        }
+    if runs["D"]["plan"] | {"arm": "S"} != runs["S"]["plan"]:
+        problems.append("the two hours had different plans")
+    met = verdict(runs["S"])["within_limit"]
+    return met and not problems, {"problems": problems, **detail}
+
+
 def media(path, sources, commit):
     result = json.loads(path.read_text())
     current(result["commit"], commit)
@@ -240,6 +277,12 @@ BEFORE = [
     ("Stock Pipecat with 128 calls", "#18", "stock-128.jsonl", control),
     ("Recovery of the shared worker", "#20", "recovery.json", recovery),
     ("LiveKit jobs with a shared worker", "#12 #16", "livekit-jobs.json", jobs),
+    (
+        "LiveKit calls in real rooms for one hour",
+        "#16 #18",
+        "livekit-rooms.json",
+        rooms,
+    ),
     ("LiveKit network and worker recovery", "#20 #21", "livekit-media.json", media),
 ]
 
