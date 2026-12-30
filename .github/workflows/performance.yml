@@ -1,0 +1,141 @@
+# Compare versions and detectors in turn on one hosted machine. These runners
+# have four vCPUs and other tenants, so only paired changes count here. The
+# one-hour trials in QUALITY.md need a dedicated machine.
+name: Paired comparisons
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/performance.yml'
+      - 'benchmarks/pipecat/releases.py'
+      - 'examples/livekit-agents/linux_rooms.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: koetaba-performance-${{ github.ref }}
+  cancel-in-progress: true
+
+# This form of bash also fails when a command before a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+env:
+  MISE_AUTO_INSTALL: "false"
+  LOGURU_LEVEL: WARNING
+  OPENBLAS_NUM_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+
+jobs:
+  versions:
+    if: github.repository == 'ynishimura/koetaba' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: uv
+          cache: false
+      - name: Install the last release and the wheel of this checkout
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg libjpeg-dev zlib1g-dev
+          ./scripts/ci speech
+          ./scripts/package "$RUNNER_TEMP/dist"
+          last=$(sed -n 's/^baseline=//p' scripts/check-compat)
+          uv pip install --python 3.13 --no-deps --target "$RUNNER_TEMP/$last" "koetaba==$last"
+          uv pip install --python 3.13 --no-deps --no-index --target "$RUNNER_TEMP/checkout" "$RUNNER_TEMP"/dist/*.whl
+          echo "last=$last" >> "$GITHUB_ENV"
+      - name: Compare both in alternating order
+        run: |
+          mkdir results
+          { echo "commit=$GITHUB_SHA"; lscpu | grep -E '^(Architecture|CPU\(s\)|Model name):'; } | tee results/environment.txt
+          py=benchmarks/pipecat/.venv/bin/python
+          for wait in 0 3000; do
+            "$py" benchmarks/pipecat/releases.py "$RUNNER_TEMP/$last" "$RUNNER_TEMP/checkout" \
+              --calls 8 32 --wait "$wait" --out "results/wait-$wait.jsonl"
+            {
+              echo "## This checkout and $last with a batch wait of $wait µs"
+              echo '```text'
+              "$py" benchmarks/pipecat/comparison.py "results/wait-$wait.jsonl" --reference "$last"
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: versions-${{ matrix.os }}
+          path: results
+          retention-days: 90
+
+  # Every machine runs all detectors, so each pair shares its hardware.
+  rooms:
+    if: github.repository == 'ynishimura/koetaba' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.2
+          install_args: go uv
+          cache: false
+      - name: Build both wheels and LiveKit Server
+        run: |
+          uv tool run maturin==1.17.0 build --release --locked --manifest-path bindings/python/Cargo.toml --out dist
+          uv build --wheel --out-dir dist examples/livekit-agents
+          uv venv --python 3.13 env
+          uv pip install --python env dist/*.whl livekit-agents==1.9.7 livekit-plugins-silero==1.9.7 onnxruntime==1.32.0 psutil==7.2.2
+          server=$(mise x -- go mod download -json github.com/livekit/livekit-server@v1.14.1 | jq -r .Dir)
+          mise x -- go build -C "$server" -mod=readonly -o "$RUNNER_TEMP/livekit-server" ./cmd/server
+      - name: Call the agents in real rooms
+        run: |
+          mkdir results
+          lscpu | grep -E '^(Architecture|CPU\(s\)|Model name):'
+          env/bin/python examples/livekit-agents/linux_rooms.py --server "$RUNNER_TEMP/livekit-server" \
+            --cpus 2 --arms D S L --calls 4 12 --rounds 2 --seconds 120 \
+            --output "results/rooms-${{ matrix.machine }}.json" ||
+            echo "::warning::A run was incomplete. The summary leaves out its pair."
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: rooms-${{ matrix.machine }}
+          path: results
+          retention-days: 90
+
+  summary:
+    needs: rooms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rooms-*
+          path: results
+          merge-multiple: true
+      - name: Compare the detectors within each round
+        run: |
+          echo '## LiveKit Agents jobs in real rooms' >> "$GITHUB_STEP_SUMMARY"
+          python3 examples/livekit-agents/linux_rooms.py --summarize results/rooms-*.json | tee -a "$GITHUB_STEP_SUMMARY"

@@ -44,6 +44,8 @@ series that the example supports.
 3. Run `./scripts/quality` on that commit. Changing a manifest or the source
    invalidates earlier one-hour trials, so repeat the Linux trials here.
    [Collect the evidence](#collect-the-evidence) in one directory.
+   [Compare with the last release](benchmarks/pipecat/COMPARISON.md#against-the-last-release)
+   on hosted machines first, to find a slower version before those hours.
 4. Merge. Pull requests skip macOS, so check it on a Mac with
    `mise run --force ci` and run the CI workflow by hand on `main`. Then push the
    tag `v<version>`. [The release workflow](.github/workflows/release.yml)

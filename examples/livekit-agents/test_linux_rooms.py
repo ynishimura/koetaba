@@ -1,8 +1,11 @@
 """Check what counts as a complete run of the room trial."""
 
 import asyncio
+import json
 import unittest
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 import linux_rooms as rooms
@@ -144,6 +147,36 @@ class Rooms(unittest.TestCase):
         self.assertTrue(report["verdict"]["complete"])
         self.assertFalse(report["verdict"]["within_limit"])
         self.assertEqual(report["verdict"]["minutes_over_limit"], [2])
+
+    def test_summary_leaves_out_pairs_with_an_incomplete_run(self):
+        def ran(number, arm, cpu, complete=True):
+            return {
+                "round": number,
+                "plan": {"arm": arm, "calls": 4},
+                "usage": {"agents_cpu_s": cpu, "worker_cpu_s": 0.0, "pss_mib": 100},
+                "events_ms": {"p99": cpu / 10},
+                "verdict": {"complete": complete},
+            }
+
+        with TemporaryDirectory() as folder:
+            one, two = Path(folder, "1.json"), Path(folder, "2.json")
+            runs = [
+                ran(0, "D", 10),
+                ran(0, "S", 12),
+                ran(1, "D", 10, False),
+                ran(1, "S", 99),
+            ]
+            one.write_text(json.dumps({"runs": runs}))
+            two.write_text(json.dumps({"runs": [ran(0, "D", 20), ran(0, "S", 20)]}))
+            table, enough = rooms.summary([one, two])
+            self.assertTrue(enough)
+            *_, bundled, shared = table.splitlines()
+            self.assertIn("| 2/3 | 15.0 s | | 100 MiB | | 1.50 ms | 2.00 ms |", bundled)
+            self.assertIn("| 2/3 | 16.0 s | +10.0% (+0.0 to +20.0) |", shared)
+            two.write_text(
+                json.dumps({"runs": [ran(0, "D", 1), ran(0, "S", 1, False)]})
+            )
+            self.assertFalse(rooms.summary([two])[1])
 
 
 if __name__ == "__main__":

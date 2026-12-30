@@ -84,4 +84,12 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 Every other round runs them in the opposite order. The command writes the file
 after every run and returns 1 if one was incomplete.
 
+To compare the detectors within each round, pass one or more reports to
+`--summarize`. It leaves out a pair if either run was incomplete.
+
+The [paired comparisons workflow](../../.github/workflows/performance.yml) does this
+for `D`, `S` and `L` on three GitHub-hosted machines with four vCPUs. Start it with
+`gh workflow run performance.yml`. The machines have other tenants, so read the
+paired changes there and not the latency.
+
 For the sustained trial, pass one load, `--rounds 1` and `--seconds 3600`.

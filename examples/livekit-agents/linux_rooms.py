@@ -18,6 +18,7 @@ import sys
 import time
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from pathlib import Path
+from statistics import median
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -628,6 +629,55 @@ def series(args):
     return result
 
 
+def summary(files):
+    """A table of every detector against the first one in the same rounds."""
+    cells, first = {}, None
+    for number, path in enumerate(files):
+        for run in json.loads(path.read_text())["runs"]:
+            arm, calls = run["plan"]["arm"], run["plan"]["calls"]
+            first = first or arm
+            cells.setdefault((calls, arm), {})[number, run["round"]] = run
+    lines = [
+        "| Calls | Detector | Complete runs | CPU time | Change | Memory | Change | Event p99 | Highest |",
+        "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    enough = True
+    for (calls, arm), runs in sorted(
+        cells.items(), key=lambda c: (c[0][0], c[0][1] != first, c[0][1])
+    ):
+        other = cells.get((calls, first), {})
+        both = [
+            (run, other[key])
+            for key, run in sorted(runs.items())
+            if run["verdict"]["complete"]
+            and key in other
+            and other[key]["verdict"]["complete"]
+        ]
+        row = f"| {calls} | {ARMS[arm]} | {len(both)}/{len(runs)} |"
+        if not both:
+            enough = False
+            lines.append(row + " | | | | | |")
+            continue
+
+        def cpu(run):
+            return run["usage"]["agents_cpu_s"] + run["usage"]["worker_cpu_s"]
+
+        def memory(run):
+            return run["usage"]["pss_mib"]
+
+        for value, form in ((cpu, "{:.1f} s"), (memory, "{:.0f} MiB")):
+            changes = [100 * value(a) / value(b) - 100 for a, b in both]
+            row += " " + form.format(median(value(a) for a, _ in both)) + " |"
+            row += (
+                f" {median(changes):+.1f}% ({min(changes):+.1f} to {max(changes):+.1f}) |"
+                if arm != first
+                else " |"
+            )
+        p99 = [a["events_ms"]["p99"] for a, _ in both]
+        lines.append(row + f" {median(p99):.2f} ms | {max(p99):.2f} ms |")
+    return "\n".join(lines), enough
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--role", choices=("agents", "callers"), help=argparse.SUPPRESS)
@@ -639,7 +689,12 @@ if __name__ == "__main__":
     parser.add_argument("--turnover", type=int, default=60)
     parser.add_argument("--cpus", type=int, default=8, help="for the agents")
     parser.add_argument("--output", type=Path, help="write the reports to this file")
+    parser.add_argument("--summarize", type=Path, nargs="+", help="earlier reports")
     args = parser.parse_args()
+    if args.summarize:
+        table, enough = summary(args.summarize)
+        print(table)
+        sys.exit(not enough)
     if args.role:
         asyncio.run({"agents": agent_server, "callers": callers}[args.role]())
     else:
