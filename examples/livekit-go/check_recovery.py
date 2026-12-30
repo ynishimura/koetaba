@@ -100,7 +100,10 @@ async def check_signal(child, publish, speech, interrupt):
         raise AssertionError("Expected the existing room to resume")
     await expect(child, {"reconnected"})
     await feed(source, bytes(48000))
-    await expect(child, {"quiet"}, sid)
+    # After a quick resume the last speech can still arrive, on a fresh state.
+    first = await expect(child, {"quiet", "speech"}, sid)
+    if first["event"] == "speech":
+        await expect(child, {"quiet"}, sid)
     await utterance(child, sid, source, speech)
     print("Signaling interrupted and resumed with fresh speech on the existing track")
 

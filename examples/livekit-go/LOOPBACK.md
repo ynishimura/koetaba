@@ -60,8 +60,9 @@ extension before rebuilding it.
    jobs must detect speech. Healthy runs use the SDK's normal process
    start method. The outage and rollback use `spawn`.
 7. [The network check](../livekit-agents/check_network.py) impairs the media
-   of one of two agents that share a VAD worker, then kills that worker three
-   times. It takes about six minutes. See [below](#agents-that-share-a-worker).
+   of one of two agents that share a VAD worker, then kills that worker six
+   times, three of them with a fallback. It takes about eight minutes. See
+   [below](#agents-that-share-a-worker).
 
 The expected removal prints a disconnect reason. The Go SDK mode stops
 after step 4 and the network impairment below. These are functional
@@ -139,6 +140,9 @@ would otherwise answer it directly.
 - When the worker is killed during speech, both agents get one `StreamClosed`
   in `on_error` and end their calls. A new worker on the same socket then serves
   new agents, which match their references. The references hear nothing of it.
+- With [`fallback=True`](../livekit-agents/README.md#when-the-worker-fails) the
+  same loss ends no call. Both agents must hear the same utterances as their
+  references before and after it, and move to their own detector at that moment.
 
 Three runs on an Apple M2 Max on 30 December 2026 gave these ranges for the
 first agent:

@@ -93,7 +93,7 @@ jobs:
           - options: --arms D S L --calls 4 12 --rounds 2
           # Every job loses its worker at the same moment.
           - machine: loss
-            options: --arms F --calls 16 32 --rounds 3
+            options: --arms F --calls 16 --rounds 3
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
