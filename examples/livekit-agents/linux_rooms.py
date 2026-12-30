@@ -38,6 +38,7 @@ DIFFER = 0.001  # of the utterances, for audio that WebRTC lost on a busy host
 ARMS = {
     "D": "LiveKit's bundled detector",
     "S": "Shared worker, bundled rules",
+    "L": "Bundled detector on the loop of AgentServer",
     "A": "livekit-plugins-silero",
     "B": "Koetaba in every job",
     "C": "Shared worker, plugin rules",
@@ -81,7 +82,7 @@ async def run_job(ctx):
             options["vad"] = KoetabaVAD.shared(
                 plan["socket"],
                 on_error=failed,
-                policy="builtin" if plan["arm"] == "S" else "plugin",
+                policy="plugin" if plan["arm"] == "C" else "builtin",
             )
     session = AgentSession(
         **options, turn_handling={"turn_detection": "manual"}, user_away_timeout=None
@@ -154,6 +155,11 @@ async def agent_server():
         "A": ["livekit.plugins.silero"],
         "B": ["livekit.plugins.koetaba.vad"],
     }.get(arm, ["livekit.plugins.koetaba.vad", "koetaba.shared"])
+    worker = None
+    if arm == "L":
+        from livekit.plugins.koetaba.worker import LoopSileroWorker
+
+        worker = LoopSileroWorker(plan["socket"])
     server = AgentServer(
         preload_modules=preload,
         setup_fnc=prewarm if arm == "A" else None,
@@ -165,7 +171,13 @@ async def agent_server():
         # Take every call of the plan. The SDK would refuse some on a busy host.
         load_fnc=lambda: 0.0,
     )
-    server.rtc_session(run_job, agent_name=NAME)
+
+    async def accept(request):
+        if worker:
+            await worker.start()
+        await request.accept()
+
+    server.rtc_session(run_job, agent_name=NAME, on_request=accept)
     server.on("worker_registered", lambda *_: print("registered", flush=True))
     stop = asyncio.Event()
     asyncio.get_running_loop().add_signal_handler(signal.SIGINT, stop.set)
@@ -174,6 +186,8 @@ async def agent_server():
         await stop.wait()
         await server.drain(timeout=20)
         await server.aclose()
+        if worker:
+            await worker.aclose()
         running.cancel()
 
 

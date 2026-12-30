@@ -72,10 +72,16 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
   --arms D S --calls 8 16 32 --rounds 2 --seconds 120 --output "$work/rooms.json"
 ```
 
-The detectors are LiveKit's bundled one (`D`), a shared worker with the same
-rules (`S`), `livekit-plugins-silero` (`A`), Koetaba in every job (`B`) and a
-shared worker with the rules of the plugin (`C`). Every other round runs them in
-the opposite order. The command writes the file after every run and returns 1
-if one was incomplete.
+| Detector | |
+| --- | --- |
+| `D` | The one that LiveKit Agents bundles, with its normal model preload |
+| `S` | `koetaba serve` with the decision rules of the bundled detector |
+| `L` | The bundled model in [one worker on AgentServer's event loop](EQUAL.md#use-the-shared-worker) |
+| `A` | `livekit-plugins-silero`, loaded before a call arrives |
+| `B` | Koetaba with a pool of its own in every job |
+| `C` | `koetaba serve` with the rules of `livekit-plugins-silero` |
+
+Every other round runs them in the opposite order. The command writes the file
+after every run and returns 1 if one was incomplete.
 
 For the sustained trial, pass one load, `--rounds 1` and `--seconds 3600`.
