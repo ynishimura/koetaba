@@ -359,7 +359,7 @@ python examples/recovery/supervise.py ~/.koetaba/vad.sock --livekit
 ```
 
 Reserve CPU time and memory on the host for all calls without the worker. See
-[a drill with real rooms](ROOMS.md#lose-the-worker) for one host.
+[a drill with real rooms](ROOMS.md#lose-the-worker) for two hosts.
 [check_fallback.py](check_fallback.py) repeats every case of the first row.
 
 ### Test with two jobs

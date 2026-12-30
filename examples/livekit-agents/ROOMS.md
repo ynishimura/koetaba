@@ -54,6 +54,29 @@ pair the worker on the loop needed less CPU time than the bundled detector, and
 than cost, for example a model of your own. A crash of the model on the loop ends
 AgentServer and with it every job. The [data](results/linux-rooms-hosted.json) has every minute.
 
+## Lose the worker
+
+The worker was killed after one minute. Every job had
+[`fallback=True`](README.md#when-the-worker-fails). Half of the jobs after that
+moment were in a call and lost their connection, and the others started without
+a worker. Each load ran three times for two minutes.
+
+| Calls | Host | Jobs that moved, of those in a call at that moment or later | Missed or split | Event p99 before | After | Memory of the jobs before | After |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | Hosted x86_64, two vCPUs for the agents | 96 of 96 | 0 of 1,407 | 3.98 to 4.33 ms | 0.74 to 0.80 ms | 1,156 to 1,197 MiB | 1,157 to 1,199 MiB |
+| 32 | M2 Max VM, eight vCPUs | 192 of 192 | 0 of 2,902 | 1.78 to 14.40 ms | 0.40 to 0.48 ms | 1,695 to 1,708 MiB | 1,701 to 1,710 MiB |
+
+CPU time and memory of the worker itself are not in these runs. No event took
+longer than 81 ms, and none after the first minute more than 16 ms. The first
+minute includes the start of all jobs. The jobs needed about as much memory as
+before. LiveKit Agents preloads its [local models](BUILTIN.md) on Linux in any case.
+A kill does not show how long callers wait for a worker that hangs. That is the
+`timeout` of the detector.
+
+With 32 calls on the hosted machine the callers fell up to 0.7 s behind real
+time, so those runs were incomplete. All jobs still moved. The
+[data](results/linux-rooms-loss.json) includes them.
+
 ## What is measured
 
 | Value | Definition |
@@ -102,6 +125,7 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 | `A` | `livekit-plugins-silero`, loaded before a call arrives |
 | `B` | Koetaba with a pool of its own in every job |
 | `C` | `koetaba serve` with the rules of `livekit-plugins-silero` |
+| `F` | `S` with `fallback=True` and a worker that is killed halfway |
 
 Every other round runs them in the opposite order. The command writes the file
 after every run and returns 1 if one was incomplete.
@@ -112,6 +136,6 @@ To compare the detectors within each round, pass one or more reports to
 The [paired comparisons workflow](../../.github/workflows/performance.yml) does this
 for `D`, `S` and `L` on three GitHub-hosted machines with four vCPUs. Start it with
 `gh workflow run performance.yml`. The machines have other tenants, so read the
-paired changes there and not the latency.
+paired changes there and not the latency. A fourth machine runs `F`.
 
 For the sustained trial, pass one load, `--rounds 1` and `--seconds 3600`.

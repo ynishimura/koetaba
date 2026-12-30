@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -100,10 +100,14 @@ async def check_signal(child, publish, speech, interrupt):
         raise AssertionError("Expected the existing room to resume")
     await expect(child, {"reconnected"})
     await feed(source, bytes(48000))
-    # After a quick resume the last speech can still arrive, on a fresh state.
-    first = await expect(child, {"quiet", "speech"}, sid)
-    if first["event"] == "speech":
-        await expect(child, {"quiet"}, sid)
+    # The track has a fresh state, so the rest of the last speech can show again.
+    state = None
+    with suppress(TimeoutError):
+        while True:
+            async with asyncio.timeout(1):
+                state = (await expect(child, {"quiet", "speech"}, sid))["event"]
+    if state != "quiet":
+        raise AssertionError(f"The resumed track ended up as {state}")
     await utterance(child, sid, source, speech)
     print("Signaling interrupted and resumed with fresh speech on the existing track")
 
