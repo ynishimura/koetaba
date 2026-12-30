@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from koetaba import _wire
 from koetaba._wire import (
     _FRESH,
     _FULL,
@@ -30,7 +31,14 @@ from koetaba._wire import (
 )
 
 _HELLO_BYTES = _HELLO.pack(_MAGIC, _VERSION, _RATE, _SAMPLES)
+# Older koetaba wheels only have the original single-window client.
+_PAIR_HELLO = (
+    _HELLO.pack(_MAGIC, _wire._PAIR_VERSION, _RATE, _SAMPLES)
+    if hasattr(_wire, "_PAIR_VERSION")
+    else None
+)
 _SIZE = _REQUEST.size + _WINDOW
+_PAIR_SIZE = _SIZE + _WINDOW
 _TIMEOUT = 5
 _IDLE = 300
 _LIMIT = 64
@@ -43,57 +51,81 @@ class _Call:
         self.sock = sock
         self.deadline = now + _TIMEOUT
         self.admitted = admitted
-        self.hello = True
+        self.version = None
         self.model = None
         self.seq = 0
         self.used = 0
-        # The v1 header is seven bytes. Start it one byte into the allocation
+        # Detect trailing data, but wait for admission before allocating audio.
+        self.buf = memoryview(bytearray(_HELLO.size + 1))
+
+    def _welcome(self, used, now, stats):
+        if used < _HELLO.size:
+            self.used = used
+            return True
+        status = _OK if self.admitted else _FULL
+        hello = self.buf[:used]
+        version = _VERSION
+        if hello == _PAIR_HELLO:
+            version = _wire._PAIR_VERSION
+        elif hello != _HELLO_BYTES:
+            status = _UNSUPPORTED
+        welcome = _WELCOME.pack(_MAGIC, version, status)
+        if self.sock.send(welcome) != len(welcome) or status != _OK:
+            return False
+        self.version = version
+        self.reply = bytearray(_REPLY.size)
+        # Both versions use a seven-byte header. Start it one byte into the allocation
         # so the native model gets aligned int16 samples without a PCM copy.
-        self.buf = memoryview(bytearray(_SIZE + 1))[1:]
+        size = _SIZE if version == _VERSION else _PAIR_SIZE
+        self.buf = memoryview(bytearray(size + 1))[1:]
         self.pcm = np.ndarray(
             _SAMPLES, dtype="<i2", buffer=self.buf, offset=_REQUEST.size
         )
-        self.reply = bytearray(_REPLY.size)
+        if size == _PAIR_SIZE:
+            self.second = np.ndarray(
+                _SAMPLES, dtype="<i2", buffer=self.buf, offset=_SIZE
+            )
+            self.pair_reply = bytearray(2 * _REPLY.size)
+        stats["connections"] += 1
+        self.used = 0
+        self.deadline = now + _IDLE
+        return True
+
+    def _partial(self, used, now):
+        if not self.used:
+            self.deadline = now + _TIMEOUT
+        self.used = used
+        return True
 
     def read(self, now, vad, stats):
         """Return false to retire the socket. Never block the other calls."""
         if self.used:
             size = self.sock.recv_into(self.buf[self.used :])
+            if not size:
+                return False
+            size += self.used
         else:
             size = self.sock.recv_into(self.buf)
-            if size < _SIZE:
-                self.deadline = now + _TIMEOUT
-        if not size:
-            return False
-        self.used += size
-        if self.hello:
-            if self.used < _HELLO.size:
-                return True
-            status = _OK if self.admitted else _FULL
-            if self.buf[: self.used] != _HELLO_BYTES:
-                status = _UNSUPPORTED
-            welcome = _WELCOME.pack(_MAGIC, _VERSION, status)
-            if self.sock.send(welcome) != len(welcome) or status != _OK:
+            if not size:
                 return False
-            stats["connections"] += 1
-            self.hello = False
-            self.used = 0
-            self.deadline = now + _IDLE
-            return True
-
-        if self.used < _REQUEST.size:
-            return True
+        if self.version is None:
+            return self._welcome(size, now, stats)
+        if size < _REQUEST.size:
+            return self._partial(size, now)
         seq, flags, length = _REQUEST.unpack_from(self.buf)
+        paired = length != _WINDOW
+        expected = _PAIR_SIZE if paired else _SIZE
         if (
             seq != self.seq
             or flags not in (0, _FRESH)
-            or length != _WINDOW
+            or (paired and (length != 2 * _WINDOW or self.version == _VERSION))
+            or size > expected
             or (self.model is None and not flags)
         ):
             self.sock.send(_REPLY.pack(seq, _UNSUPPORTED, 0))
             return False
-        if self.used < _SIZE:
-            return True
+        if size < expected:
+            return self._partial(size, now)
         # Native predict reads the 512 samples directly from the receive buffer.
         # Its state belongs only to this connection. Retire the stream on error
         # because the SDK does not guarantee rollback of a failed prediction.
@@ -105,14 +137,23 @@ class _Call:
                 stats["resets"] += 1
             start = time.thread_time_ns()
             score = self.model.predict(self.pcm)
+            if paired:
+                second = self.model.predict(self.second)
             stats["model_cpu_ns"] += time.thread_time_ns() - start
         except RuntimeError:
             stats["errors"] += 1
             return False
-        _REPLY.pack_into(self.reply, 0, seq, _OK, score)
-        if self.sock.send(self.reply) != _REPLY.size:
+        # Send neither score until both predictions have succeeded.
+        reply = self.pair_reply if paired else self.reply
+        _REPLY.pack_into(reply, 0, seq, _OK, score)
+        if paired:
+            seq = (seq + 1) % 2**32
+            _REPLY.pack_into(reply, _REPLY.size, seq, _OK, second)
+        if self.sock.send(reply) != len(reply):
             return False
-        stats["succeeded"] += 1
+        if paired:
+            stats["paired"] += 1
+        stats["succeeded"] += 2 if paired else 1
         self.used = 0
         self.seq = (seq + 1) % 2**32
         self.deadline = now + _IDLE
@@ -130,6 +171,7 @@ class _Connections:
         self.available = _LIMIT
         self.counters = {
             "succeeded": 0,
+            "paired": 0,
             "errors": 0,
             "model_cpu_ns": 0,
             "connections": 0,
@@ -238,7 +280,16 @@ def _close_listener(server, path):
         path.unlink(missing_ok=True)
 
 
-def _run(control, path):
+def _run(control, path, cpu):
+    # Linux sets affinity on the calling thread. Pin here so AgentServer
+    # and the jobs it launches keep their own CPU masks.
+    if cpu is not None:
+        try:
+            os.sched_setaffinity(0, {cpu})
+        except OSError as exc:
+            with closing(control):
+                control.send(exc)
+            return
     peers = _Connections()
 
     def drop(call):
@@ -253,7 +304,7 @@ def _run(control, path):
             control.send("ready")
             sweep = time.monotonic() + 1
             while True:
-                events = sel.select(1)
+                events = sel.select(1 if peers.calls else None)
                 now = time.monotonic()
                 for key, _ in events:
                     if key.fileobj is control:
@@ -263,7 +314,10 @@ def _run(control, path):
                             return
                         if command != "stats":
                             return
-                        control.send(peers.stats())
+                        stats = peers.stats()
+                        if cpu is not None:
+                            stats["cpus"] = sorted(os.sched_getaffinity(0))
+                        control.send(stats)
                     elif key.fileobj is server:
                         call = peers.accept(server, now)
                         if call is not None:
@@ -287,11 +341,14 @@ class SharedSileroWorker:
     This lets AgentServer configure its forkserver and preloads first. Concurrent
     requests share startup. With in_process=True a single thread serves all
     jobs in this parent. Use the default child for process fault isolation.
+    On Linux, cpu can name a logical CPU from the parent's current mask.
+    It pins only the worker thread or process.
     """
 
-    def __init__(self, path, *, in_process=False):
+    def __init__(self, path, *, in_process=False, cpu: int | None = None):
         self.path = Path(path)
         self._in_process = in_process
+        self._cpu = cpu
         self._lock = asyncio.Lock()
         self._runner = None
 
@@ -302,10 +359,21 @@ class SharedSileroWorker:
                 if self._runner.is_alive():
                     return os.getpid() if self._in_process else self._runner.pid
                 await self._stop()
+            if self._cpu is not None:
+                if not hasattr(os, "sched_setaffinity"):
+                    raise NotImplementedError("Worker CPU pinning requires Linux")
+                if type(self._cpu) is not int or self._cpu not in os.sched_getaffinity(
+                    0
+                ):
+                    raise ValueError(
+                        "Choose a worker CPU from the parent's affinity mask"
+                    )
             ctx = mp.get_context("forkserver")
             self._control, child = ctx.Pipe()
             factory = threading.Thread if self._in_process else ctx.Process
-            runner = factory(target=_run, args=(child, self.path), daemon=True)
+            runner = factory(
+                target=_run, args=(child, self.path, self._cpu), daemon=True
+            )
             try:
                 runner.start()
                 self._runner = runner
@@ -313,17 +381,32 @@ class SharedSileroWorker:
                 # receives a separate descriptor via multiprocessing.
                 if not self._in_process:
                     child.close()
-                if (
-                    not await asyncio.to_thread(self._control.poll, 15)
-                    or self._control.recv() != "ready"
-                ):
-                    raise RuntimeError("Silero worker did not start")
+                await self._wait_ready()
             except BaseException:
                 if self._runner is None:
                     child.close()
                 await self._stop()
                 raise
             return os.getpid() if self._in_process else runner.pid
+
+    async def _wait_ready(self):
+        """Wait for the startup message without starting an executor thread."""
+        loop = asyncio.get_running_loop()
+        fd = self._control.fileno()
+        ready = asyncio.Event()
+        loop.add_reader(fd, ready.set)
+        try:
+            async with asyncio.timeout(15):
+                await ready.wait()
+        except TimeoutError:
+            raise RuntimeError("Silero worker did not start") from None
+        finally:
+            loop.remove_reader(fd)
+        reply = self._control.recv()
+        if isinstance(reply, OSError):
+            raise reply
+        if reply != "ready":
+            raise RuntimeError("Silero worker did not start")
 
     async def _stop(self):
         self._control.close()

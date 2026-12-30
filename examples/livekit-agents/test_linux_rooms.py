@@ -1,12 +1,16 @@
 """Check what counts as a complete run of the room trial."""
 
 import asyncio
+import io
 import json
+import os
 import unittest
+from contextlib import redirect_stderr
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import linux_rooms as rooms
 
@@ -50,6 +54,138 @@ def judged(calls, jobs, **changes):
 
 
 class Rooms(unittest.TestCase):
+    def test_worker_cpu_selects_one_agent_cpu_for_t_only(self):
+        args = ["--server", "server", "--output", "out.json", "--cpus", "2"]
+        self.assertIsNone(rooms.arguments(args).worker_cpu)
+        valid = ["--arms", "D", "T", "--worker-cpu", "0"]
+        index = rooms.arguments(args + valid).worker_cpu
+        self.assertEqual(rooms.worker_cpu({7, 4}, "T", index), 4)
+        self.assertIsNone(rooms.worker_cpu({7, 4}, "D", index))
+        self.assertIsNone(rooms.worker_cpu({7, 4}, "T", None))
+        for flags in (["--worker-cpu", "0"], valid[:-1] + ["-1"], valid[:-1] + ["2"]):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                rooms.arguments(args + flags)
+
+    def test_shared_thread_must_drain_and_keep_its_cpu(self):
+        report = judged(*run()) | {
+            "plan": PLAN | {"arm": "T", "worker_cpu": 4},
+            "jobs": 3,
+        }
+        counters = {
+            "connections": 3,
+            "errors": 0,
+            "paired": 200,
+            "succeeded": report["windows"] + 80,
+            "cpus": [4],
+            "active_streams": 0,
+        }
+        for cpus, active in (([4], 0), ([7], 0), ([4, 7], 0), (None, 0), ([4], 1)):
+            worker = counters | {"cpus": cpus, "active_streams": active}
+            self.assertEqual(
+                rooms.verdict(report | {"worker": worker})["complete"],
+                cpus == [4] and not active,
+            )
+
+    def test_job_groups_use_only_the_agent_cpus_and_survive_turnover(self):
+        cpus = [0, 2, 3, 5, 8, 9, 11, 15]
+        singles = rooms.job_groups(cpus, 8, 1)
+        self.assertEqual(singles, [[i] for i in cpus])
+        groups = rooms.job_groups(cpus, 8, 2)
+        self.assertEqual(groups, [[0, 2], [3, 5], [8, 9], [11, 15]] * 2)
+        self.assertEqual(rooms.job_groups(cpus, 8, None), [])
+        self.assertEqual(rooms.job_groups(cpus[:3], 3, 2), [[0, 2], [3, 0], [2, 3]])
+        calls, jobs = run()
+        plan = PLAN | {"job_groups": groups[:2]}
+        for name, job in jobs.items():
+            job["cpus"] = groups[int(name.split("-")[0])]
+        self.assertFalse(rooms.reconcile(plan, calls, jobs, SPEECH)["problems"])
+        jobs["1-1"]["cpus"] = groups[0]
+        self.assertTrue(rooms.reconcile(plan, calls, jobs, SPEECH)["problems"])
+
+    def test_job_group_cannot_exceed_the_cpu_budget(self):
+        args = ["--server", "server", "--output", "out.json", "--cpus", "8"]
+        self.assertIsNone(rooms.arguments(args).job_cpus)
+        self.assertEqual(rooms.arguments([*args, "--job-cpus", "2"]).job_cpus, 2)
+        for value in ("0", "9"):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                rooms.arguments([*args, "--job-cpus", value])
+
+    def test_only_the_requested_sdk_preload_setting_reaches_agents(self):
+        key = "LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE"
+        options = ["--server", "server", "--output", "out.json"]
+        with patch.dict(os.environ, {"LIVEKIT_URL": "unrelated"}, clear=True):
+            for setting in (None, "0", "1"):
+                if setting is not None:
+                    os.environ[key] = setting
+                plan = {"preload": rooms.arguments(options).preload}
+                self.assertEqual(plan["preload"], setting or "unset")
+                env = rooms.agent_environment(plan)
+                self.assertEqual(json.loads(env.pop("ROOMS_PLAN")), plan)
+                self.assertEqual(env, {} if setting is None else {key: setting})
+            os.environ[key] = "typo"
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                rooms.arguments(options)
+
+    def test_quick_abandons_a_stalled_caller(self):
+        async def stalled():
+            publishing = SimpleNamespace(stdout=asyncio.StreamReader())
+            with self.assertRaisesRegex(TimeoutError, "WebRTC"):
+                await rooms.read_calls(publishing, timeout=0)
+
+        asyncio.run(stalled())
+
+    def test_quick_is_a_separate_short_screen(self):
+        options = ["--server", "server", "--output", "out.json"]
+        normal = rooms.arguments(options)
+        self.assertEqual(
+            (normal.arms, normal.seconds, normal.turnover), (["D", "S"], 120, 60)
+        )
+        quick = rooms.arguments([*options, "--quick"])
+        self.assertEqual(quick.arms, ["D", "L"])
+        self.assertFalse(quick.job_uvloop)
+        self.assertTrue(
+            rooms.arguments([*options, "--quick", "--job-uvloop"]).job_uvloop
+        )
+        self.assertEqual(quick.seconds, 3 * rooms.PERIOD)
+        self.assertIsNone(quick.turnover)
+        regular = rooms.schedule(normal, 8, 100.0)
+        self.assertEqual(
+            regular, {"ramp": 0.5, "start": 103, "begin": 117, "finish": 242}
+        )
+        fast = rooms.schedule(quick, 8, 100.0)
+        self.assertLess(fast["finish"] - 100.0, 20.0)
+        self.assertAlmostEqual(
+            fast["begin"] - fast["start"] - fast["ramp"] * 8, rooms.PERIOD
+        )
+        self.assertAlmostEqual(fast["finish"] - fast["begin"], quick.seconds + 1)
+        one = rooms.arguments([*options, "--quick", "--arms", "L"])
+        self.assertEqual(one.arms, ["L"])
+        brief = rooms.arguments([*options, "--quick", "--seconds", "5"])
+        self.assertEqual(brief.seconds, 5)
+        self.assertIsNone(brief.turnover)
+        for flag, value in (
+            ("--seconds", "0"),
+            ("--turnover", "60"),
+            ("--rounds", "0"),
+            ("--cpus", "0"),
+            ("--calls", "0"),
+        ):
+            with (
+                self.subTest(flag=flag),
+                redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                rooms.arguments([*options, "--quick", flag, value])
+
+    def test_quick_needs_all_jobs_for_the_whole_interval(self):
+        plan = PLAN | {"seconds": 3 * rooms.PERIOD, "turnover": None, "quick": True}
+        calls, jobs = run()
+        del calls["1-1"], jobs["1-1"]
+        self.assertEqual(rooms.reconcile(plan, calls, jobs, SPEECH)["problems"], [])
+        # Losing the first half second still clears the normal 90% gate.
+        jobs["1-0"]["ready"] = plan["begin"] + 0.5
+        self.assertTrue(rooms.reconcile(plan, calls, jobs, SPEECH)["problems"])
+
     def test_a_complete_run(self):
         report = judged(*run())
         self.assertEqual(report["verdict"]["problems"], [])
@@ -62,6 +198,11 @@ class Rooms(unittest.TestCase):
     def test_missing_work_is_never_complete(self):
         def no_job(calls, jobs):
             del jobs["1-1"]
+
+        def replacement_without_audio(calls, jobs):
+            # A connected replacement can lose the entire track. Comparing
+            # only the number of pending and returned windows would miss it.
+            jobs["1-1"].update(due=[], late=[], states=[])
 
         def lost_windows(calls, jobs):
             del jobs["0-0"]["late"][-10:]
@@ -87,7 +228,8 @@ class Rooms(unittest.TestCase):
             jobs["7-7"] = jobs["0-0"]
 
         for change in (
-            no_job, refused, lost_windows, deaf, split_utterance, silent, failed, unknown_job,
+            no_job, refused, replacement_without_audio, lost_windows, deaf,
+            split_utterance, silent, failed, unknown_job,
         ):  # fmt: skip
             with self.subTest(change=change.__name__):
                 calls, jobs = deepcopy(run())
@@ -123,20 +265,26 @@ class Rooms(unittest.TestCase):
         pool = SimpleNamespace(batches=10, succeeded=10, queued=0)
         later = SimpleNamespace(batches=30, succeeded=60, queued=2)
         self.assertEqual(
-            rooms.spent((1.0, 2.0, 3.0, 4.0, pool), (4.5, 2.25, 3.5, 4.0, later)),
+            rooms.spent(
+                (1.0, 2.0, 3.0, 4.0, 0.3, pool), (4.5, 2.25, 3.5, 4.0, 1.0, later)
+            ),
             {
                 "agents_cpu_s": 3.5,
                 "worker_cpu_s": 0.25,
                 "callers_cpu_s": 0.5,
                 "server_cpu_s": 0.0,
+                "parent_cpu_s": 0.7,
+                "children_cpu_s": 2.8,
                 "windows_per_batch": 2.5,
                 "waiting": 2,
             },
         )
-        self.assertNotIn("waiting", rooms.spent((1, 0, 0, 0, None), (2, 0, 0, 0, None)))
+        self.assertNotIn(
+            "waiting", rooms.spent((1, 0, 0, 0, 0, None), (2, 0, 0, 0, 0, None))
+        )
         self.assertEqual(
-            rooms.peaks([(800, 90, 12), (790, 95, 11)]),
-            {"pss_mib": 800, "open_files": 95, "processes": 12},
+            rooms.peaks([(819201, 90, 12), (819200, 95, 11)]),
+            {"pss_mib": 800, "pss_kib": 819201, "open_files": 95, "processes": 12},
         )
 
     def test_one_slow_minute_misses_the_limit_and_stays_complete(self):
@@ -147,6 +295,31 @@ class Rooms(unittest.TestCase):
         self.assertTrue(report["verdict"]["complete"])
         self.assertFalse(report["verdict"]["within_limit"])
         self.assertEqual(report["verdict"]["minutes_over_limit"], [2])
+
+    def test_loop_worker_must_account_for_the_jobs_and_windows(self):
+        report = judged(*run()) | {"plan": PLAN | {"arm": "L"}, "jobs": 3}
+        counters = {"connections": 3, "errors": 0, "succeeded": report["windows"] + 80}
+        self.assertTrue(rooms.verdict(report | {"worker": counters})["complete"])
+        for worker in (
+            None,
+            counters | {"connections": 2},
+            counters | {"errors": 1},
+            counters | {"succeeded": report["windows"] - 1},
+        ):
+            with self.subTest(worker=worker):
+                self.assertFalse(rooms.verdict(report | {"worker": worker})["complete"])
+
+    def test_paired_workers_must_actually_combine_requests(self):
+        options = rooms.arguments(
+            ["--server", "server", "--arms", "D", "L", "P", "T", "--output", "out"]
+        )
+        for arm in options.arms[2:]:
+            report = judged(*run()) | {"plan": PLAN | {"arm": arm}, "jobs": 3}
+            windows = report["windows"] + 80
+            worker = {"connections": 3, "errors": 0, "succeeded": windows}
+            for pairs, expected in [(0, False), (1, True), (windows // 2 + 1, False)]:
+                result = rooms.verdict(report | {"worker": worker | {"paired": pairs}})
+                self.assertEqual(result["complete"], expected)
 
     def test_summary_leaves_out_pairs_with_an_incomplete_run(self):
         def ran(number, arm, cpu, complete=True):
@@ -160,6 +333,10 @@ class Rooms(unittest.TestCase):
 
         with TemporaryDirectory() as folder:
             one, two = Path(folder, "1.json"), Path(folder, "2.json")
+            self.assertEqual(
+                rooms.arguments(["--summarize", str(one), str(two)]).summarize,
+                [one, two],
+            )
             runs = [
                 ran(0, "D", 10),
                 ran(0, "S", 12),

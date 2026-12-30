@@ -16,6 +16,7 @@ from livekit.agents.vad import VADEventType as Event
 
 _RATE = 16000
 _WINDOW = 512
+_RAW_PCM = (bytearray, tuple)  # A complete mono window or two from one packet.
 _INTERVAL = _WINDOW / _RATE
 _PREFIX = 5  # 160 ms of audio preceding the trigger
 _HISTORY = int(30 / _INTERVAL)
@@ -49,6 +50,9 @@ class _InlineStream:
         # predictions in a single turn of the job's event loop.
         await asyncio.sleep(0)
         return self._model.predict(self._samples(pcm, dtype="<i2"))
+
+    async def score_pair(self, first, second):
+        return await self.score(first), await self.score(second)
 
     async def reset(self):
         self._model.reset()
@@ -95,6 +99,19 @@ class _FallbackStream:
         self._recent.append(pcm)
         return score
 
+    async def score_pair(self, first, second):
+        if self._recent is None:
+            return await self._scorer.score_pair(first, second)
+        try:
+            scores = await self._scorer.score_pair(first, second)
+        except _worker_failures() as exc:
+            # Neither result was published. Restore only previously completed
+            # windows before scoring both members of this pair locally.
+            await self._replace(exc)
+            return await self._scorer.score_pair(first, second)
+        self._recent.extend((first, second))
+        return scores
+
     async def _replace(self, reason):
         await self._scorer.aclose()
         _log.warning("The shared worker failed. This job scores its audio: %s", reason)
@@ -125,8 +142,36 @@ class _BuiltinHistory:
         self._pcm = bytearray()
         self._hint = 0
         self._used = 0
+        self._oldest = 0
+
+    def silence(self, pcm):
+        # A full 500 ms prefix occupies _RATE bytes of PCM16. Rotate in
+        # place instead of reallocating the buffer every few quiet windows.
+        if self._used != _RATE:
+            self._pcm.extend(pcm)
+            del self._pcm[:-_RATE]
+            self._used = len(self._pcm)
+            return
+        end = self._oldest + 2 * _WINDOW
+        if end <= _RATE:
+            self._pcm[self._oldest : end] = pcm
+        else:
+            data = memoryview(pcm).cast("B")
+            split = _RATE - self._oldest
+            self._pcm[self._oldest :] = data[:split]
+            self._pcm[: end - _RATE] = data[split:]
+        self._oldest = end % _RATE
 
     def append(self, pcm):
+        if self._oldest:
+            # Restore chronological order once, on the first positive score.
+            data = memoryview(self._pcm)
+            self._pcm = bytearray().join(
+                (data[self._oldest :], data[: self._oldest], pcm)
+            )
+            self._oldest = 0
+            self._used = len(self._pcm)
+            return
         available = 121 * _RATE - self._used  # 60.5 s of PCM16
         if not available:
             return
@@ -139,10 +184,6 @@ class _BuiltinHistory:
             self._pcm.extend(pcm)
         self._used += min(2 * _WINDOW, available)
 
-    def keep_prefix(self):
-        del self._pcm[:-_RATE]
-        self._used = len(self._pcm)
-
     def frames(self, *, finished):
         if finished:
             # Hand off exactly the audio received. Keep a bounded size hint,
@@ -153,11 +194,15 @@ class _BuiltinHistory:
             self._hint = self._used if self._used <= 4 * 2 * _RATE else 0
             self._pcm = self._pcm[-_RATE:]
             self._used = len(self._pcm)
+        elif self._hint > self._used:
+            # The reserved buffer takes over from the prefix. Give the old
+            # storage to the onset event instead of making a second copy.
+            prefix = self._pcm
+            self._pcm = bytearray(self._hint)
+            self._pcm[: self._used] = prefix
+            data = memoryview(prefix).toreadonly()
         else:
             data = bytes(self._pcm)
-            if self._hint > self._used:
-                self._pcm = bytearray(self._hint)
-                self._pcm[: self._used] = data
         return [rtc.AudioFrame(data, _RATE, 1, len(data) // 2)]
 
 
@@ -187,6 +232,7 @@ class KoetabaVAD(vad.VAD):
         self._on_error = on_error
         self._policy = None
         self._shared_builtin = False
+        self._paired = False
 
     @classmethod
     def inline(cls, *, on_error):
@@ -199,28 +245,41 @@ class KoetabaVAD(vad.VAD):
 
     @classmethod
     def shared(
-        cls, socket_path, *, on_error, timeout=5.0, policy="plugin", fallback=False
+        cls,
+        socket_path,
+        *,
+        on_error,
+        timeout=5.0,
+        policy="plugin",
+        fallback=False,
+        paired=False,
     ):
         """Use LiveKit's Silero policy and one connection per stream.
 
         Create this in each job. The first complete window connects to the
         worker. Handle errors in the session that owns this detector.
+        With the builtin policy and a compatible worker, paired=True sends
+        two ready windows together without waiting for the next packet.
 
         With fallback=True the call goes on with LiveKit's bundled Silero in
         this job when the worker fails, is full or is absent. It stays there.
         on_error then only reports a failure of that model.
         """
+        if paired and policy != "builtin":
+            raise ValueError("paired windows require policy='builtin'")
         try:
             from koetaba.shared import RemotePool
         except ModuleNotFoundError as exc:
             raise RuntimeError(
                 "Install a Koetaba build with shared worker support"
             ) from exc
-        pool = RemotePool(socket_path, timeout=timeout)
+        options = {"paired": True} if paired else {}
+        pool = RemotePool(socket_path, timeout=timeout, **options)
         detector = cls.silero_defaults(
             _FallbackPool(pool) if fallback else pool, on_error=on_error, policy=policy
         )
         detector._shared_builtin = policy == "builtin"
+        detector._paired = paired
         return detector
 
     @classmethod
@@ -256,6 +315,55 @@ class KoetabaVAD(vad.VAD):
         return _Stream(self)
 
 
+class _StreamQueue:
+    """Unbounded, loop-local queue for the shared builtin stream."""
+
+    __slots__ = ("_items", "_loop", "_waiters", "closed")
+
+    def __init__(self):
+        self._loop = asyncio.get_running_loop()
+        self._items = deque()
+        self._waiters = []
+        self.closed = False
+
+    def send_nowait(self, item):
+        # The stream checks for closed input before pushing. Its output
+        # closes only once the scoring task has stopped producing events.
+        self._items.append(item)
+        if self._waiters:
+            self._wake()
+
+    def close(self):
+        self.closed = True
+        self._wake()
+
+    def _wake(self):
+        # Wake readers without giving a cancelled reader ownership of data.
+        for waiter in self._waiters:
+            if not waiter.done():
+                waiter.set_result(None)
+        self._waiters.clear()
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        while not self._items:
+            if self.closed:
+                raise StopAsyncIteration
+            waiter = self._loop.create_future()
+            self._waiters.append(waiter)
+            try:
+                await waiter
+            except asyncio.CancelledError:
+                if waiter in self._waiters:
+                    self._waiters.remove(waiter)
+                raise
+        return self._items.popleft()
+
+    recv = __anext__
+
+
 class _Stream(vad.VADStream):
     def __init__(self, detector):
         self._detector = detector
@@ -267,11 +375,9 @@ class _Stream(vad.VADStream):
 
         # LiveKit 1.9.x normally tees every event to a metrics task. Accumulate
         # the same counters as we produce the events and queue each event once.
-        from livekit.agents.utils import aio
-
         self._vad = detector
-        self._input_ch = aio.Chan()
-        self._event_ch = self._event_aiter = aio.Chan()
+        self._input_ch = _StreamQueue()
+        self._event_ch = self._event_aiter = _StreamQueue()
         self._last_activity_time = time.perf_counter()
         self._count = 0
         self._duration = 0.0
@@ -327,13 +433,23 @@ class _Stream(vad.VADStream):
                 # The caller may reuse the packet as soon as push_frame returns.
                 samples = frame.data
                 pending = self._packetizer
-                while len(pending) + samples.nbytes > 2 * _WINDOW:
-                    take = _WINDOW - len(pending) // 2
+                take = _WINDOW - len(pending) // 2
+                if len(samples) > take:
                     pending.extend(samples[:take])
-                    self._send_window(pending)
-                    pending = bytearray()
-                    samples = samples[take:]
-                    self._packetizer = pending
+                    # A 50 ms room packet often completes a second window.
+                    while True:
+                        if self._detector._paired and len(samples) - take >= _WINDOW:
+                            second = bytearray(samples[take : take + _WINDOW])
+                            self._input_ch.send_nowait((pending, second))
+                            take += _WINDOW
+                        else:
+                            self._send_window(pending)
+                        if len(samples) - take < _WINDOW:
+                            break
+                        pending = bytearray(samples[take : take + _WINDOW])
+                        take += _WINDOW
+                    self._packetizer = bytearray(samples[take:])
+                    return
                 pending.extend(samples)
                 if len(pending) == 2 * _WINDOW:
                     self._send_window(pending)
@@ -391,7 +507,7 @@ class _Stream(vad.VADStream):
 
     async def _segment(self, scorer, frame):
         # Each flush starts a new segment with fresh model and resampler state.
-        rate = _RATE if isinstance(frame, bytearray) else frame.sample_rate
+        rate = _RATE if isinstance(frame, _RAW_PCM) else frame.sample_rate
         policy = self._detector._policy
         self._filter = ExpFilter(alpha=0.35) if policy == "plugin" else None
         resampler = None
@@ -409,10 +525,18 @@ class _Stream(vad.VADStream):
         self._positive = self._negative = self._length = 0
         # Only the initial run of shared mono windows arrives as raw PCM.
         # After a format switch push_frame stays on the SDK path until flush.
-        while isinstance(frame, bytearray):
+        while isinstance(frame, _RAW_PCM):
             start = time.perf_counter()
-            score = await scorer.score(frame)
-            elapsed = time.perf_counter() - start
+            if isinstance(frame, tuple):
+                first, frame = frame
+                previous, score = await scorer.score_pair(first, frame)
+                elapsed = (time.perf_counter() - start) / 2
+                self._step(
+                    rtc.AudioFrame(first, _RATE, 1, _WINDOW), first, previous, elapsed
+                )
+            else:
+                score = await scorer.score(frame)
+                elapsed = time.perf_counter() - start
             self._step(rtc.AudioFrame(frame, _RATE, 1, _WINDOW), frame, score, elapsed)
             frame = await self._input_ch.recv()
         while not isinstance(frame, self._FlushSentinel):
@@ -482,7 +606,6 @@ class _Stream(vad.VADStream):
     def _step(self, frame, pcm, score, elapsed):
         self._index += _WINDOW
         detector = self._detector
-        self._history.append(pcm if detector._policy == "builtin" else frame)
         if detector._policy:
             # Silero reports the preceding threshold counters on inference
             # and zeroes on transitions. Published silence tracks user state.
@@ -498,6 +621,12 @@ class _Stream(vad.VADStream):
             positive = score >= (
                 detector._deactivate if self._speaking else detector._activate
             )
+        if detector._policy != "builtin":
+            self._history.append(frame)
+        elif self._speaking or positive:
+            self._history.append(pcm)
+        else:
+            self._history.silence(pcm)
         self._positive = self._positive + 1 if positive else 0
         self._negative = 0 if positive else self._negative + 1
 
@@ -514,10 +643,10 @@ class _Stream(vad.VADStream):
                 raw=previous,
             )
         if not self._speaking:
-            if detector._policy == "builtin":
-                if not positive:
-                    self._history.keep_prefix()
-            elif len(self._history) > _PREFIX + detector._start:
+            if (
+                detector._policy != "builtin"
+                and len(self._history) > _PREFIX + detector._start
+            ):
                 self._history.popleft()
             if self._positive >= detector._start:
                 self._speaking = True

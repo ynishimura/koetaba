@@ -241,3 +241,24 @@ one call.
 - A hello with sample rate 0 and 0 samples asks for the statistics. After its
   own hello the worker sends their size in bytes (u16) and a JSON object with
   the fields above, then closes the connection.
+
+### Two ready windows on a LiveKit SDK worker
+
+Only the [LiveKit SDK workers](../examples/livekit-agents/SHARED_SDK.md)
+also accept version 2. The default stays at version 1. With
+`RemotePool(path, paired=True)`, both hellos specify version 2, 16 kHz
+audio uses 512 samples per window, and the worker accepts a payload of
+1,024 or 2,048 bytes. A version mismatch fails the handshake. The ONNX
+worker and its statistics request still use version 1.
+
+Use `await stream.score(pcm)` for one window. If two consecutive windows
+are already available, `await stream.score_pair(first, second)` sends them
+under one header. The fresh-history flag applies only to the first window.
+The model processes the windows in order using one stream's history.
+The worker sends two consecutive reply records after both predictions
+succeed. Sequence numbers count windows and wrap at 2³². The client waits
+for the entire reply before issuing another request.
+
+On a model failure the worker closes the connection. On a missing or
+invalid reply the client retires the stream. A pair never returns just
+one score. Do not retry audio whose model state may already have advanced.

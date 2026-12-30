@@ -29,6 +29,7 @@ from ._wire import (
     _HELLO,
     _MAGIC,
     _OK,
+    _PAIR_VERSION,
     _REPLY,
     _REQUEST,
     _UNSUPPORTED,
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
 __all__ = ["IncompatibleWorker", "RemotePool", "RemoteStream", "WorkerStats", "serve"]
 
 _SIZE = struct.Struct("!H")  # size of the statistics that follow
+_PAIR_REPLY = struct.Struct("!IBfIBf")  # Two consecutive _REPLY records.
 _TIMEOUT = 5.0
 _LOST = "lost the connection to the shared worker"
 
@@ -271,19 +273,23 @@ async def _connect(pool, rate, samples):
                 if path.is_symlink():
                     raise PermissionError(errno.EPERM, "Refused a symbolic link")
             await loop.sock_connect(sock, os.fspath(path))
-            await loop.sock_sendall(sock, _HELLO.pack(_MAGIC, _VERSION, rate, samples))
+            await loop.sock_sendall(
+                sock, _HELLO.pack(_MAGIC, pool._version, rate, samples)
+            )
             welcome = await _read_exactly(loop, sock, _WELCOME.size)
         magic, version, status = _WELCOME.unpack(welcome)
         if magic != _MAGIC:
             raise IncompatibleWorker(f"{path} is not a Koetaba worker")
+        if version != pool._version:
+            raise IncompatibleWorker(
+                f"the worker speaks protocol {version}, this client {pool._version}. "
+                "Use the same Koetaba version and pairing mode for both"
+            )
         if status == _FULL:
             raise koetaba.QueueFull("the shared worker has no room for another client")
         if status != _OK:
             raise IncompatibleWorker(
                 f"the worker's pool does not score audio at {rate} Hz"
-                if version == _VERSION
-                else f"the worker speaks protocol {version}, this client {_VERSION}. "
-                "Use the same Koetaba version for both"
             )
     except OSError as exc:
         sock.close()
@@ -304,8 +310,12 @@ class RemotePool:
         *,
         sample_rate: int = 16000,
         timeout: float = _TIMEOUT,
+        paired: bool = False,
     ):
         _check_seconds(timeout=timeout)
+        if paired and sample_rate != 16000:
+            raise ValueError("paired SDK requests require 16000 Hz")
+        self._version = _PAIR_VERSION if paired else _VERSION
         self._window = _window_bytes(sample_rate)
         self.sample_rate = sample_rate
         self.path = Path(path)
@@ -324,7 +334,9 @@ class RemotePool:
                 size = _SIZE.unpack(await _read_exactly(loop, sock, _SIZE.size))[0]
                 fields = json.loads(await _read_exactly(loop, sock, size))
         except OSError as exc:
-            raise koetaba.PoolClosed(f"no answer from the worker at {self.path}") from exc
+            raise koetaba.PoolClosed(
+                f"no answer from the worker at {self.path}"
+            ) from exc
         finally:
             sock.close()
         return WorkerStats(**fields | {"pool": koetaba.PoolStats(**fields["pool"])})
@@ -383,10 +395,24 @@ class RemoteStream:
         After StreamClosed the worker may have scored the window. Open a new
         stream and continue with the next audio.
         """
+        return await self._score(pcm)
+
+    async def score_pair(self, first: bytes, second: bytes) -> tuple[float, float]:
+        """Score two consecutive 16 kHz windows already available to a paired SDK client."""
+        if self._pool._version != _PAIR_VERSION:
+            raise ValueError("score_pair requires RemotePool(paired=True)")
+        if not isinstance(second, (bytes, bytearray)):
+            second = memoryview(second).cast("B")
+        _check_window(second, self._pool._window)
+        return await self._score(first, second)
+
+    async def _score(self, pcm, second=None):
         if not isinstance(pcm, (bytes, bytearray)):
             pcm = memoryview(pcm).cast("B")
         _check_window(pcm, self._pool._window)
-        async with self._lock:
+        # Keep cancellation while waiting for a turn outside the active request.
+        await self._lock.acquire()
+        try:
             if self._closed:
                 raise StreamClosed(self._closed)
             try:
@@ -395,8 +421,14 @@ class RemoteStream:
                 sequence, flags = self._sequence, _FRESH if self._fresh else 0
                 self._pending = self._loop.create_future()
                 self._deadline = self._loop.time() + self._pool.timeout
-                packet = _REQUEST.pack(sequence, flags, self._pool._window) + pcm
-                del pcm
+                if second is None:
+                    self._reply_size = _REPLY.size
+                    packet = _REQUEST.pack(sequence, flags, self._pool._window) + pcm
+                else:
+                    self._reply_size = _PAIR_REPLY.size
+                    header = _REQUEST.pack(sequence, flags, 2 * self._pool._window)
+                    packet = b"".join((header, pcm, second))
+                del pcm, second
                 try:
                     sent = self._socket.send(packet)
                 except BlockingIOError:
@@ -404,7 +436,7 @@ class RemoteStream:
                 if sent < len(packet):
                     reply = await self._finish_write(packet[sent:])
                 else:
-                    # No need to retain the audio while waiting for inference.
+                    # Drop the encoded packet while waiting for inference.
                     del packet
                     if self._timer is None:
                         self._timer = self._loop.call_at(self._deadline, self._expire)
@@ -420,20 +452,44 @@ class RemoteStream:
                 raise StreamClosed(_LOST) from exc
             finally:
                 self._pending = None
+            if self._reply_size == _PAIR_REPLY.size:
+                # Validate both replies before committing either window.
+                a, status, first, b, next_status, second = _PAIR_REPLY.unpack(reply)
+                if (
+                    a != sequence
+                    or b != (sequence + 1) % 2**32
+                    or status != _OK
+                    or next_status != _OK
+                    or not 0 <= first <= 1
+                    or not 0 <= second <= 1
+                ):
+                    self._close()
+                    raise StreamClosed("the shared worker rejected the pair")
+                self._sequence = (b + 1) % 2**32
+                self._fresh = False
+                return first, second
+
             answered, status, score = _REPLY.unpack(reply)
-            if answered != sequence or status > _FAILED or not 0 <= score <= 1:
+            if (
+                answered != sequence
+                or status > _FAILED
+                or (status != _OK and self._pool._version == _PAIR_VERSION)
+                or not 0 <= score <= 1
+            ):
                 self._close()
                 raise StreamClosed("the shared worker rejected the request")
-            self._sequence = (sequence + 1) % 2**32
+            self._sequence = (answered + 1) % 2**32
             if status == _FULL:
                 raise koetaba.QueueFull("the shared worker's queue is full")
             if status == _FAILED:
                 raise InferenceError("the model failed in the shared worker")
             self._fresh = False
             return score
+        finally:
+            self._lock.release()
 
     async def reset(self) -> None:
-        """Start a fresh history on the next window, keeping the v1 connection."""
+        """Start a fresh history on the next window, keeping the connection."""
         async with self._lock:
             if self._closed:
                 raise StreamClosed(self._closed)
@@ -441,7 +497,9 @@ class RemoteStream:
 
     async def _connect(self):
         self._loop = asyncio.get_running_loop()
-        sock = await _connect(self._pool, self._pool.sample_rate, self._pool._window // 2)
+        sock = await _connect(
+            self._pool, self._pool.sample_rate, self._pool._window // 2
+        )
         try:
             self._loop.add_reader(sock, self._receive)
         except BaseException:
@@ -457,7 +515,7 @@ class RemoteStream:
             self._close(_LOST)
             return
         try:
-            part = self._socket.recv(_REPLY.size - len(self._partial))
+            part = self._socket.recv(self._reply_size - len(self._partial))
         except BlockingIOError:
             return
         except OSError:
@@ -467,7 +525,7 @@ class RemoteStream:
             pending.set_exception(StreamClosed(_LOST))
             return
         reply = self._partial + part
-        if len(reply) == _REPLY.size:
+        if len(reply) == self._reply_size:
             self._partial = b""
             pending.set_result(reply)
         else:

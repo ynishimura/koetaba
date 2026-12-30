@@ -1,8 +1,8 @@
-"""Call a LiveKit AgentServer in many rooms at once, for minutes or an hour.
+"""Call a LiveKit AgentServer in many rooms at once.
 
 Every call is a room with a caller who publishes speech over WebRTC and a job
-in a process of its own, which hears it with an AgentSession. Callers leave at
-staggered moments, and a new room takes their place. AgentServer, its jobs and
+in a process of its own, which hears it with an AgentSession. By default callers
+leave at staggered moments and new rooms replace them. AgentServer, its jobs and
 the shared worker have CPUs of their own. LiveKit Server and the callers use
 the rest. See ROOMS.md.
 """
@@ -31,6 +31,7 @@ from checks import identity, timing
 
 # Jobs import this file. Everything that costs memory is imported where it is used.
 NAME, CALLER = "koetaba-rooms", "caller"
+PRELOAD = "LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE"
 RATE, WINDOW = 16000, 512
 PERIOD = 4.16  # Seconds from one utterance to the next.
 SETTLE = 10.0  # Seconds between the last first call and the measurement.
@@ -40,6 +41,8 @@ ARMS = {
     "D": "LiveKit's bundled detector",
     "S": "Shared worker, bundled rules",
     "L": "Bundled detector on the loop of AgentServer",
+    "P": "Paired windows on the loop of AgentServer",
+    "T": "Paired windows on a thread of AgentServer",
     "A": "livekit-plugins-silero",
     "B": "Koetaba in every job",
     "C": "Shared worker, plugin rules",
@@ -57,13 +60,48 @@ def prewarm(proc):
     proc.userdata["vad"] = silero.VAD.load()
 
 
+def job_groups(cpus, calls, width):
+    """Give replacement jobs the same CPUs as the calls they replace."""
+    if width is None:
+        return []
+    return [
+        [cpus[(slot * width + i) % len(cpus)] for i in range(width)]
+        for slot in range(calls)
+    ]
+
+
+def worker_cpu(cpus, arm, index):
+    """Only pin the T selector thread, within the existing agent budget."""
+    return sorted(cpus)[index] if arm == "T" and index is not None else None
+
+
+def bind_job(cpus):
+    """Bind this Linux job process before connecting to its room."""
+    # Linux affinity is per thread. The SDK may have started threads before
+    # calling our entry point. New threads inherit their creator's mask.
+    for task in Path("/proc/self/task").iterdir():
+        with suppress(ProcessLookupError):
+            os.sched_setaffinity(int(task.name), cpus)
+
+
 async def run_job(ctx):
     from contextlib import ExitStack
 
     from livekit.agents import Agent, AgentSession, inference, room_io, vad
 
     plan = json.loads(os.environ["ROOMS_PLAN"])
+    if os.environ.get(PRELOAD, "unset") != plan["preload"]:
+        raise RuntimeError("The job did not inherit the requested model preload")
+    if plan["job_uvloop"]:
+        import uvloop
+
+        if not isinstance(asyncio.get_running_loop(), uvloop.Loop):
+            raise RuntimeError("The job did not inherit uvloop")
     row = {"pid": os.getpid(), "started": clock(), "errors": [], "states": []}
+    if groups := plan["job_groups"]:
+        slot = int(ctx.job.metadata.split("-")[0])
+        bind_job(groups[slot])
+        row["cpus"] = sorted(os.sched_getaffinity(0))
     due, late = [], []
     closed = asyncio.Event()
 
@@ -85,6 +123,7 @@ async def run_job(ctx):
                 plan["socket"],
                 on_error=failed,
                 policy="plugin" if plan["arm"] == "C" else "builtin",
+                paired=plan["arm"] in ("P", "T"),
                 fallback=plan["arm"] == "F",
             )
     session = AgentSession(
@@ -159,11 +198,17 @@ async def agent_server():
         "A": ["livekit.plugins.silero"],
         "B": ["livekit.plugins.koetaba.vad"],
     }.get(arm, ["livekit.plugins.koetaba.vad", "koetaba.shared"])
+    if plan["job_uvloop"]:
+        preload.append("preload_uvloop")
     worker = None
-    if arm == "L":
-        from livekit.plugins.koetaba.worker import LoopSileroWorker
+    if arm in ("L", "P", "T"):
+        from livekit.plugins.koetaba.worker import LoopSileroWorker, SharedSileroWorker
 
-        worker = LoopSileroWorker(plan["socket"])
+        worker = (
+            SharedSileroWorker(plan["socket"], in_process=True, cpu=plan["worker_cpu"])
+            if arm == "T"
+            else LoopSileroWorker(plan["socket"])
+        )
     server = AgentServer(
         preload_modules=preload,
         setup_fnc=prewarm if arm == "A" else None,
@@ -191,6 +236,16 @@ async def agent_server():
         await server.drain(timeout=20)
         await server.aclose()
         if worker:
+            # The model runs in this process. Read its totals after all jobs
+            # have drained, outside the CPU and latency measurements.
+            if arm == "T":
+                worker._control.send("stats")
+                if not worker._control.poll(5):
+                    raise TimeoutError("No counters from the worker thread")
+                stats = worker._control.recv()
+            else:
+                stats = worker.stats()
+            (Path(plan["folder"]) / "loop.json").write_text(json.dumps(stats))
             await worker.aclose()
         running.cancel()
 
@@ -251,6 +306,9 @@ async def callers():
 
     async def slot_calls(admin, slot):
         await asyncio.sleep(plan["start"] + slot * plan["ramp"] - clock())
+        if plan["turnover"] is None:
+            await call(admin, slot, 0, plan["finish"])
+            return
         # The first call of a slot ends early, so that later ones never coincide.
         end = plan["begin"] + plan["turnover"] * (slot + 0.5) / slots
         generation = 0
@@ -312,6 +370,10 @@ def reconcile(plan, calls, jobs, speech):
         if job["errors"]:
             problems.append(f"job {name} failed with {job['errors']}")
             continue
+        if groups := plan.get("job_groups"):
+            expected = groups[int(name.split("-")[0])]
+            if job.get("cpus") != sorted(expected):
+                problems.append(f"job {name} did not run on {expected}")
         done = len(job["late"])
         # LiveKit adds half a second of silence when a caller leaves and closes
         # the session, perhaps with the last windows of the call on their way.
@@ -327,6 +389,11 @@ def reconcile(plan, calls, jobs, speech):
         first.append(job["late"][0])
         gaps += [b - a for a, b in zip(job["due"], job["due"][1:], strict=False)]
         found, count, wrong = utterances(call, job, speech)
+        if plan.get("quick"):
+            if job["ready"] > begin or call["end"] < begin + seconds:
+                problems.append(f"job {name} did not cover the measurement")
+            if not count:
+                problems.append(f"job {name} had no complete utterance")
         delays += found
         said += count
         differ += wrong
@@ -338,6 +405,8 @@ def reconcile(plan, calls, jobs, speech):
         problems.append(f"the jobs missed or split {differ} of {said} utterances")
     if extra := jobs.keys() - calls.keys():
         problems.append(f"{len(extra)} jobs had no call")
+    if plan.get("quick") and len(calls) != plan["calls"]:
+        problems.append(f"expected {plan['calls']} calls, got {len(calls)}")
     rows = []
     for i, values in enumerate(minutes):
         start = begin + 60 * i
@@ -390,6 +459,26 @@ def verdict(report):
         pool = report["worker"]["pool"]
         if pool["queue_full"] or pool["inference_errors"] or pool["inflight"]:
             problems.append(f"the worker did not finish its work: {pool}")
+    if plan["arm"] in ("L", "P", "T"):
+        worker = report["worker"]
+        # Counters also include warm-up and drain, unlike measured windows.
+        if (
+            not worker
+            or worker["errors"]
+            or worker.get("active_streams")
+            or worker["connections"] < report["jobs"]
+            or worker["succeeded"] < report["windows"]
+        ):
+            problems.append(f"incomplete parent worker results: {worker}")
+        elif plan.get("worker_cpu") is not None and worker.get("cpus") != [
+            plan["worker_cpu"]
+        ]:
+            problems.append(f"unexpected worker CPUs: {worker.get('cpus')}")
+        elif (
+            plan["arm"] != "L"
+            and not 0 < worker.get("paired", 0) <= worker["succeeded"] // 2
+        ):
+            problems.append(f"unexpected number of paired requests: {worker}")
     over = [row["minute"] for row in report["minutes"] if row.get("p99", 0) > LIMIT_MS]
     return {
         "complete": not problems,
@@ -427,15 +516,24 @@ def memory(processes):
                 continue  # It ended since the list was made.
             count += 1
             pss += next(int(row.split()[1]) for row in rows if row.startswith("Pss:"))
-    return pss // 1024, files, count
+    return pss, files, count
 
 
 def spent(before, after):
     """What the agents, the worker, the callers and LiveKit Server used."""
-    names = ("agents_cpu_s", "worker_cpu_s", "callers_cpu_s", "server_cpu_s")
+    names = (
+        "agents_cpu_s",
+        "worker_cpu_s",
+        "callers_cpu_s",
+        "server_cpu_s",
+        "parent_cpu_s",
+    )
     used = {
-        name: round(b - a, 2) for name, a, b in zip(names, before, after, strict=False)
+        name: round(b - a, 2)
+        for name, a, b in zip(names, before[:-1], after[:-1], strict=True)
     }
+    # The parent and its descendants are already included in agents_cpu_s.
+    used["children_cpu_s"] = round(used["agents_cpu_s"] - used["parent_cpu_s"], 2)
     if after[-1]:
         batches = after[-1].batches - before[-1].batches
         windows = after[-1].succeeded - before[-1].succeeded
@@ -446,11 +544,42 @@ def spent(before, after):
     return used
 
 
-PEAKS = ("pss_mib", "open_files", "processes")
+PEAKS = ("pss_kib", "pss_mib", "open_files", "processes")
 
 
 def peaks(samples):
-    return dict(zip(PEAKS, map(max, zip(*samples, strict=True)), strict=True))
+    pss, files, count = map(max, zip(*samples, strict=True))
+    return {
+        "pss_kib": pss,
+        "pss_mib": pss // 1024,
+        "open_files": files,
+        "processes": count,
+    }
+
+
+def agent_environment(plan):
+    """check_local.process strips all LIVEKIT_* variables, including SDK settings."""
+    variables = {"ROOMS_PLAN": json.dumps(plan)}
+    if plan["preload"] != "unset":
+        variables[PRELOAD] = plan["preload"]
+    return variables
+
+
+async def read_calls(publishing, timeout):
+    """Avoid waiting indefinitely when WebRTC cannot establish a media path."""
+    calls = {}
+    try:
+        async with asyncio.timeout(timeout):
+            while line := await publishing.stdout.readline():
+                row = json.loads(line)
+                calls[row["call"]] = row
+            if await publishing.wait():
+                raise RuntimeError("The callers failed")
+    except TimeoutError:
+        raise TimeoutError(
+            "Callers stalled. Check the local WebRTC network interfaces."
+        ) from None
+    return calls
 
 
 def speech_bounds(voice):
@@ -473,6 +602,21 @@ async def stopping(finished):
         finished()["problems"].append(str(failed))
 
 
+def schedule(args, slots, now):
+    """Use a whole speech period to settle after the quick ramp."""
+    ramp, lead, settle, drain = (
+        (0.125, 1, PERIOD, 1) if args.quick else (0.5, 3, SETTLE, 5)
+    )
+    start = now + lead
+    begin = start + slots * ramp + settle
+    return {
+        "ramp": ramp,
+        "start": start,
+        "begin": begin,
+        "finish": begin + args.seconds + drain,
+    }
+
+
 async def trial(args, arm, slots, cpus):
     import psutil
     from check_local import process, server
@@ -486,11 +630,20 @@ async def trial(args, arm, slots, cpus):
         folder = Path(stack.enter_context(TemporaryDirectory(dir="/tmp")))
         _replay.fixture(folder)
         voice = folder / "16000.raw"
-        plan = {
+        settings = {
             "arm": arm, "calls": slots, "seconds": args.seconds,
-            "turnover": args.turnover, "ramp": 0.5, "folder": str(folder),
-            "voice": str(voice), "socket": str(folder / "vad.sock"), "keys": keys,
+            "turnover": args.turnover, "quick": args.quick, "preload": args.preload,
+            "job_uvloop": args.job_uvloop,
+            "job_groups": job_groups(sorted(ours), slots, args.job_cpus),
+            "worker_cpu": worker_cpu(ours, arm, args.worker_cpu),
+            "cpus": len(ours), "load_cpus": len(theirs),
         }  # fmt: skip
+        plan = settings | {
+            "folder": str(folder),
+            "voice": str(voice),
+            "socket": str(folder / "vad.sock"),
+            "keys": keys,
+        }
         os.sched_setaffinity(0, theirs)
         # The jobs may send their media to any address of this host.
         url, *_ = await stack.enter_async_context(server(args.server, keys=keys))
@@ -508,18 +661,17 @@ async def trial(args, arm, slots, cpus):
             if shared:
                 measured.append(psutil.Process(model.pid))
         agents = await stack.enter_async_context(
-            process(sys.executable, __file__, "--role", "agents",
-                    ROOMS_PLAN=json.dumps(plan))
-        )  # fmt: skip
+            process(
+                sys.executable, __file__, "--role", "agents", **agent_environment(plan)
+            )
+        )
         if await agents.stdout.readline() != b"registered\n":
             raise RuntimeError("AgentServer did not register")
         measured.append(psutil.Process(agents.pid))
         os.sched_setaffinity(0, theirs)
-        await asyncio.sleep(5)  # Let the idle processes start.
+        await asyncio.sleep(1 if args.quick else 5)  # Let the idle processes start.
         idle = memory(measured)
-        plan["start"] = clock() + 3
-        plan["begin"] = plan["start"] + slots * plan["ramp"] + SETTLE
-        plan["finish"] = plan["begin"] + args.seconds + 5
+        plan |= schedule(args, slots, clock())
         publishing = await stack.enter_async_context(
             process(sys.executable, __file__, "--role", "callers",
                     ROOMS_PLAN=json.dumps(plan))
@@ -536,25 +688,23 @@ async def trial(args, arm, slots, cpus):
             """CPU time and the counters of the worker until now."""
             pool = (await RemotePool(plan["socket"]).stats()).pool if shared else None
             groups = measured[-1:], measured[:-1], load, media
-            return *map(tree, groups), pool
+            parent = sum(measured[-1].cpu_times()[:2])
+            return *map(tree, groups), parent, pool
 
+        started = clock()
         marks, usage = [await mark()], []
         while (left := plan["begin"] + args.seconds - clock()) > 0:
             end = clock() + min(60, left)
             samples = []
             while (now := clock()) < end:
                 samples.append(memory(measured))
-                await asyncio.sleep(min(10, end - now))
+                await asyncio.sleep(min(1 if args.quick else 10, end - now))
+            ended = clock()
             marks.append(await mark())
             usage.append(spent(*marks[-2:]) | peaks(samples))
-        calls = {}
-        while line := await publishing.stdout.readline():
-            row = json.loads(line)
-            calls[row["call"]] = row
-        if await publishing.wait():
-            raise RuntimeError("The callers failed")
+        calls = await read_calls(publishing, timeout=6 if args.quick else None)
         paths = [folder / f"job-{name}.json" for name in calls]
-        for _ in range(200):
+        for _ in range(50 if args.quick else 200):
             if all(path.exists() for path in paths):
                 break
             await asyncio.sleep(0.1)
@@ -570,18 +720,22 @@ async def trial(args, arm, slots, cpus):
         # Every call of the last minute ends at once. Give their jobs time.
         agents.send_signal(signal.SIGINT)
         with suppress(TimeoutError):
-            async with asyncio.timeout(90):
+            async with asyncio.timeout(10 if args.quick else 90):
                 await agents.wait()
+        if arm in ("L", "P", "T") and (folder / "loop.json").exists():
+            worker = json.loads((folder / "loop.json").read_text())
         report = {
-            "plan": {key: plan[key] for key in ("arm", "calls", "seconds", "turnover")}
-            | {"cpus": len(ours), "load_cpus": len(theirs)},
+            "plan": settings,
+            "measurement_s": round(ended - started, 6),
+            "start_lag_s": round(started - plan["begin"], 6),
             "environment": identity(),
             **reconcile(plan, calls, jobs, speech_bounds(voice.read_bytes())),
             "jobs": len(jobs),
             "job_processes": len({job["pid"] for job in jobs.values()}),
             "detectors": sorted({job["detector"] for job in jobs.values()}),
             "behind_s": max(call.get("behind_s", 0) for call in calls.values()),
-            "idle_pss_mib": idle[0],
+            "idle_pss_mib": idle[0] // 1024,
+            "idle_pss_kib": idle[0],
             "usage": spent(marks[0], marks[-1])
             | {key: max(row[key] for row in usage) for key in PEAKS},
             "worker": worker,
@@ -609,11 +763,15 @@ def line(report):
     state = "INCOMPLETE: " + "; ".join(found["problems"][:3])
     if found["complete"]:
         state = f"{'within' if found['within_limit'] else 'over'} {LIMIT_MS} ms"
+    label = f"Quick {plan['seconds']} s without turnover, " if plan.get("quick") else ""
+    interval = f"{report['windows']} windows" if label else f"worst minute {worst} ms"
     return (
-        f"{ARMS[plan['arm']]}, {plan['calls']} calls, {report['jobs']} jobs: "
-        f"CPU {cpu:.1f} s, {used['pss_mib']} MiB, "
-        f"p99 {report.get('events_ms', {}).get('p99')} ms, worst minute {worst} ms, "
-        f"{used.get('windows_per_batch', 1)} windows a batch, {state}"
+        f"{label}{ARMS[plan['arm']]}, {plan['calls']} calls, {report['jobs']} jobs: "
+        f"CPU {cpu:.2f} s (parent {used['parent_cpu_s']:.2f} s, "
+        f"children {used['children_cpu_s']:.2f} s), {used['pss_kib'] / 1024:.2f} MiB, "
+        f"p99 {report.get('events_ms', {}).get('p99')} ms, {interval}, "
+        f"{used.get('windows_per_batch', 1)} windows a batch, {state}, "
+        f"elapsed {report['elapsed_s']:.1f} s"
     )
 
 
@@ -629,7 +787,9 @@ def series(args):
     for number in range(args.rounds):
         for slots in args.calls:
             for arm in args.arms[:: -1 if number % 2 else 1]:
+                started = clock()
                 report = asyncio.run(trial(args, arm, slots, cpus))
+                report["elapsed_s"] = round(clock() - started, 3)
                 result["runs"].append({"round": number} | report)
                 args.output.write_text(json.dumps(result, indent=1) + "\n")
                 print(line(report), flush=True)
@@ -685,19 +845,73 @@ def summary(files):
     return "\n".join(lines), enough
 
 
-if __name__ == "__main__":
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--role", choices=("agents", "callers"), help=argparse.SUPPRESS)
     parser.add_argument("--server", type=Path, help="livekit-server executable")
-    parser.add_argument("--arms", nargs="+", choices=ARMS, default=["D", "S"])
+    parser.add_argument("--arms", nargs="+", choices=ARMS)
     parser.add_argument("--calls", nargs="+", type=int, default=[8])
     parser.add_argument("--rounds", type=int, default=1)
-    parser.add_argument("--seconds", type=int, default=120)
-    parser.add_argument("--turnover", type=int, default=60)
+    parser.add_argument(
+        "--seconds", type=int, help="measurement length (default 120, quick 12.48)"
+    )
+    parser.add_argument(
+        "--turnover", type=int, help="replace each call every N seconds (default 60)"
+    )
+    parser.add_argument(
+        "--quick",
+        action="store_true",
+        help="screen changes without turnover (default arms D L)",
+    )
     parser.add_argument("--cpus", type=int, default=8, help="for the agents")
+    parser.add_argument(
+        "--worker-cpu",
+        type=int,
+        help="pin T's selector thread to this zero-based index in the agent CPU set",
+    )
+    parser.add_argument(
+        "--job-cpus",
+        type=int,
+        help="spread calls over groups of this many agent CPUs (default no binding)",
+    )
+    parser.add_argument(
+        "--job-uvloop", action="store_true", help="use uvloop in the jobs of every arm"
+    )
     parser.add_argument("--output", type=Path, help="write the reports to this file")
     parser.add_argument("--summarize", type=Path, nargs="+", help="earlier reports")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.summarize:
+        return args
+    args.preload = os.environ.get(PRELOAD, "unset")
+    if args.preload not in ("unset", "0", "1"):
+        parser.error(f"{PRELOAD} must be 0, 1, or unset")
+    if not args.role and (not args.server or not args.output):
+        parser.error("--server and --output are required")
+    if min(args.rounds, args.cpus, *args.calls) <= 0:
+        parser.error("--rounds, --cpus and --calls must be positive")
+    if args.job_cpus is not None and not 1 <= args.job_cpus <= args.cpus:
+        parser.error("--job-cpus must be between 1 and --cpus")
+    if args.quick and args.turnover is not None:
+        parser.error("--quick disables turnover")
+    if args.seconds is not None and args.seconds <= 0:
+        parser.error("--seconds must be positive")
+    if args.turnover is not None and args.turnover <= 0:
+        parser.error("--turnover must be positive")
+    args.arms = args.arms or (["D", "L"] if args.quick else ["D", "S"])
+    if args.worker_cpu is not None and (
+        "T" not in args.arms or not 0 <= args.worker_cpu < args.cpus
+    ):
+        parser.error(
+            "--worker-cpu requires T and an index from 0 through --cpus minus 1"
+        )
+    args.seconds = args.seconds or (3 * PERIOD if args.quick else 120)
+    if not args.quick and args.turnover is None:
+        args.turnover = 60
+    return args
+
+
+if __name__ == "__main__":
+    args = arguments()
     if args.summarize:
         table, enough = summary(args.summarize)
         print(table)
@@ -705,7 +919,5 @@ if __name__ == "__main__":
     if args.role:
         asyncio.run({"agents": agent_server, "callers": callers}[args.role]())
     else:
-        if not args.server or not args.output:
-            parser.error("--server and --output are required")
         runs = series(args)["runs"]
         sys.exit(not all(run["verdict"]["complete"] for run in runs))

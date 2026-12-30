@@ -1,6 +1,6 @@
-"""Unix socket setup and v1 framing shared by Koetaba workers and clients.
+"""Unix socket setup and framing shared by Koetaba workers and clients.
 
-See docs/shared-worker.md. Change _VERSION with the protocol.
+See docs/shared-worker.md. Only SDK workers also accept the paired version.
 """
 
 import errno
@@ -18,6 +18,7 @@ import fcntl
 
 _MAGIC = b"KOETABA\0"
 _VERSION = 1
+_PAIR_VERSION = 2  # LiveKit SDK workers can also accept two ready windows.
 _RATE, _SAMPLES = 16000, 512
 _WINDOW = _SAMPLES * 2
 _HELLO = struct.Struct("!8sHIH")  # magic, version, sample rate, samples per window

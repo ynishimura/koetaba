@@ -143,11 +143,68 @@ For the bundled control use `preload_modules=["preload_uvloop"]`
 and omit the worker and the session's `vad` argument. The helper
 changes the event loop policy for every job in that forkserver.
 
+## Send two ready windows together
+
+For the bundled policy, add `paired=True` in the job to reduce socket
+round trips. Install both wheels from the same checkout. The worker
+can also serve existing single-window clients on the same socket.
+
+```python
+detector = KoetabaVAD.shared(path, policy="builtin", paired=True, on_error=failed)
+```
+
+Use `SharedSileroWorker(path, in_process=True)` in the parent to put the
+selector and model on one thread. The default child process gives fault
+isolation. With `LoopSileroWorker`, two consecutive predictions can occupy
+the parent loop before it handles another room.
+
+On 16 kHz mono input, the adapter sends two complete windows in one
+request when the same packet finishes both. It never waits for more
+audio to make a pair. Sixteen 50 ms packets give 25 windows in 16
+requests. A flush discards the partial tail as before. The worker runs
+the model twice, in order, and the job emits a separate event for each
+window after both scores arrive. For metrics each event gets half of
+the combined inference duration. The [room trial](ROOMS.md) measures
+actual arrival times independently.
+
+The worker's `succeeded` counter counts windows. Subtract `paired` to
+get the number of successful requests. If a paired prediction fails,
+the client discards the entire reply and the stream closes. An older
+worker rejects the [version 2 handshake](../../docs/shared-worker.md#two-ready-windows-on-a-livekit-sdk-worker).
+Leave pairing off for the ONNX worker.
+
+With [fallback enabled](README.md), a failed pair moves the call to
+the job's bundled model. The job restores up to 31 previous windows,
+scores both unpublished windows locally in order and stays local for
+the rest of the call.
+
+## Keep the selector on one Linux CPU
+
+By default the scheduler can move the worker between CPUs. To measure
+the cost of migration, pass a logical CPU number from the parent's
+allowed set when constructing the worker.
+
+```python
+import os
+
+cpu = min(os.sched_getaffinity(0))
+model = SharedSileroWorker(path, in_process=True, cpu=cpu)
+```
+
+This example uses the first allowed CPU. The worker sets affinity on
+its own thread before opening the socket. With the default separate
+process, the same option pins that process. The parent loop and job
+processes keep their masks. The CPU is still available to other tasks,
+so a busy job there can delay every stream. Check the
+[room trial](ROOMS.md#worker-placement) before choosing a CPU. An ID
+outside the parent's mask fails at startup. Omit `cpu` to leave
+placement to Linux or to run on platforms without CPU affinity.
+
 ## Limits and recovery
 
 - The worker accepts 64 concurrent streams on one trusted host. Each
-  connection permits one outstanding 512-sample window. Read the
-  [v1 protocol and trust boundary](../../docs/shared-worker.md#who-can-connect).
+  connection permits one outstanding request with one or two windows.
+  Read the [trust boundary](../../docs/shared-worker.md#who-can-connect).
 - The client sends header and PCM together, keeps a single reader
   registered and handles fragmented replies. The worker reads into
   a per-call buffer and passes a view to the SDK. A single selector
