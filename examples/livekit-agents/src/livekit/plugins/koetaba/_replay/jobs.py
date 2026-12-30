@@ -194,7 +194,11 @@ async def agent(conn, plan, slot):
                 options["vad"] = KoetabaVAD.shared(
                     plan.socket, on_error=done.set_exception, policy=plan.policy
                 )
-        session = AgentSession(**options, turn_handling={"turn_detection": "manual"})
+        session = AgentSession(
+            **options,
+            turn_handling={"turn_detection": "manual"},
+            user_away_timeout=None,  # A long warm-up is silent.
+        )
         detector = session.vad
         if plan.arm == "D":
             if not isinstance(detector, inference.VAD) or detector.model != "silero":

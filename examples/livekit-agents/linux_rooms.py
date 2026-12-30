@@ -598,21 +598,26 @@ def agent_environment(plan):
     return variables
 
 
-async def read_calls(publishing, timeout):
-    """Avoid waiting indefinitely when WebRTC cannot establish a media path."""
+async def read_calls(publishing):
+    """Read each call when it ends. A full pipe would stop all the callers."""
     calls = {}
+    while line := await publishing.stdout.readline():
+        row = json.loads(line)
+        calls[row["call"]] = row
+    if await publishing.wait():
+        raise RuntimeError("The callers failed")
+    return calls
+
+
+async def finished_calls(calls, timeout):
+    """Avoid waiting indefinitely when WebRTC cannot establish a media path."""
     try:
         async with asyncio.timeout(timeout):
-            while line := await publishing.stdout.readline():
-                row = json.loads(line)
-                calls[row["call"]] = row
-            if await publishing.wait():
-                raise RuntimeError("The callers failed")
+            return await calls
     except TimeoutError:
         raise TimeoutError(
             "Callers stalled. Check the local WebRTC network interfaces."
         ) from None
-    return calls
 
 
 def speech_bounds(voice):
@@ -714,6 +719,7 @@ async def trial(args, arm, slots, cpus):
             process(sys.executable, __file__, "--role", "callers",
                     ROOMS_PLAN=json.dumps(plan))
         )  # fmt: skip
+        reading = asyncio.create_task(read_calls(publishing))
         await asyncio.sleep(plan["begin"] - clock())
         lost = plan["begin"] + args.seconds / 2
         if arm == "F":
@@ -740,7 +746,7 @@ async def trial(args, arm, slots, cpus):
             ended = clock()
             marks.append(await mark())
             usage.append(spent(*marks[-2:]) | peaks(samples))
-        calls = await read_calls(publishing, timeout=6 if args.quick else None)
+        calls = await finished_calls(reading, timeout=6 if args.quick else None)
         paths = [folder / f"job-{name}.json" for name in calls]
         for _ in range(50 if args.quick else 200):
             if all(path.exists() for path in paths):
