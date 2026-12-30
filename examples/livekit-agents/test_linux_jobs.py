@@ -6,6 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src/livekit/plugins/koetaba/_replay"))
+import series
 from checks import compare, paired_summary, replay_blocks, timing
 from series import matched, trials
 
@@ -314,6 +315,28 @@ class TestComparison(unittest.TestCase):
     def test_repeats_with_reversed_order_and_single_window_control(self):
         plan = {"calls": [64], "rounds": 2, "uvloop": [64], "single": [64]}
         self.assertEqual(list(trials(plan)), [(64, 0, "DSABCUVT"), (64, 1, "TVUCBASD")])
+
+    def test_full_replay_rotates_all_plugin_orders_and_preserves_old_plans(self):
+        plan = {"calls": [1, 64], "rounds": 6, "uvloop": []}
+        legacy = [
+            (n, i, "CBASD" if i % 2 else "DSABC")
+            for n in plan["calls"]
+            for i in range(6)
+        ]
+        self.assertEqual(list(trials(plan)), legacy)
+        cycle = ["DSABC", "ACBSD", "DSBAC", "BCASD", "DSCAB", "CBASD"]
+        self.assertEqual(series.order_cycle(plan), cycle)
+        self.assertEqual(
+            list(trials(plan | {"order_cycle": cycle})),
+            [(n, i, order) for n in [1, 64] for i, order in enumerate(cycle)],
+        )
+        for changes in (
+            {"rounds": 2},
+            {"parent_sdk": True},
+            {"uvloop": [64]},
+            {"single": [64]},
+        ):
+            self.assertIsNone(series.order_cycle(plan | changes))
 
     def test_worker_placement_control(self):
         plan = {"calls": [64], "rounds": 2, "uvloop": [], "tune_affinity": True}

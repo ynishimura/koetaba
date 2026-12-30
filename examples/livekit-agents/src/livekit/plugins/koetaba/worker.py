@@ -3,10 +3,11 @@
 import asyncio
 import multiprocessing as mp
 import os
-import selectors
+import select
+import struct
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +40,7 @@ _PAIR_HELLO = (
 )
 _SIZE = _REQUEST.size + _WINDOW
 _PAIR_SIZE = _SIZE + _WINDOW
+_PAIR_REPLY = struct.Struct("!IBfIBf")  # Two consecutive _REPLY records.
 _TIMEOUT = 5
 _IDLE = 300
 _LIMIT = 64
@@ -85,7 +87,7 @@ class _Call:
             self.second = np.ndarray(
                 _SAMPLES, dtype="<i2", buffer=self.buf, offset=_SIZE
             )
-            self.pair_reply = bytearray(2 * _REPLY.size)
+            self.pair_reply = bytearray(_PAIR_REPLY.size)
         stats["connections"] += 1
         self.used = 0
         self.deadline = now + _IDLE
@@ -144,11 +146,14 @@ class _Call:
             stats["errors"] += 1
             return False
         # Send neither score until both predictions have succeeded.
-        reply = self.pair_reply if paired else self.reply
-        _REPLY.pack_into(reply, 0, seq, _OK, score)
         if paired:
-            seq = (seq + 1) % 2**32
-            _REPLY.pack_into(reply, _REPLY.size, seq, _OK, second)
+            reply = self.pair_reply
+            following = (seq + 1) % 2**32
+            _PAIR_REPLY.pack_into(reply, 0, seq, _OK, score, following, _OK, second)
+            seq = following
+        else:
+            reply = self.reply
+            _REPLY.pack_into(reply, 0, seq, _OK, score)
         if self.sock.send(reply) != len(reply):
             return False
         if paired:
@@ -164,10 +169,12 @@ class _Connections:
     """The same admission, timeout and history rules for both transports."""
 
     def __init__(self):
-        from livekit.local_inference import VAD
+        from livekit.local_inference import VAD, init_vad
 
+        # Load the process singleton before accepting audio. Histories stay lazy.
+        init_vad()
         self.vad = VAD
-        self.calls = set()
+        self.calls = {}
         self.available = _LIMIT
         self.counters = {
             "succeeded": 0,
@@ -179,7 +186,7 @@ class _Connections:
         }
 
     def stats(self):
-        active = sum(c.model is not None for c in self.calls)
+        active = sum(c.model is not None for c in self.calls.values())
         return dict(self.counters, active_streams=active)
 
     def accept(self, server, now):
@@ -195,7 +202,7 @@ class _Connections:
         call = _Call(sock, now, self.available > 0)
         if call.admitted:
             self.available -= 1
-        self.calls.add(call)
+        self.calls[sock.fileno()] = call
         return call
 
     def read(self, call, now):
@@ -205,7 +212,7 @@ class _Connections:
             return False
 
     def drop(self, call):
-        self.calls.remove(call)
+        del self.calls[call.sock.fileno()]
         call.sock.close()
         if call.model is not None:
             call.model.close()
@@ -225,9 +232,6 @@ class LoopSileroWorker:
     async def start(self):
         """Call from on_request. All operations stay on the same event loop."""
         if self._server is None:
-            from livekit.local_inference import init_vad
-
-            init_vad()
             self._loop = asyncio.get_running_loop()
             self._peers = _Connections()
             server = _listen(self.path)
@@ -256,7 +260,7 @@ class LoopSileroWorker:
 
     def _sweep(self):
         now = time.monotonic()
-        for call in self._peers.calls.copy():
+        for call in list(self._peers.calls.values()):
             if call.deadline <= now:
                 self._drop(call)
         self._timer = self._loop.call_later(1, self._sweep)
@@ -268,7 +272,7 @@ class LoopSileroWorker:
         if self._server is not None:
             self._timer.cancel()
             self._loop.remove_reader(self._server)
-            for call in self._peers.calls.copy():
+            for call in list(self._peers.calls.values()):
                 self._drop(call)
             _close_listener(self._server, self.path)
             self._server = None
@@ -283,54 +287,67 @@ def _close_listener(server, path):
 def _run(control, path, cpu):
     # Linux sets affinity on the calling thread. Pin here so AgentServer
     # and the jobs it launches keep their own CPU masks.
-    if cpu is not None:
-        try:
+    try:
+        if cpu is not None:
             os.sched_setaffinity(0, {cpu})
-        except OSError as exc:
-            with closing(control):
-                control.send(exc)
-            return
-    peers = _Connections()
+        peers = _Connections()
+    except (OSError, RuntimeError) as exc:
+        with closing(control):
+            control.send(exc)
+        return
 
     def drop(call):
         sel.unregister(call.sock)
         peers.drop(call)
 
-    with closing(control), selectors.DefaultSelector() as sel, _listen(path) as server:
+    # Both pollers return (fd, flags) pairs directly. Linux epoll uses seconds,
+    # macOS poll uses milliseconds. Only readable sockets interest us.
+    if hasattr(select, "epoll"):
+        poller, readable, second = select.epoll(), select.EPOLLIN, 1
+    else:
+        poller, readable, second = nullcontext(select.poll()), select.POLLIN, 1000
+    with closing(control), poller as sel, _listen(path) as server:
         try:
             server.setblocking(False)
-            sel.register(server, selectors.EVENT_READ)
-            sel.register(control, selectors.EVENT_READ)
+            listener, commands = server.fileno(), control.fileno()
+            sel.register(listener, readable)
+            sel.register(commands, readable)
             control.send("ready")
             sweep = time.monotonic() + 1
             while True:
-                events = sel.select(1 if peers.calls else None)
+                events = sel.poll(second if peers.calls else -1)
                 now = time.monotonic()
-                for key, _ in events:
-                    if key.fileobj is control:
+                report = False
+                for fd, _ in events:
+                    if fd == commands:
                         try:
                             command = control.recv()
                         except EOFError:
                             return
                         if command != "stats":
                             return
-                        stats = peers.stats()
-                        if cpu is not None:
-                            stats["cpus"] = sorted(os.sched_getaffinity(0))
-                        control.send(stats)
-                    elif key.fileobj is server:
+                        report = True
+                    elif fd == listener:
                         call = peers.accept(server, now)
                         if call is not None:
-                            sel.register(call.sock, selectors.EVENT_READ, call)
-                    elif not peers.read(key.data, now):
-                        drop(key.data)
+                            sel.register(call.sock, readable)
+                    else:
+                        call = peers.calls[fd]
+                        if not peers.read(call, now):
+                            drop(call)
                 if now >= sweep:
-                    for call in peers.calls.copy():
+                    for call in list(peers.calls.values()):
                         if call.deadline <= now:
                             drop(call)
                     sweep = now + 1
+                if report:
+                    # Include disconnects ready in the same poll as the request.
+                    stats = peers.stats()
+                    if cpu is not None:
+                        stats["cpus"] = sorted(os.sched_getaffinity(0))
+                    control.send(stats)
         finally:
-            for call in peers.calls.copy():
+            for call in list(peers.calls.values()):
                 drop(call)
             _close_listener(server, path)
 
@@ -403,7 +420,7 @@ class SharedSileroWorker:
         finally:
             loop.remove_reader(fd)
         reply = self._control.recv()
-        if isinstance(reply, OSError):
+        if isinstance(reply, (OSError, RuntimeError)):
             raise reply
         if reply != "ready":
             raise RuntimeError("Silero worker did not start")
@@ -422,6 +439,15 @@ class SharedSileroWorker:
         if not self._in_process:
             runner.close()
         self._runner = None
+
+    def stats(self):
+        """Read the worker counters synchronously after draining the jobs."""
+        if self._runner is None or not self._runner.is_alive():
+            raise RuntimeError("Silero worker is not running")
+        self._control.send("stats")
+        if not self._control.poll(_TIMEOUT):
+            raise TimeoutError("No counters from the Silero worker")
+        return self._control.recv()
 
     async def aclose(self):
         """Call after draining jobs. Any remaining streams will disconnect."""

@@ -255,6 +255,23 @@ class Settings(unittest.IsolatedAsyncioTestCase):
         for pcm, event in zip(scored, events, strict=True):
             self.assertIs(event.frames[0].data.obj, pcm)
 
+    async def test_one_window_wakes_one_reader_and_survives_late_cancellation(self):
+        from livekit.plugins.koetaba.vad import _StreamQueue
+
+        queue = _StreamQueue()
+        first = asyncio.create_task(queue.recv())
+        next_reader = asyncio.create_task(queue.recv())
+        await asyncio.sleep(0)
+        queue.send_nowait(42)
+        # Cancellation between notification and resumption must pass the
+        # wakeup to the next reader, without waiting for another window.
+        waiting = len(queue._waiters)
+        first.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        self.assertEqual(await asyncio.wait_for(next_reader, 2), 42)
+        self.assertEqual(waiting, 1)
+
     @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
     async def test_shared_stream_drains_after_reader_cancellation_and_input_close(self):
         from unittest.mock import AsyncMock, patch
@@ -280,6 +297,34 @@ class Settings(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(RuntimeError):
                     stream.push_frame(rtc.AudioFrame.create(16000, 1, 512))
         scorer.aclose.assert_awaited_once()
+
+    @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
+    async def test_paired_events_keep_metrics_and_previous_durations_across_flush(self):
+        from unittest.mock import AsyncMock, patch
+
+        scorer = AsyncMock()
+        scorer.score_pair.return_value = (0.75, 0.75)
+        detector = KoetabaVAD.shared(
+            "unused", policy="builtin", paired=True, on_error=self.fail
+        )
+        metrics = []
+        detector.on("metrics_collected", metrics.append)
+        with patch.object(detector._pool, "stream", return_value=scorer):
+            async with aclosing(detector.stream()) as stream:
+                for _ in range(2):
+                    stream.push_frame(rtc.AudioFrame.create(16000, 1, 16 * 512))
+                    stream.flush()
+                stream.end_input()
+                events = [e async for e in stream if e.type == Event.INFERENCE_DONE]
+        self.assertEqual(
+            [e.raw_accumulated_speech for e in events],
+            [i * 0.032 for i in range(16)] * 2,
+        )
+        self.assertEqual([m.inference_count for m in metrics], [32])
+        self.assertAlmostEqual(
+            metrics[0].inference_duration_total,
+            sum(e.inference_duration for e in events),
+        )
 
     @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
     async def test_paired_room_windows_never_wait_for_the_next_packet(self):
@@ -421,6 +466,36 @@ class Settings(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertEqual(worker.stats()["connections"], count)
                     self.assertEqual(worker.stats()["resets"], count)
+
+    async def test_inline_reuses_pcm_and_yields_between_backlogged_windows(self):
+        from unittest.mock import patch
+
+        detector = KoetabaVAD.inline(on_error=self.fail)
+        metrics, scored, turns = [], [], []
+        detector.on("metrics_collected", metrics.append)
+
+        def predict(samples):
+            scored.append(samples)
+            asyncio.get_running_loop().call_soon(lambda: turns.append(len(scored)))
+            return 0.9
+
+        with patch("livekit.local_inference.VAD") as model:
+            model.return_value.predict.side_effect = predict
+            async with aclosing(detector.stream()) as stream:
+                for _ in range(2):
+                    stream.push_frame(rtc.AudioFrame.create(16000, 1, 16 * 512))
+                    stream.flush()
+                stream.end_input()
+                events = [event async for event in stream]
+        self.assertEqual(turns, list(range(1, 33)))
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(model.return_value.close.call_count, 2)
+        self.assertEqual([m.inference_count for m in metrics], [32])
+        ends = [e.samples_index for e in events if e.type == Event.END_OF_SPEECH]
+        self.assertEqual(ends, [16 * 512, 32 * 512])
+        steps = [e for e in events if e.type == Event.INFERENCE_DONE]
+        for event, samples in zip(steps, scored, strict=True):
+            self.assertIs(event.frames[0].data.obj, memoryview(samples.base).obj)
 
     async def test_inline_keeps_bundled_speech_padding_and_audio(self):
         from livekit.agents import inference

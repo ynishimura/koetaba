@@ -43,6 +43,8 @@ ARMS = {
     "L": "Bundled detector on the loop of AgentServer",
     "P": "Paired windows on the loop of AgentServer",
     "T": "Paired windows on a thread of AgentServer",
+    "M": "Paired windows on multiple threads of AgentServer",
+    "I": "Koetaba inline in the job",
     "A": "livekit-plugins-silero",
     "B": "Koetaba in every job",
     "C": "Shared worker, plugin rules",
@@ -75,6 +77,28 @@ def worker_cpu(cpus, arm, index):
     return sorted(cpus)[index] if arm == "T" and index is not None else None
 
 
+def worker_socket(plan, slot):
+    # A replacement call keeps its slot and opens a new connection.
+    if plan["arm"] == "M":
+        return f"{plan['socket']}.{slot % len(plan['worker_cpus'])}"
+    return plan["socket"]
+
+
+def worker_totals(rows):
+    if len(rows) == 1:
+        return rows[0]
+    fields = (
+        "connections",
+        "succeeded",
+        "errors",
+        "paired",
+        "active_streams",
+        "resets",
+        "model_cpu_ns",
+    )
+    return {key: sum(row[key] for row in rows) for key in fields} | {"threads": rows}
+
+
 def bind_job(cpus):
     """Bind this Linux job process before connecting to its room."""
     # Linux affinity is per thread. The SDK may have started threads before
@@ -98,8 +122,8 @@ async def run_job(ctx):
         if not isinstance(asyncio.get_running_loop(), uvloop.Loop):
             raise RuntimeError("The job did not inherit uvloop")
     row = {"pid": os.getpid(), "started": clock(), "errors": [], "states": []}
+    slot = int(ctx.job.metadata.split("-")[0])
     if groups := plan["job_groups"]:
-        slot = int(ctx.job.metadata.split("-")[0])
         bind_job(groups[slot])
         row["cpus"] = sorted(os.sched_getaffinity(0))
     due, late = [], []
@@ -115,15 +139,17 @@ async def run_job(ctx):
     elif plan["arm"] != "D":
         from livekit.plugins.koetaba import KoetabaVAD, silero_pool
 
-        if plan["arm"] == "B":
+        if plan["arm"] == "I":
+            options["vad"] = KoetabaVAD.inline(on_error=failed)
+        elif plan["arm"] == "B":
             pool = pools.enter_context(silero_pool())
             options["vad"] = KoetabaVAD.silero_defaults(pool, on_error=failed)
         else:
             options["vad"] = KoetabaVAD.shared(
-                plan["socket"],
+                worker_socket(plan, slot),
                 on_error=failed,
                 policy="plugin" if plan["arm"] == "C" else "builtin",
-                paired=plan["arm"] in ("P", "T"),
+                paired=plan["arm"] in ("P", "T", "M"),
                 fallback=plan["arm"] == "F",
             )
     session = AgentSession(
@@ -196,19 +222,23 @@ async def agent_server():
     preload = {
         "D": [],
         "A": ["livekit.plugins.silero"],
+        "I": ["livekit.plugins.koetaba.vad"],
         "B": ["livekit.plugins.koetaba.vad"],
     }.get(arm, ["livekit.plugins.koetaba.vad", "koetaba.shared"])
     if plan["job_uvloop"]:
         preload.append("preload_uvloop")
-    worker = None
-    if arm in ("L", "P", "T"):
-        from livekit.plugins.koetaba.worker import LoopSileroWorker, SharedSileroWorker
+    workers = []
+    if arm in ("L", "P"):
+        from livekit.plugins.koetaba.worker import LoopSileroWorker
 
-        worker = (
-            SharedSileroWorker(plan["socket"], in_process=True, cpu=plan["worker_cpu"])
-            if arm == "T"
-            else LoopSileroWorker(plan["socket"])
-        )
+        workers = [LoopSileroWorker(plan["socket"])]
+    elif arm in ("T", "M"):
+        from livekit.plugins.koetaba.worker import SharedSileroWorker
+
+        workers = [
+            SharedSileroWorker(worker_socket(plan, i), in_process=True, cpu=cpu)
+            for i, cpu in enumerate(plan.get("worker_cpus", [plan["worker_cpu"]]))
+        ]
     server = AgentServer(
         preload_modules=preload,
         setup_fnc=prewarm if arm == "A" else None,
@@ -222,7 +252,7 @@ async def agent_server():
     )
 
     async def accept(request):
-        if worker:
+        for worker in workers:
             await worker.start()
         await request.accept()
 
@@ -235,18 +265,12 @@ async def agent_server():
         await stop.wait()
         await server.drain(timeout=20)
         await server.aclose()
-        if worker:
-            # The model runs in this process. Read its totals after all jobs
-            # have drained, outside the CPU and latency measurements.
-            if arm == "T":
-                worker._control.send("stats")
-                if not worker._control.poll(5):
-                    raise TimeoutError("No counters from the worker thread")
-                stats = worker._control.recv()
-            else:
-                stats = worker.stats()
+        if workers:
+            # Read counters only after all jobs have drained, outside the measurement.
+            stats = worker_totals([worker.stats() for worker in workers])
             (Path(plan["folder"]) / "loop.json").write_text(json.dumps(stats))
-            await worker.aclose()
+            for worker in workers:
+                await worker.aclose()
         running.cancel()
 
 
@@ -459,7 +483,7 @@ def verdict(report):
         pool = report["worker"]["pool"]
         if pool["queue_full"] or pool["inference_errors"] or pool["inflight"]:
             problems.append(f"the worker did not finish its work: {pool}")
-    if plan["arm"] in ("L", "P", "T"):
+    if plan["arm"] in ("L", "P", "T", "M"):
         worker = report["worker"]
         # Counters also include warm-up and drain, unlike measured windows.
         if (
@@ -479,6 +503,15 @@ def verdict(report):
             and not 0 < worker.get("paired", 0) <= worker["succeeded"] // 2
         ):
             problems.append(f"unexpected number of paired requests: {worker}")
+        if plan["arm"] == "M":
+            threads = (worker or {}).get("threads", [])
+            if len(threads) != len(plan["worker_cpus"]) or any(
+                not row["connections"]
+                or not 0 < row["paired"] <= row["succeeded"] // 2
+                or (cpu is not None and row.get("cpus") != [cpu])
+                for cpu, row in zip(plan["worker_cpus"], threads, strict=True)
+            ):
+                problems.append(f"incomplete or misplaced worker threads: {threads}")
     over = [row["minute"] for row in report["minutes"] if row.get("p99", 0) > LIMIT_MS]
     return {
         "complete": not problems,
@@ -638,6 +671,11 @@ async def trial(args, arm, slots, cpus):
             "worker_cpu": worker_cpu(ours, arm, args.worker_cpu),
             "cpus": len(ours), "load_cpus": len(theirs),
         }  # fmt: skip
+        if arm == "M":
+            start, count = args.worker_cpu, args.worker_threads
+            settings["worker_cpus"] = (
+                [None] * count if start is None else sorted(ours)[start : start + count]
+            )
         plan = settings | {
             "folder": str(folder),
             "voice": str(voice),
@@ -722,7 +760,7 @@ async def trial(args, arm, slots, cpus):
         with suppress(TimeoutError):
             async with asyncio.timeout(10 if args.quick else 90):
                 await agents.wait()
-        if arm in ("L", "P", "T") and (folder / "loop.json").exists():
+        if arm in ("L", "P", "T", "M") and (folder / "loop.json").exists():
             worker = json.loads((folder / "loop.json").read_text())
         report = {
             "plan": settings,
@@ -799,14 +837,36 @@ def series(args):
 def summary(files):
     """A table of every detector against the first one in the same rounds."""
     cells, first = {}, None
+    settings = {}
+    common = (
+        "seconds",
+        "turnover",
+        "quick",
+        "cpus",
+        "load_cpus",
+        "job_groups",
+        "job_uvloop",
+        "preload",
+    )
     for number, path in enumerate(files):
         for run in json.loads(path.read_text())["runs"]:
-            arm, calls = run["plan"]["arm"], run["plan"]["calls"]
+            plan = run["plan"]
+            arm, calls = plan["arm"], plan["calls"]
+            trial = tuple(plan.get(k) for k in common)
+            placement = plan.get("worker_cpu"), plan.get("worker_cpus")
+            if (
+                settings.setdefault(calls, trial) != trial
+                or settings.setdefault((calls, arm), placement) != placement
+            ):
+                return (
+                    f"Different settings at {calls} calls. Summarize these trials separately.",
+                    False,
+                )
             first = first or arm
             cells.setdefault((calls, arm), {})[number, run["round"]] = run
     lines = [
-        "| Calls | Detector | Complete runs | CPU time | Change | Memory | Change | Event p99 | Highest |",
-        "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Calls | Detector | Complete runs | CPU time | Change | Memory | Change | Event p99 | Change | Highest p99 | Events over 20 ms |",
+        "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     enough = True
     for (calls, arm), runs in sorted(
@@ -823,16 +883,24 @@ def summary(files):
         row = f"| {calls} | {ARMS[arm]} | {len(both)}/{len(runs)} |"
         if not both:
             enough = False
-            lines.append(row + " | | | | | |")
+            lines.append(row + " |" * 8)
             continue
 
         def cpu(run):
             return run["usage"]["agents_cpu_s"] + run["usage"]["worker_cpu_s"]
 
         def memory(run):
-            return run["usage"]["pss_mib"]
+            used = run["usage"]
+            return used["pss_kib"] / 1024 if "pss_kib" in used else used["pss_mib"]
 
-        for value, form in ((cpu, "{:.1f} s"), (memory, "{:.0f} MiB")):
+        def p99(run):
+            return run["events_ms"]["p99"]
+
+        for value, form in (
+            (cpu, "{:.1f} s"),
+            (memory, "{:.0f} MiB"),
+            (p99, "{:.3f} ms"),
+        ):
             changes = [100 * value(a) / value(b) - 100 for a, b in both]
             row += " " + form.format(median(value(a) for a, _ in both)) + " |"
             row += (
@@ -840,8 +908,9 @@ def summary(files):
                 if arm != first
                 else " |"
             )
-        p99 = [a["events_ms"]["p99"] for a, _ in both]
-        lines.append(row + f" {median(p99):.2f} ms | {max(p99):.2f} ms |")
+        highest = max(p99(a) for a, _ in both)
+        late = sum(a["events_ms"]["over_20"] for a, _ in both)
+        lines.append(row + f" {highest:.3f} ms | {late} |")
     return "\n".join(lines), enough
 
 
@@ -865,9 +934,14 @@ def arguments(argv=None):
     )
     parser.add_argument("--cpus", type=int, default=8, help="for the agents")
     parser.add_argument(
+        "--worker-threads",
+        type=int,
+        help="number of shared threads in M (default 2, at most one per call and CPU)",
+    )
+    parser.add_argument(
         "--worker-cpu",
         type=int,
-        help="pin T's selector thread to this zero-based index in the agent CPU set",
+        help="pin T or M starting at this zero-based index in the agent CPU set",
     )
     parser.add_argument(
         "--job-cpus",
@@ -898,12 +972,18 @@ def arguments(argv=None):
     if args.turnover is not None and args.turnover <= 0:
         parser.error("--turnover must be positive")
     args.arms = args.arms or (["D", "L"] if args.quick else ["D", "S"])
+    if args.worker_threads is not None and "M" not in args.arms:
+        parser.error("--worker-threads requires M")
+    if args.worker_threads is None:
+        args.worker_threads = 2
+    threads = args.worker_threads if "M" in args.arms else 1
+    if "M" in args.arms and not 2 <= threads <= min(args.cpus, *args.calls):
+        parser.error("M requires 2 or more threads within the CPU and call budgets")
     if args.worker_cpu is not None and (
-        "T" not in args.arms or not 0 <= args.worker_cpu < args.cpus
+        not {"T", "M"}.intersection(args.arms)
+        or not 0 <= args.worker_cpu <= args.cpus - threads
     ):
-        parser.error(
-            "--worker-cpu requires T and an index from 0 through --cpus minus 1"
-        )
+        parser.error("--worker-cpu requires T or M and enough consecutive agent CPUs")
     args.seconds = args.seconds or (3 * PERIOD if args.quick else 120)
     if not args.quick and args.turnover is None:
         args.turnover = 60

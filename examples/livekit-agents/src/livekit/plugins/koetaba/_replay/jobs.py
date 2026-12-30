@@ -363,13 +363,7 @@ async def owner(conn, plan):
             loop.remove_reader(conn)
         if conn.recv() != "stats":
             raise RuntimeError("Expected a stats request")
-        if plan.arm == "H":
-            conn.send(model.stats())
-        elif model is not None:
-            model._control.send("stats")
-            conn.send(receive(model._control))
-        else:
-            conn.send(None)
+        conn.send(model.stats() if model is not None else None)
         conn.recv()
     finally:
         if model is not None:

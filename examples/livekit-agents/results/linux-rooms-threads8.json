@@ -1,0 +1,1356 @@
+{
+ "schema": 1,
+ "fingerprint": "062087146f17d99c7fc3f2a10ad82e5913c33a3c1a71dfaa922d1fa998b6822a",
+ "runs": [
+  {
+   "round": 0,
+   "plan": {
+    "arm": "D",
+    "calls": 8,
+    "seconds": 60,
+    "turnover": 60,
+    "quick": false,
+    "preload": "0",
+    "job_uvloop": true,
+    "job_groups": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ],
+     [
+      4
+     ],
+     [
+      5
+     ],
+     [
+      6
+     ],
+     [
+      7
+     ]
+    ],
+    "worker_cpu": null,
+    "cpus": 8,
+    "load_cpus": 2
+   },
+   "measurement_s": 60.024733,
+   "start_lag_s": 0.01812,
+   "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+     "koetaba/__init__.py": "3a2829f665850cd2dc3924564b8a35641cd6bbb0c976d2c52b262ffd9f90c68a",
+     "koetaba/_pool.py": "0d66f954a9c73e64ad8b38ad0305616feb2c6d74859c921c1817b1ba0c6c101a",
+     "koetaba/_wire.py": "b307e97b966b078412b47217cc203b60ab03fbca5c41321b31ac1546eb4bc2f3",
+     "koetaba/shared.py": "d410ed2f41e6ea593352987774feb04e5240773f00ddae8547dc66538f3a85de",
+     "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+     "livekit/plugins/koetaba/vad.py": "2631a9efcaa100ba1337d60ab9aedddb12d8cc1e11e9485015ab7f267a562745",
+     "livekit/plugins/koetaba/worker.py": "9348f4bd57175e61b022f1acc6a81e119bad251ddbb106aafcc45c490ebaab41"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "versions": {
+     "koetaba": "0.1.0",
+     "koetaba-livekit-agents": "0.1.1",
+     "livekit": "1.3.0",
+     "livekit-agents": "1.9.7",
+     "livekit-plugins-silero": "1.9.7",
+     "livekit-local-inference": "0.3.2",
+     "onnxruntime": "1.32.0"
+    }
+   },
+   "minutes": [
+    {
+     "minute": 1,
+     "mean_calls": 7.96,
+     "n": 14912,
+     "p50": 0.417,
+     "p95": 1.221,
+     "p99": 1.936,
+     "p99.9": 4.444,
+     "max": 14.819,
+     "over_20": 0,
+     "agents_cpu_s": 24.23,
+     "worker_cpu_s": 0,
+     "callers_cpu_s": 15.4,
+     "server_cpu_s": 3.27,
+     "parent_cpu_s": 1.03,
+     "children_cpu_s": 23.2,
+     "pss_kib": 620877,
+     "pss_mib": 606,
+     "open_files": 595,
+     "processes": 21
+    }
+   ],
+   "windows": 14912,
+   "utterances": 128,
+   "missed_or_split": 0,
+   "problems": [],
+   "events_ms": {
+    "n": 14912,
+    "p50": 0.417,
+    "p95": 1.221,
+    "p99": 1.936,
+    "p99.9": 4.444,
+    "max": 14.819,
+    "over_20": 0
+   },
+   "first_event_ms": {
+    "n": 16,
+    "p50": 0.581,
+    "p95": 0.87,
+    "p99": 0.87,
+    "p99.9": 0.87,
+    "max": 0.87,
+    "over_20": 0
+   },
+   "dispatch_to_ready_ms": {
+    "n": 16,
+    "p50": 252.8867,
+    "p95": 271.3436,
+    "p99": 271.3436,
+    "p99.9": 271.3436,
+    "max": 271.3436,
+    "over_20": 16
+   },
+   "speech_start_ms": {
+    "n": 128,
+    "p50": 145.2772,
+    "p95": 175.4326,
+    "p99": 184.1471,
+    "p99.9": 193.6632,
+    "max": 193.6632,
+    "over_20": 128
+   },
+   "frame_gap_ms": {
+    "n": 19327,
+    "p50": 49.0,
+    "p95": 52.0,
+    "p99": 53.0,
+    "p99.9": 57.0,
+    "max": 73.0,
+    "over_20": 12245
+   },
+   "jobs": 16,
+   "job_processes": 16,
+   "detectors": [
+    "livekit.agents.inference.vad"
+   ],
+   "behind_s": 0.0,
+   "idle_pss_mib": 348,
+   "idle_pss_kib": 357241,
+   "usage": {
+    "agents_cpu_s": 24.23,
+    "worker_cpu_s": 0,
+    "callers_cpu_s": 15.4,
+    "server_cpu_s": 3.27,
+    "parent_cpu_s": 1.03,
+    "children_cpu_s": 23.2,
+    "pss_kib": 620877,
+    "pss_mib": 606,
+    "open_files": 595,
+    "processes": 21
+   },
+   "worker": null,
+   "left_over": 0,
+   "verdict": {
+    "complete": true,
+    "problems": [],
+    "minutes_over_limit": [],
+    "within_limit": true
+   },
+   "elapsed_s": 89.429
+  },
+  {
+   "round": 0,
+   "plan": {
+    "arm": "M",
+    "calls": 8,
+    "seconds": 60,
+    "turnover": 60,
+    "quick": false,
+    "preload": "0",
+    "job_uvloop": true,
+    "job_groups": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ],
+     [
+      4
+     ],
+     [
+      5
+     ],
+     [
+      6
+     ],
+     [
+      7
+     ]
+    ],
+    "worker_cpu": null,
+    "cpus": 8,
+    "load_cpus": 2,
+    "worker_cpus": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   },
+   "measurement_s": 60.013872,
+   "start_lag_s": 0.018984,
+   "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+     "koetaba/__init__.py": "3a2829f665850cd2dc3924564b8a35641cd6bbb0c976d2c52b262ffd9f90c68a",
+     "koetaba/_pool.py": "0d66f954a9c73e64ad8b38ad0305616feb2c6d74859c921c1817b1ba0c6c101a",
+     "koetaba/_wire.py": "b307e97b966b078412b47217cc203b60ab03fbca5c41321b31ac1546eb4bc2f3",
+     "koetaba/shared.py": "d410ed2f41e6ea593352987774feb04e5240773f00ddae8547dc66538f3a85de",
+     "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+     "livekit/plugins/koetaba/vad.py": "2631a9efcaa100ba1337d60ab9aedddb12d8cc1e11e9485015ab7f267a562745",
+     "livekit/plugins/koetaba/worker.py": "9348f4bd57175e61b022f1acc6a81e119bad251ddbb106aafcc45c490ebaab41"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "versions": {
+     "koetaba": "0.1.0",
+     "koetaba-livekit-agents": "0.1.1",
+     "livekit": "1.3.0",
+     "livekit-agents": "1.9.7",
+     "livekit-plugins-silero": "1.9.7",
+     "livekit-local-inference": "0.3.2",
+     "onnxruntime": "1.32.0"
+    }
+   },
+   "minutes": [
+    {
+     "minute": 1,
+     "mean_calls": 7.96,
+     "n": 14917,
+     "p50": 0.294,
+     "p95": 1.029,
+     "p99": 1.682,
+     "p99.9": 3.762,
+     "max": 5.042,
+     "over_20": 0,
+     "agents_cpu_s": 22.45,
+     "worker_cpu_s": 0,
+     "callers_cpu_s": 15.67,
+     "server_cpu_s": 3.37,
+     "parent_cpu_s": 3.0,
+     "children_cpu_s": 19.45,
+     "pss_kib": 609355,
+     "pss_mib": 595,
+     "open_files": 643,
+     "processes": 21
+    }
+   ],
+   "windows": 14917,
+   "utterances": 128,
+   "missed_or_split": 0,
+   "problems": [],
+   "events_ms": {
+    "n": 14917,
+    "p50": 0.294,
+    "p95": 1.029,
+    "p99": 1.682,
+    "p99.9": 3.762,
+    "max": 5.042,
+    "over_20": 0
+   },
+   "first_event_ms": {
+    "n": 16,
+    "p50": 0.454,
+    "p95": 0.659,
+    "p99": 0.659,
+    "p99.9": 0.659,
+    "max": 0.659,
+    "over_20": 0
+   },
+   "dispatch_to_ready_ms": {
+    "n": 16,
+    "p50": 250.7051,
+    "p95": 280.6074,
+    "p99": 280.6074,
+    "p99.9": 280.6074,
+    "max": 280.6074,
+    "over_20": 16
+   },
+   "speech_start_ms": {
+    "n": 128,
+    "p50": 144.3922,
+    "p95": 175.4488,
+    "p99": 184.5969,
+    "p99.9": 184.7366,
+    "max": 184.7366,
+    "over_20": 128
+   },
+   "frame_gap_ms": {
+    "n": 19247,
+    "p50": 49.0,
+    "p95": 52.0,
+    "p99": 53.0,
+    "p99.9": 56.0,
+    "max": 62.0,
+    "over_20": 12242
+   },
+   "jobs": 16,
+   "job_processes": 16,
+   "detectors": [
+    "livekit.plugins.koetaba.vad"
+   ],
+   "behind_s": 0.0,
+   "idle_pss_mib": 349,
+   "idle_pss_kib": 357527,
+   "usage": {
+    "agents_cpu_s": 22.45,
+    "worker_cpu_s": 0,
+    "callers_cpu_s": 15.67,
+    "server_cpu_s": 3.37,
+    "parent_cpu_s": 3.0,
+    "children_cpu_s": 19.45,
+    "pss_kib": 609355,
+    "pss_mib": 595,
+    "open_files": 643,
+    "processes": 21
+   },
+   "worker": {
+    "connections": 16,
+    "succeeded": 19157,
+    "errors": 0,
+    "paired": 6894,
+    "active_streams": 0,
+    "resets": 0,
+    "model_cpu_ns": 1875713603,
+    "threads": [
+     {
+      "succeeded": 2445,
+      "paired": 880,
+      "errors": 0,
+      "model_cpu_ns": 248609647,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       0
+      ]
+     },
+     {
+      "succeeded": 2432,
+      "paired": 875,
+      "errors": 0,
+      "model_cpu_ns": 232894772,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       1
+      ]
+     },
+     {
+      "succeeded": 2418,
+      "paired": 870,
+      "errors": 0,
+      "model_cpu_ns": 208854937,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       2
+      ]
+     },
+     {
+      "succeeded": 2404,
+      "paired": 865,
+      "errors": 0,
+      "model_cpu_ns": 245363189,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       3
+      ]
+     },
+     {
+      "succeeded": 2383,
+      "paired": 857,
+      "errors": 0,
+      "model_cpu_ns": 228587396,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       4
+      ]
+     },
+     {
+      "succeeded": 2374,
+      "paired": 855,
+      "errors": 0,
+      "model_cpu_ns": 232561218,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       5
+      ]
+     },
+     {
+      "succeeded": 2363,
+      "paired": 851,
+      "errors": 0,
+      "model_cpu_ns": 247271195,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       6
+      ]
+     },
+     {
+      "succeeded": 2338,
+      "paired": 841,
+      "errors": 0,
+      "model_cpu_ns": 231571249,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       7
+      ]
+     }
+    ]
+   },
+   "left_over": 0,
+   "verdict": {
+    "complete": true,
+    "problems": [],
+    "minutes_over_limit": [],
+    "within_limit": true
+   },
+   "elapsed_s": 89.063
+  },
+  {
+   "round": 1,
+   "plan": {
+    "arm": "M",
+    "calls": 8,
+    "seconds": 60,
+    "turnover": 60,
+    "quick": false,
+    "preload": "0",
+    "job_uvloop": true,
+    "job_groups": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ],
+     [
+      4
+     ],
+     [
+      5
+     ],
+     [
+      6
+     ],
+     [
+      7
+     ]
+    ],
+    "worker_cpu": null,
+    "cpus": 8,
+    "load_cpus": 2,
+    "worker_cpus": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   },
+   "measurement_s": 59.999457,
+   "start_lag_s": 0.020254,
+   "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+     "koetaba/__init__.py": "3a2829f665850cd2dc3924564b8a35641cd6bbb0c976d2c52b262ffd9f90c68a",
+     "koetaba/_pool.py": "0d66f954a9c73e64ad8b38ad0305616feb2c6d74859c921c1817b1ba0c6c101a",
+     "koetaba/_wire.py": "b307e97b966b078412b47217cc203b60ab03fbca5c41321b31ac1546eb4bc2f3",
+     "koetaba/shared.py": "d410ed2f41e6ea593352987774feb04e5240773f00ddae8547dc66538f3a85de",
+     "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+     "livekit/plugins/koetaba/vad.py": "2631a9efcaa100ba1337d60ab9aedddb12d8cc1e11e9485015ab7f267a562745",
+     "livekit/plugins/koetaba/worker.py": "9348f4bd57175e61b022f1acc6a81e119bad251ddbb106aafcc45c490ebaab41"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "versions": {
+     "koetaba": "0.1.0",
+     "koetaba-livekit-agents": "0.1.1",
+     "livekit": "1.3.0",
+     "livekit-agents": "1.9.7",
+     "livekit-plugins-silero": "1.9.7",
+     "livekit-local-inference": "0.3.2",
+     "onnxruntime": "1.32.0"
+    }
+   },
+   "minutes": [
+    {
+     "minute": 1,
+     "mean_calls": 7.96,
+     "n": 14930,
+     "p50": 0.3,
+     "p95": 1.064,
+     "p99": 1.827,
+     "p99.9": 4.195,
+     "max": 8.162,
+     "over_20": 0,
+     "agents_cpu_s": 23.29,
+     "worker_cpu_s": 0,
+     "callers_cpu_s": 16.24,
+     "server_cpu_s": 3.53,
+     "parent_cpu_s": 3.13,
+     "children_cpu_s": 20.16,
+     "pss_kib": 607727,
+     "pss_mib": 593,
+     "open_files": 643,
+     "processes": 21
+    }
+   ],
+   "windows": 14930,
+   "utterances": 128,
+   "missed_or_split": 0,
+   "problems": [],
+   "events_ms": {
+    "n": 14930,
+    "p50": 0.3,
+    "p95": 1.064,
+    "p99": 1.827,
+    "p99.9": 4.195,
+    "max": 8.162,
+    "over_20": 0
+   },
+   "first_event_ms": {
+    "n": 16,
+    "p50": 0.446,
+    "p95": 0.672,
+    "p99": 0.672,
+    "p99.9": 0.672,
+    "max": 0.672,
+    "over_20": 0
+   },
+   "dispatch_to_ready_ms": {
+    "n": 16,
+    "p50": 250.1681,
+    "p95": 296.1944,
+    "p99": 296.1944,
+    "p99.9": 296.1944,
+    "max": 296.1944,
+    "over_20": 16
+   },
+   "speech_start_ms": {
+    "n": 128,
+    "p50": 144.0344,
+    "p95": 173.7656,
+    "p99": 182.6439,
+    "p99.9": 185.9304,
+    "max": 185.9304,
+    "over_20": 128
+   },
+   "frame_gap_ms": {
+    "n": 19263,
+    "p50": 49.0,
+    "p95": 51.0,
+    "p99": 53.0,
+    "p99.9": 56.0,
+    "max": 66.0,
+    "over_20": 12242
+   },
+   "jobs": 16,
+   "job_processes": 16,
+   "detectors": [
+    "livekit.plugins.koetaba.vad"
+   ],
+   "behind_s": 0.0,
+   "idle_pss_mib": 348,
+   "idle_pss_kib": 356941,
+   "usage": {
+    "agents_cpu_s": 23.29,
+    "worker_cpu_s": 0,
+    "callers_cpu_s": 16.24,
+    "server_cpu_s": 3.53,
+    "parent_cpu_s": 3.13,
+    "children_cpu_s": 20.16,
+    "pss_kib": 607727,
+    "pss_mib": 593,
+    "open_files": 643,
+    "processes": 21
+   },
+   "worker": {
+    "connections": 16,
+    "succeeded": 19163,
+    "errors": 0,
+    "paired": 6898,
+    "active_streams": 0,
+    "resets": 0,
+    "model_cpu_ns": 1972604621,
+    "threads": [
+     {
+      "succeeded": 2447,
+      "paired": 881,
+      "errors": 0,
+      "model_cpu_ns": 253859023,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       0
+      ]
+     },
+     {
+      "succeeded": 2440,
+      "paired": 879,
+      "errors": 0,
+      "model_cpu_ns": 247712303,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       1
+      ]
+     },
+     {
+      "succeeded": 2417,
+      "paired": 870,
+      "errors": 0,
+      "model_cpu_ns": 253634648,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       2
+      ]
+     },
+     {
+      "succeeded": 2407,
+      "paired": 867,
+      "errors": 0,
+      "model_cpu_ns": 252366425,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       3
+      ]
+     },
+     {
+      "succeeded": 2389,
+      "paired": 860,
+      "errors": 0,
+      "model_cpu_ns": 260617256,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       4
+      ]
+     },
+     {
+      "succeeded": 2371,
+      "paired": 853,
+      "errors": 0,
+      "model_cpu_ns": 240839661,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       5
+      ]
+     },
+     {
+      "succeeded": 2355,
+      "paired": 847,
+      "errors": 0,
+      "model_cpu_ns": 208644933,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       6
+      ]
+     },
+     {
+      "succeeded": 2337,
+      "paired": 841,
+      "errors": 0,
+      "model_cpu_ns": 254930372,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       7
+      ]
+     }
+    ]
+   },
+   "left_over": 0,
+   "verdict": {
+    "complete": true,
+    "problems": [],
+    "minutes_over_limit": [],
+    "within_limit": true
+   },
+   "elapsed_s": 89.109
+  },
+  {
+   "round": 1,
+   "plan": {
+    "arm": "D",
+    "calls": 8,
+    "seconds": 60,
+    "turnover": 60,
+    "quick": false,
+    "preload": "0",
+    "job_uvloop": true,
+    "job_groups": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ],
+     [
+      4
+     ],
+     [
+      5
+     ],
+     [
+      6
+     ],
+     [
+      7
+     ]
+    ],
+    "worker_cpu": null,
+    "cpus": 8,
+    "load_cpus": 2
+   },
+   "measurement_s": 60.015168,
+   "start_lag_s": 0.01918,
+   "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+     "koetaba/__init__.py": "3a2829f665850cd2dc3924564b8a35641cd6bbb0c976d2c52b262ffd9f90c68a",
+     "koetaba/_pool.py": "0d66f954a9c73e64ad8b38ad0305616feb2c6d74859c921c1817b1ba0c6c101a",
+     "koetaba/_wire.py": "b307e97b966b078412b47217cc203b60ab03fbca5c41321b31ac1546eb4bc2f3",
+     "koetaba/shared.py": "d410ed2f41e6ea593352987774feb04e5240773f00ddae8547dc66538f3a85de",
+     "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+     "livekit/plugins/koetaba/vad.py": "2631a9efcaa100ba1337d60ab9aedddb12d8cc1e11e9485015ab7f267a562745",
+     "livekit/plugins/koetaba/worker.py": "9348f4bd57175e61b022f1acc6a81e119bad251ddbb106aafcc45c490ebaab41"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "versions": {
+     "koetaba": "0.1.0",
+     "koetaba-livekit-agents": "0.1.1",
+     "livekit": "1.3.0",
+     "livekit-agents": "1.9.7",
+     "livekit-plugins-silero": "1.9.7",
+     "livekit-local-inference": "0.3.2",
+     "onnxruntime": "1.32.0"
+    }
+   },
+   "minutes": [
+    {
+     "minute": 1,
+     "mean_calls": 7.96,
+     "n": 14915,
+     "p50": 0.447,
+     "p95": 1.315,
+     "p99": 2.076,
+     "p99.9": 3.862,
+     "max": 7.679,
+     "over_20": 0,
+     "agents_cpu_s": 25.45,
+     "worker_cpu_s": 0,
+     "callers_cpu_s": 16.45,
+     "server_cpu_s": 3.54,
+     "parent_cpu_s": 1.08,
+     "children_cpu_s": 24.37,
+     "pss_kib": 618226,
+     "pss_mib": 603,
+     "open_files": 595,
+     "processes": 21
+    }
+   ],
+   "windows": 14915,
+   "utterances": 128,
+   "missed_or_split": 0,
+   "problems": [],
+   "events_ms": {
+    "n": 14915,
+    "p50": 0.447,
+    "p95": 1.315,
+    "p99": 2.076,
+    "p99.9": 3.862,
+    "max": 7.679,
+    "over_20": 0
+   },
+   "first_event_ms": {
+    "n": 16,
+    "p50": 0.612,
+    "p95": 0.676,
+    "p99": 0.676,
+    "p99.9": 0.676,
+    "max": 0.676,
+    "over_20": 0
+   },
+   "dispatch_to_ready_ms": {
+    "n": 16,
+    "p50": 253.7075,
+    "p95": 292.7471,
+    "p99": 292.7471,
+    "p99.9": 292.7471,
+    "max": 292.7471,
+    "over_20": 16
+   },
+   "speech_start_ms": {
+    "n": 128,
+    "p50": 145.9686,
+    "p95": 175.3951,
+    "p99": 176.5934,
+    "p99.9": 178.7341,
+    "max": 178.7341,
+    "over_20": 128
+   },
+   "frame_gap_ms": {
+    "n": 19256,
+    "p50": 49.0,
+    "p95": 52.0,
+    "p99": 53.0,
+    "p99.9": 55.0,
+    "max": 60.0,
+    "over_20": 12240
+   },
+   "jobs": 16,
+   "job_processes": 16,
+   "detectors": [
+    "livekit.agents.inference.vad"
+   ],
+   "behind_s": 0.0,
+   "idle_pss_mib": 348,
+   "idle_pss_kib": 356952,
+   "usage": {
+    "agents_cpu_s": 25.45,
+    "worker_cpu_s": 0,
+    "callers_cpu_s": 16.45,
+    "server_cpu_s": 3.54,
+    "parent_cpu_s": 1.08,
+    "children_cpu_s": 24.37,
+    "pss_kib": 618226,
+    "pss_mib": 603,
+    "open_files": 595,
+    "processes": 21
+   },
+   "worker": null,
+   "left_over": 0,
+   "verdict": {
+    "complete": true,
+    "problems": [],
+    "minutes_over_limit": [],
+    "within_limit": true
+   },
+   "elapsed_s": 88.959
+  },
+  {
+   "round": 2,
+   "plan": {
+    "arm": "D",
+    "calls": 8,
+    "seconds": 60,
+    "turnover": 60,
+    "quick": false,
+    "preload": "0",
+    "job_uvloop": true,
+    "job_groups": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ],
+     [
+      4
+     ],
+     [
+      5
+     ],
+     [
+      6
+     ],
+     [
+      7
+     ]
+    ],
+    "worker_cpu": null,
+    "cpus": 8,
+    "load_cpus": 2
+   },
+   "measurement_s": 60.006771,
+   "start_lag_s": 0.016028,
+   "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+     "koetaba/__init__.py": "3a2829f665850cd2dc3924564b8a35641cd6bbb0c976d2c52b262ffd9f90c68a",
+     "koetaba/_pool.py": "0d66f954a9c73e64ad8b38ad0305616feb2c6d74859c921c1817b1ba0c6c101a",
+     "koetaba/_wire.py": "b307e97b966b078412b47217cc203b60ab03fbca5c41321b31ac1546eb4bc2f3",
+     "koetaba/shared.py": "d410ed2f41e6ea593352987774feb04e5240773f00ddae8547dc66538f3a85de",
+     "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+     "livekit/plugins/koetaba/vad.py": "2631a9efcaa100ba1337d60ab9aedddb12d8cc1e11e9485015ab7f267a562745",
+     "livekit/plugins/koetaba/worker.py": "9348f4bd57175e61b022f1acc6a81e119bad251ddbb106aafcc45c490ebaab41"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "versions": {
+     "koetaba": "0.1.0",
+     "koetaba-livekit-agents": "0.1.1",
+     "livekit": "1.3.0",
+     "livekit-agents": "1.9.7",
+     "livekit-plugins-silero": "1.9.7",
+     "livekit-local-inference": "0.3.2",
+     "onnxruntime": "1.32.0"
+    }
+   },
+   "minutes": [
+    {
+     "minute": 1,
+     "mean_calls": 7.95,
+     "n": 14921,
+     "p50": 0.456,
+     "p95": 1.276,
+     "p99": 1.92,
+     "p99.9": 3.844,
+     "max": 14.856,
+     "over_20": 0,
+     "agents_cpu_s": 25.21,
+     "worker_cpu_s": 0,
+     "callers_cpu_s": 16.17,
+     "server_cpu_s": 3.51,
+     "parent_cpu_s": 1.06,
+     "children_cpu_s": 24.15,
+     "pss_kib": 618720,
+     "pss_mib": 604,
+     "open_files": 595,
+     "processes": 21
+    }
+   ],
+   "windows": 14921,
+   "utterances": 128,
+   "missed_or_split": 0,
+   "problems": [],
+   "events_ms": {
+    "n": 14921,
+    "p50": 0.456,
+    "p95": 1.276,
+    "p99": 1.92,
+    "p99.9": 3.844,
+    "max": 14.856,
+    "over_20": 0
+   },
+   "first_event_ms": {
+    "n": 16,
+    "p50": 0.608,
+    "p95": 0.784,
+    "p99": 0.784,
+    "p99.9": 0.784,
+    "max": 0.784,
+    "over_20": 0
+   },
+   "dispatch_to_ready_ms": {
+    "n": 16,
+    "p50": 255.0106,
+    "p95": 291.9702,
+    "p99": 291.9702,
+    "p99.9": 291.9702,
+    "max": 291.9702,
+    "over_20": 16
+   },
+   "speech_start_ms": {
+    "n": 128,
+    "p50": 146.3218,
+    "p95": 175.3823,
+    "p99": 177.8878,
+    "p99.9": 178.6953,
+    "max": 178.6953,
+    "over_20": 128
+   },
+   "frame_gap_ms": {
+    "n": 19246,
+    "p50": 49.0,
+    "p95": 52.0,
+    "p99": 53.0,
+    "p99.9": 56.0,
+    "max": 73.0,
+    "over_20": 12238
+   },
+   "jobs": 16,
+   "job_processes": 16,
+   "detectors": [
+    "livekit.agents.inference.vad"
+   ],
+   "behind_s": 0.0,
+   "idle_pss_mib": 349,
+   "idle_pss_kib": 357473,
+   "usage": {
+    "agents_cpu_s": 25.21,
+    "worker_cpu_s": 0,
+    "callers_cpu_s": 16.17,
+    "server_cpu_s": 3.51,
+    "parent_cpu_s": 1.06,
+    "children_cpu_s": 24.15,
+    "pss_kib": 618720,
+    "pss_mib": 604,
+    "open_files": 595,
+    "processes": 21
+   },
+   "worker": null,
+   "left_over": 0,
+   "verdict": {
+    "complete": true,
+    "problems": [],
+    "minutes_over_limit": [],
+    "within_limit": true
+   },
+   "elapsed_s": 88.946
+  },
+  {
+   "round": 2,
+   "plan": {
+    "arm": "M",
+    "calls": 8,
+    "seconds": 60,
+    "turnover": 60,
+    "quick": false,
+    "preload": "0",
+    "job_uvloop": true,
+    "job_groups": [
+     [
+      0
+     ],
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ],
+     [
+      4
+     ],
+     [
+      5
+     ],
+     [
+      6
+     ],
+     [
+      7
+     ]
+    ],
+    "worker_cpu": null,
+    "cpus": 8,
+    "load_cpus": 2,
+    "worker_cpus": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   },
+   "measurement_s": 60.011103,
+   "start_lag_s": 0.018511,
+   "environment": {
+    "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "code": {
+     "koetaba/__init__.py": "3a2829f665850cd2dc3924564b8a35641cd6bbb0c976d2c52b262ffd9f90c68a",
+     "koetaba/_pool.py": "0d66f954a9c73e64ad8b38ad0305616feb2c6d74859c921c1817b1ba0c6c101a",
+     "koetaba/_wire.py": "b307e97b966b078412b47217cc203b60ab03fbca5c41321b31ac1546eb4bc2f3",
+     "koetaba/shared.py": "d410ed2f41e6ea593352987774feb04e5240773f00ddae8547dc66538f3a85de",
+     "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+     "livekit/plugins/koetaba/vad.py": "2631a9efcaa100ba1337d60ab9aedddb12d8cc1e11e9485015ab7f267a562745",
+     "livekit/plugins/koetaba/worker.py": "9348f4bd57175e61b022f1acc6a81e119bad251ddbb106aafcc45c490ebaab41"
+    },
+    "kernel": "6.8.0-117-generic",
+    "python": "3.13.18",
+    "versions": {
+     "koetaba": "0.1.0",
+     "koetaba-livekit-agents": "0.1.1",
+     "livekit": "1.3.0",
+     "livekit-agents": "1.9.7",
+     "livekit-plugins-silero": "1.9.7",
+     "livekit-local-inference": "0.3.2",
+     "onnxruntime": "1.32.0"
+    }
+   },
+   "minutes": [
+    {
+     "minute": 1,
+     "mean_calls": 7.96,
+     "n": 14912,
+     "p50": 0.32,
+     "p95": 1.14,
+     "p99": 2.036,
+     "p99.9": 4.784,
+     "max": 10.681,
+     "over_20": 0,
+     "agents_cpu_s": 25.0,
+     "worker_cpu_s": 0,
+     "callers_cpu_s": 16.56,
+     "server_cpu_s": 3.64,
+     "parent_cpu_s": 3.42,
+     "children_cpu_s": 21.58,
+     "pss_kib": 608794,
+     "pss_mib": 594,
+     "open_files": 644,
+     "processes": 21
+    }
+   ],
+   "windows": 14912,
+   "utterances": 128,
+   "missed_or_split": 0,
+   "problems": [],
+   "events_ms": {
+    "n": 14912,
+    "p50": 0.32,
+    "p95": 1.14,
+    "p99": 2.036,
+    "p99.9": 4.784,
+    "max": 10.681,
+    "over_20": 0
+   },
+   "first_event_ms": {
+    "n": 16,
+    "p50": 0.461,
+    "p95": 0.73,
+    "p99": 0.73,
+    "p99.9": 0.73,
+    "max": 0.73,
+    "over_20": 0
+   },
+   "dispatch_to_ready_ms": {
+    "n": 16,
+    "p50": 251.2308,
+    "p95": 299.8354,
+    "p99": 299.8354,
+    "p99.9": 299.8354,
+    "max": 299.8354,
+    "over_20": 16
+   },
+   "speech_start_ms": {
+    "n": 128,
+    "p50": 144.4048,
+    "p95": 174.9588,
+    "p99": 185.2665,
+    "p99.9": 186.2082,
+    "max": 186.2082,
+    "over_20": 128
+   },
+   "frame_gap_ms": {
+    "n": 19243,
+    "p50": 49.0,
+    "p95": 52.0,
+    "p99": 54.0,
+    "p99.9": 57.0,
+    "max": 68.0,
+    "over_20": 12240
+   },
+   "jobs": 16,
+   "job_processes": 16,
+   "detectors": [
+    "livekit.plugins.koetaba.vad"
+   ],
+   "behind_s": 0.0,
+   "idle_pss_mib": 348,
+   "idle_pss_kib": 356880,
+   "usage": {
+    "agents_cpu_s": 25.0,
+    "worker_cpu_s": 0,
+    "callers_cpu_s": 16.56,
+    "server_cpu_s": 3.64,
+    "parent_cpu_s": 3.42,
+    "children_cpu_s": 21.58,
+    "pss_kib": 608794,
+    "pss_mib": 594,
+    "open_files": 644,
+    "processes": 21
+   },
+   "worker": {
+    "connections": 16,
+    "succeeded": 19167,
+    "errors": 0,
+    "paired": 6900,
+    "active_streams": 0,
+    "resets": 0,
+    "model_cpu_ns": 2142099046,
+    "threads": [
+     {
+      "succeeded": 2453,
+      "paired": 884,
+      "errors": 0,
+      "model_cpu_ns": 271138805,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       0
+      ]
+     },
+     {
+      "succeeded": 2430,
+      "paired": 874,
+      "errors": 0,
+      "model_cpu_ns": 297400940,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       1
+      ]
+     },
+     {
+      "succeeded": 2418,
+      "paired": 870,
+      "errors": 0,
+      "model_cpu_ns": 276548976,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       2
+      ]
+     },
+     {
+      "succeeded": 2401,
+      "paired": 864,
+      "errors": 0,
+      "model_cpu_ns": 282129818,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       3
+      ]
+     },
+     {
+      "succeeded": 2389,
+      "paired": 860,
+      "errors": 0,
+      "model_cpu_ns": 239613408,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       4
+      ]
+     },
+     {
+      "succeeded": 2384,
+      "paired": 860,
+      "errors": 0,
+      "model_cpu_ns": 243642672,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       5
+      ]
+     },
+     {
+      "succeeded": 2354,
+      "paired": 847,
+      "errors": 0,
+      "model_cpu_ns": 255706007,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       6
+      ]
+     },
+     {
+      "succeeded": 2338,
+      "paired": 841,
+      "errors": 0,
+      "model_cpu_ns": 275918420,
+      "connections": 2,
+      "resets": 0,
+      "active_streams": 0,
+      "cpus": [
+       7
+      ]
+     }
+    ]
+   },
+   "left_over": 0,
+   "verdict": {
+    "complete": true,
+    "problems": [],
+    "minutes_over_limit": [],
+    "within_limit": true
+   },
+   "elapsed_s": 88.957
+  }
+ ]
+}

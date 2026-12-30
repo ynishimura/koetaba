@@ -216,6 +216,23 @@ done
 ```
 
 The driver creates a new directory for every series. It stores the plan
-before launch, alternates run order and keeps the detailed per-job results
-locally. Keep these files for verification. The compact summaries omit
-per-job scores and audio. Use a fresh output directory for each rerun.
+before launch and keeps the detailed per-job results locally. Keep these
+files for verification. The compact summaries omit per-job scores and
+audio. Use a fresh output directory for each rerun.
+
+For the [release comparison](../../RELEASING.md), use a dedicated host
+and the default five detectors. Run the following after preparing the
+inputs above, with the SDK's default preload.
+
+```sh
+"$py" "$series" "$work/release" --data "$work" --rounds 6 --loops 29 --warm 188
+"$py" "$series" "$work/release" --summarize > "$work/livekit-jobs.json"
+```
+
+Each job warms up for 30.08 seconds and then receives 120.64 seconds
+of paced audio. At each load the six orders are `DSABC`, `ACBSD`,
+`DSBAC`, `BCASD`, `DSCAB` and `CBASD`. The plugin, local and shared
+detectors each occupy every position in their group twice. D and S
+alternate between the start and the end. The plan records this cycle
+for runs of six or more rounds. Shorter runs, specialized comparisons
+and saved plans without a cycle keep the original alternating order.
