@@ -95,6 +95,8 @@ The default policy matches the explicit Silero plugin. When replacing
 the bundled Silero detector selected by omitting `vad` in Agents 1.9.7,
 pass `policy="builtin"` to `shared` or `silero_defaults` for unsmoothed
 scores and 250 ms minimum silence.
+On Linux, `koetaba benchmark --profile livekit --calls 1,8,32` tells whether
+sharing saves CPU time or memory on your host. It needs Koetaba 0.1.1.
 See the [deployment and rollback steps](https://github.com/ynishimura/koetaba/tree/main/examples/livekit-agents#share-a-worker-across-jobs).
 
 [Integration guide, supported versions and local checks](https://github.com/ynishimura/koetaba/tree/main/examples/livekit-agents)

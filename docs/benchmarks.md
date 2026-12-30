@@ -306,6 +306,44 @@ Neither contains audio, host names or directories.
 write the page later. The field `schema` changes when the format does, and
 the command refuses a schema that it does not know.
 
+### LiveKit Agents jobs
+
+LiveKit Agents runs every call as a job in a process of its own. On Linux, the
+same command compares the detectors that such jobs can use. Install Koetaba
+with the [LiveKit Agents plugin](../examples/livekit-agents/README.md#install-in-an-existing-application)
+and its `silero` extra.
+
+```console
+$ koetaba benchmark --profile livekit --calls 1,8,32
+```
+
+| Setup | Detector of each job |
+| --- | --- |
+| LiveKit's bundled detector | What `AgentSession` uses if you do not pass `vad` |
+| livekit-plugins-silero | `silero.VAD.load()`, with a model in every job |
+| Koetaba in every job | `KoetabaVAD.silero_defaults(VadPool(...))` |
+| Shared worker, bundled or plugin rules | `KoetabaVAD.shared(...)` and one worker for the host, with the speech rules of the detector that it is compared with |
+
+Every job is a real `AgentSession` that hears generated speech in real time,
+at another moment than the other jobs. There are no rooms, network, turn
+detection or AI services. CPU time and memory cover all jobs, the worker and
+the processes that start them. Memory counts a page that several processes
+share once. The latency runs from the moment a 32 ms window is complete to its
+event in the session.
+
+The command compares the shared worker with each of the other three setups and
+says for each load whether it saved or cost CPU time and memory. It calls that a
+difference only if at least three rounds agree and each shows 5% or more. It
+does not recommend a shared worker with an event p99 above 20 ms, and shows no
+result for one with other speech decisions. If a trial fails or you stop the
+command, the report says that it is incomplete.
+
+`--calls` takes 1, 2, 4, 8, 16, 32 and 64. `--seconds`, `--rounds`, `--smoke`,
+`--json`, `--html` and `--from` work as above. The profile needs LiveKit Agents
+1.9.6 or 1.9.7 and three CPUs, and refuses a load for which the memory is not
+free. The longer [Linux trials](../examples/livekit-agents/LINUX.md) use the
+same code.
+
 ## Measure your own service
 
 Choose a process count and batch wait for your workload before sizing a

@@ -1,10 +1,13 @@
 """Guard the Linux comparison against partial work and misleading wins."""
 
+import sys
 import unittest
 from copy import deepcopy
+from pathlib import Path
 
-from linux_report import compare, paired_summary, timing
-from linux_series import matched, trials
+sys.path.insert(0, str(Path(__file__).parent / "src/livekit/plugins/koetaba/_replay"))
+from checks import compare, paired_summary, replay_blocks, timing
+from series import matched, trials
 
 
 def trial():
@@ -40,8 +43,6 @@ def trial():
 
 class TestComparison(unittest.TestCase):
     def test_long_turn_repeats_the_same_clip_and_leaves_time_for_endpointing(self):
-        from linux_report import replay_blocks
-
         voice = bytes(range(256)) * 300
         packets = list(replay_blocks(voice, 16000, 0, 8, 6, long_turn=True))
         clip = voice[: 208 * 320]
@@ -60,8 +61,6 @@ class TestComparison(unittest.TestCase):
             compare(a, a | {"retained_bytes": 0})
 
     def test_replay_reuses_one_period_and_preserves_pcm(self):
-        from linux_report import replay_blocks
-
         for rate in (16000, 48000):
             size = rate // 50
             voice = b"pcm" * 250

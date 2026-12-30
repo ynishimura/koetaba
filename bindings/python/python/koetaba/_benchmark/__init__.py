@@ -178,6 +178,11 @@ def positive(kind):
 
 def add_arguments(parser):
     parser.add_argument(
+        "--profile", choices=("pipecat", "livekit"), default="pipecat",
+        help="livekit compares detectors for LiveKit Agents jobs on Linux "
+        "(default: pipecat)",
+    )  # fmt: skip
+    parser.add_argument(
         "--calls", type=counts, default=[1, 8, 16, 32],
         help="simultaneous calls to compare (default: 1,8,16,32)",
     )  # fmt: skip
@@ -252,6 +257,18 @@ def main(args):
         if path.is_dir() or not path.absolute().parent.is_dir():
             print(f"Cannot write {path}", file=sys.stderr)
             return 2
+    if args.profile == "livekit":
+        if (args.processes, args.policies, args.sample_rate) != ([1], ["ready"], 16000):
+            print("The LiveKit profile has a process per call, 16 kHz audio and no "
+                  "--policies", file=sys.stderr)  # fmt: skip
+            return 2
+        if find_spec("livekit") is None or find_spec("livekit.plugins.koetaba") is None:
+            print('Install "koetaba-livekit-agents[silero]" to compare LiveKit jobs',
+                  file=sys.stderr)  # fmt: skip
+            return 1
+        from livekit.plugins.koetaba import _replay
+
+        return _replay.main(args)
     if args.saved:
         try:
             return show(read(args.saved), args)

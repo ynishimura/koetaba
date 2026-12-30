@@ -17,7 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import psutil
-from linux_report import replay_blocks, timing
+from checks import replay_blocks, timing
 
 clock = time.monotonic
 PRELOAD = "livekit.agents.ipc._preload"
@@ -543,9 +543,7 @@ def trial(plan):
         return {
             "arm": plan.arm,
             "script_sha256": digest(Path(__file__).read_bytes()),
-            "report_sha256": digest(
-                Path(__file__).with_name("linux_report.py").read_bytes()
-            ),
+            "report_sha256": digest(Path(__file__).with_name("checks.py").read_bytes()),
             "policy": plan.policy,
             "uvloop": version("uvloop") if plan.uvloop else None,
             "job_uvloop": version("uvloop") if plan.job_uvloop else None,

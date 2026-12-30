@@ -53,7 +53,16 @@ def check(directory, tag=None):
         raise ValueError("Expected exactly the plugin wheel and source archive")
     code = {
         f"{PACKAGE}/{file}": f"src/{PACKAGE}/{file}"
-        for file in ("__init__.py", "__main__.py", "vad.py", "worker.py")
+        for file in (
+            "__init__.py",
+            "__main__.py",
+            "vad.py",
+            "worker.py",
+            "_replay/__init__.py",
+            "_replay/checks.py",
+            "_replay/jobs.py",
+            "_replay/series.py",
+        )
     }
     info = f"{stem}.dist-info"
     with zipfile.ZipFile(wheel) as archive:
