@@ -1,21 +1,25 @@
 """Take the shared worker away from a detector and let the job go on without it."""
 
 import asyncio
+import os
 import signal
 import sys
 from collections import Counter
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager, closing
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import numpy as np
 from check import frames
 from koetaba.shared import RemotePool
 from livekit import rtc
 from livekit.agents.vad import VADEventType as Event
+from livekit.local_inference import VAD
 from livekit.plugins.koetaba import KoetabaVAD
 from livekit.plugins.koetaba import vad as plugin
+from livekit.plugins.koetaba.worker import SharedSileroWorker
 
 SPEECH = b"".join(bytes(frame.data) for frame in frames(16000))
 UTTERANCE = [SPEECH[i : i + 1024] for i in range(0, len(SPEECH) - 1023, 1024)]
@@ -40,15 +44,16 @@ async def worker(path, *options):
             await process.wait()
 
 
-async def replay(detector, *, at=None, fault=None):
-    """Push one window after another. Return the scores and the speech events."""
+async def replay(detector, *, at=None, fault=None, size=1):
+    """Push packets of some windows. Return the scores and the speech events."""
     stream, scores, speech = detector.stream(), [], []
     try:
-        for number, window in enumerate(WINDOWS):
+        for number in range(0, len(WINDOWS), size):
             if number == at:
                 await fault()
-            stream.push_frame(rtc.AudioFrame(window, 16000, 1, 512))
-            while len(scores) <= number:
+            packet = b"".join(WINDOWS[number : number + size])
+            stream.push_frame(rtc.AudioFrame(packet, 16000, 1, len(packet) // 2))
+            while len(scores) * 1024 < number * 1024 + len(packet):
                 async with asyncio.timeout(10):
                     event = await anext(stream)
                 if event.type == Event.INFERENCE_DONE:
@@ -150,6 +155,45 @@ async def check(policy, path):
     print("  no worker, a full one and two of another version")
 
 
+def follow(at):
+    """Scores of a model that hears one second, then all windows from here on."""
+    with closing(VAD()) as model:
+        heard = [
+            model.predict(np.frombuffer(window, dtype="<i2"))
+            for window in WINDOWS[max(0, at - 31) :]
+        ]
+    return heard[min(at, 31) :]
+
+
+async def check_pairs(path):
+    """Lose an SDK worker that answers two windows at once."""
+    for number in signal.SIGKILL, signal.SIGSTOP:
+        for at in MOMENTS:
+            at -= at % 2
+            errors = []
+            async with aclosing(SharedSileroWorker(path)) as model:
+                pid = await model.start()
+                detector = KoetabaVAD.shared(
+                    path, on_error=errors.append, policy="builtin", timeout=0.5,
+                    fallback=True, paired=True,
+                )  # fmt: skip
+                expected = await replay(detector, size=2)
+                if detector.fallback_reason or len(expected[1]) != 4:
+                    raise AssertionError(f"Unexpected events in pairs: {expected[1]}")
+
+                async def fault(pid=pid, number=number):
+                    os.kill(pid, number)
+
+                scores, speech = await replay(detector, at=at, fault=fault, size=2)
+                if number == signal.SIGSTOP:
+                    os.kill(pid, signal.SIGKILL)
+            if errors or not detector.fallback_reason or speech != expected[1]:
+                raise AssertionError(f"Pairs, {number} at {at}: {errors} {speech}")
+            if scores != expected[0][:at] + follow(at):
+                raise AssertionError(f"Pairs, {number} at {at}: scores differ")
+    print("pairs of windows: calls go on after 3 kills and 3 hangs")
+
+
 async def check_segments(path):
     """A flush after the change starts a new segment without earlier audio."""
     async with worker(path) as process:
@@ -177,6 +221,7 @@ async def main():
         path = Path(folder) / "vad.sock"
         for policy in "plugin", "builtin":
             await check(policy, path)
+        await check_pairs(path)
         await check_segments(path)
 
 
