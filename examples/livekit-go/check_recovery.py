@@ -101,13 +101,12 @@ async def check_signal(child, publish, speech, interrupt):
     await expect(child, {"reconnected"})
     await feed(source, bytes(48000))
     # The track has a fresh state, so the rest of the last speech can show again.
-    state = None
+    last = None
     with suppress(TimeoutError):
         while True:
-            async with asyncio.timeout(1):
-                state = (await expect(child, {"quiet", "speech"}, sid))["event"]
-    if state != "quiet":
-        raise AssertionError(f"The resumed track ended up as {state}")
+            last = await asyncio.wait_for(receive(child), 1)
+    if last is None or (last["event"], last["track"]) != ("quiet", sid):
+        raise AssertionError(f"Expected a quiet track, received {last}")
     await utterance(child, sid, source, speech)
     print("Signaling interrupted and resumed with fresh speech on the existing track")
 
