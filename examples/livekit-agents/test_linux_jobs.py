@@ -319,6 +319,36 @@ class TestComparison(unittest.TestCase):
         plan = {"calls": [64], "rounds": 2, "uvloop": [], "tune_affinity": True}
         self.assertEqual(list(trials(plan)), [(64, 0, "CP"), (64, 1, "PC")])
 
+    def test_exporters_must_agree_with_the_worker(self):
+        plan = {"calls": [64], "rounds": 2, "uvloop": [], "exporters": True}
+        self.assertEqual(list(trials(plan)), [(64, 0, "CM"), (64, 1, "MC")])
+        c = trial() | {
+            "arm": "C",
+            "uvloop": None,
+            "processes": 4,
+            "batch": 8,
+            "wait_us": 0,
+            "worker": {"stats": {"succeeded": 42}},
+        }
+        c["jobs"][0]["detector"] = "livekit.plugins.koetaba.vad"
+        phases = dict.fromkeys(("queue", "inference", "delivery"), 42)
+
+        def check(prometheus, **other):
+            exports = {"prometheus": prometheus, "opentelemetry": phases} | other
+            m = deepcopy(c) | {"exporters": True, "cpu_s": 1.1}
+            m["worker"]["exports"] = exports
+            return matched({"C": c, "M": m}, required="CM")["exporters_vs_none"]
+
+        self.assertAlmostEqual(check(phases)["cpu_saved_pct"], -10)
+        # Each of two jobs counting the worker's windows would double them.
+        for wrong in (phases | {"queue": 84}, phases | {"delivery": 0}, {}):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                check(wrong)
+        with self.assertRaises(ValueError):
+            check(phases, opentelemetry=phases | {"inference": 41})
+        with self.assertRaises(ValueError):
+            matched({"C": c, "M": c}, required="CM")
+
     def test_inline_needs_the_same_scores_and_event_audio(self):
         plan = {"calls": [64], "rounds": 2, "uvloop": [], "inline": True}
         self.assertEqual(list(trials(plan)), [(64, 0, "DE"), (64, 1, "ED")])

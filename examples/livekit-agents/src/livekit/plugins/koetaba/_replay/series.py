@@ -27,6 +27,7 @@ ARMS = {
     "T": ["C", "--batch", "1"],
     "W": ["C", "--wait-us", "2000"],
     "P": ["C", "--reserve-worker"],
+    "M": ["C"],  # With both exporters. Their folder comes from the plan.
     "N": ["C", "--policy", "builtin", "--wait-us", "1800"],
     "X": [
         "C",
@@ -57,6 +58,8 @@ def controls(plan):
         return "CW"
     if plan.get("tune_affinity"):
         return "CP"
+    if plan.get("exporters"):
+        return "CM"
     return "DSABC"
 
 
@@ -82,6 +85,7 @@ def matched(rows, *, required="DSABC", deployment=False):
             or row.get("reserve_worker", False) != ("--reserve-worker" in options)
             or bool(row.get("matrix_sha256")) != (key in "XN")
             or bool(row.get("native_sha256")) != (key == "N")
+            or row.get("exporters", False) != (key == "M")
             or any(job["detector"] != detector for job in row["jobs"])
         ):
             raise ValueError(f"Incorrect configuration for {key}")
@@ -93,6 +97,13 @@ def matched(rows, *, required="DSABC", deployment=False):
             or row["peak_pss_kib"] != max(pss for pss, _ in row["memory_kib"])
         ):
             raise ValueError(f"Inconsistent CPU or memory totals for {key}")
+        if key == "M":
+            # Each backend has every window once, whatever the number of jobs.
+            phases = "queue", "inference", "delivery"
+            every = dict.fromkeys(phases, row["worker"]["stats"]["succeeded"])
+            exports = row["worker"]["exports"]
+            if exports != {"prometheus": every, "opentelemetry": every}:
+                raise ValueError(f"Exporters missed or repeated windows: {exports}")
         if key in "FGH":
             stats = row["worker"]
             if (
@@ -135,6 +146,7 @@ def matched(rows, *, required="DSABC", deployment=False):
             ("batch_vs_single", "T", "C"),
             ("wait_vs_immediate", "C", "W"),
             ("reserved_vs_shared_cpus", "C", "P"),
+            ("exporters_vs_none", "C", "M"),
             ("native_vs_builtin", "D", "N"),
             ("inline_vs_builtin", "D", "E"),
             ("shared_sdk_vs_builtin", "D", "F"),
@@ -230,7 +242,7 @@ def summarize(folder, *, rounds=None):
                 "input_sha256": hashlib.sha256("".join(inputs).encode()).hexdigest(),
             }
         )
-    if controls(plan) in ("DE", "DN", "DF", "DG", "DH"):
+    if controls(plan) in ("DE", "DN", "DF", "DG", "DH", "CM"):
         result["paired"] = paired_summary(result["rounds"])
     return result
 
@@ -271,6 +283,7 @@ def run(args, progress=show, **sources):
     if (
         args.tune_wait
         or args.tune_affinity
+        or args.exporters
         or args.builtin_matrix
         or args.inline
         or args.shared_sdk
@@ -297,6 +310,7 @@ def run(args, progress=show, **sources):
         "single": args.single,
         "tune_wait": args.tune_wait,
         "tune_affinity": args.tune_affinity,
+        "exporters": bool(args.exporters),
         "inline": args.inline,
         "shared_sdk": args.shared_sdk,
         "parent_sdk": args.parent_sdk,
@@ -349,6 +363,8 @@ def run(args, progress=show, **sources):
                 cmd += ["--matrix", str(args.builtin_matrix)]
             if key == "N":
                 cmd += ["--native", str(args.native)]
+            if key == "M":
+                cmd += ["--exporters", str(args.exporters)]
             tuned = args.deployment and key == "X"
             if args.job_uvloop or tuned:
                 cmd.append("--job-uvloop")
@@ -448,6 +464,13 @@ def parse(argv=None):
     )
     tuning.add_argument(
         "--tune-affinity", action="store_true", help="reserve two CPUs for the worker"
+    )
+    tuning.add_argument(
+        "--exporters",
+        type=Path,
+        metavar="FOLDER",
+        help="measure Prometheus and OpenTelemetry in the worker, with "
+        "examples/observability and its virtual environment",
     )
     tuning.add_argument(
         "--tune-wait", action="store_true", help="compare only 0 and 2 ms batch wait"

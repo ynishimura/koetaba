@@ -282,6 +282,15 @@ call waits, time `await stream.score(pcm)` there. Prometheus and OpenTelemetry
 describe the same windows, so never add one to the other. The labels name the
 pool only. They never contain a call, room, socket or process.
 
+LiveKit Agents 1.9.6 and 1.9.7 need an OpenTelemetry SDK below 1.46, and
+`PoolMetricProducer` needs 1.46.2 or later. They cannot share an environment.
+Install Koetaba, both exporters and the newer SDK in an environment for the
+worker alone, and keep the jobs in the one with LiveKit Agents. If the worker
+has to run in the environment of the jobs, use Prometheus or
+[register_opentelemetry](#opentelemetry). See
+[what both exporters cost](../examples/observability/README.md#shared-worker-of-livekit-agents-jobs)
+in such a worker.
+
 ## Rust and Go
 
 In Rust, set the mode before constructing the worker. The Prometheus formatter
