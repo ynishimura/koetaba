@@ -20,7 +20,7 @@ class PublishedFigures(unittest.TestCase):
         self.assertEqual(len(shown), 6)
         for page in ("README.md", "README.ja.md", "bindings/python/README.md"):
             alt = re.search(
-                r"!\[([^]]*2,832[^]]*)\]",
+                r"!\[([^]]*)\]\([^)]*assets/results(?:-ja)?\.svg\)",
                 (figures.ROOT / page).read_text(encoding="utf-8"),
             )
             for value in shown:

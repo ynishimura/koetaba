@@ -15,11 +15,12 @@ Try the experimental [Go and LiveKit](#go-and-livekit) integrations.
 
 Koetaba (こえたば, “a bundle of voices”) batches audio from concurrent calls
 into a single ONNX Runtime session. In a one-hour replay of 128 calls with
-the original Silero model, it used 56.5% less server CPU time and 76.4%
+the original Silero model, it used 57.8% less server CPU time and 77.3%
 less peak memory than Pipecat's own Silero analyzer, and it detected the
-same speech.
+same speech. It waited up to 3 ms to fill a batch, and its reply time was
+6.8 ms at the 99th percentile, against 4.6 ms.
 
-![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 4.2 cores, Koetaba 1.8. Peak memory: 2,832 MiB and 668 MiB. Reply time at the 99th percentile: 8.0 ms and 7.4 ms.](docs/assets/results.svg)
+![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](docs/assets/results.svg)
 
 **LiveKit Agents can keep one process per job.** The
 [parent-loop worker](examples/livekit-agents/EQUAL.md#use-the-shared-worker)
@@ -103,7 +104,7 @@ Look elsewhere when you have
 - a handful of calls. Sharing a session saves little, and waiting for a
   batch can add latency.
 - LiveKit Agents jobs that use its bundled detector. [In real rooms](examples/livekit-agents/ROOMS.md)
-  with 4 to 48 calls, `koetaba serve` used 11 to 15% more CPU time.
+  with 4 to 48 calls, `koetaba serve` used 5 to 17% more CPU time.
 - audio that you cannot convert to 16 kHz mono PCM16LE. Version 0.1.1 adds
   [8 kHz](docs/models.md#8-khz-audio).
 - a GPU to run the model on. Koetaba uses the CPU only.

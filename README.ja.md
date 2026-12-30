@@ -13,9 +13,9 @@ Rust、Python（asyncio）、[Pipecat](https://github.com/pipecat-ai/pipecat) �
 </div>
 
 Koetaba は、同時に進む複数の通話の音声をまとめて 1 つの ONNX Runtime セッションで推論します。
-標準の Silero モデルで 128 通話を 1 時間再生した試験では、Pipecat 標準の Silero アナライザーと比べてサーバーの CPU 時間が 56.5%、ピークメモリが 76.4% 減り、発話状態の判定は一致しました。
+標準の Silero モデルで 128 通話を 1 時間再生した試験では、Pipecat 標準の Silero アナライザーと比べてサーバーの CPU 時間が 57.8%、ピークメモリが 77.3% 減り、発話状態の判定は一致しました。バッチをまとめるために最大 3 ms 待つ設定で、応答時間の 99 パーセンタイルは 6.8 ms（標準は 4.6 ms）でした。
 
-![128 通話を 1 時間処理したときのサーバー負荷。平均 CPU 使用量は Pipecat 標準が 4.2 コア、Koetaba が 1.8 コア。ピークメモリは 2,832 MiB と 668 MiB。応答時間の 99 パーセンタイルは 8.0 ms と 7.4 ms](docs/assets/results-ja.svg)
+![128 通話を 1 時間処理したときのサーバー負荷。平均 CPU 使用量は Pipecat 標準が 3.2 コア、Koetaba が 1.3 コア。ピークメモリは 2,726 MiB と 618 MiB。応答時間の 99 パーセンタイルは 4.6 ms と 6.8 ms](docs/assets/results-ja.svg)
 
 **LiveKit Agents ではジョブごとにプロセスを分けたまま**、[親のイベントループ上のワーカー](examples/livekit-agents/EQUAL.md#use-the-shared-worker)で SDK 内蔵の Silero を共有できます。通話ごとに履歴を分け、1 通話目からすべての推論を Unix ソケット経由でワーカーに送ります。
 
@@ -59,7 +59,7 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 次の場合は、ほかの方法を検討してください。
 
 - 同時通話が数件だけの場合。削減できる処理が少なく、バッチを待つ設定では遅延が増えることがあります。
-- LiveKit Agents のジョブで内蔵の検出器を使っている場合。[実際のルームでの試験](examples/livekit-agents/ROOMS.md)では、4〜48 通話で `koetaba serve` の CPU 時間が 11〜15% 多くなりました。
+- LiveKit Agents のジョブで内蔵の検出器を使っている場合。[実際のルームでの試験](examples/livekit-agents/ROOMS.md)では、4〜48 通話で `koetaba serve` の CPU 時間が 5〜17% 多くなりました。
 - 音声を 16 kHz、モノラルの PCM16LE に変換できない場合。0.1.1 からは [8 kHz](docs/models.md#8-khz-audio) にも対応します。
 - GPU で推論したい場合。Koetaba は CPU だけを使います。
 - 話者交代の判定、話者分離、文字起こしが必要な場合。Koetaba が返すのは発話確率か、Pipecat の発話状態です。

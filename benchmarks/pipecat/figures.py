@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "docs/assets"
 SOAK = Path(__file__).resolve().parent / "results/soak"
 RUNS = {
-    "stock": SOAK / "3e65323-stock/128.jsonl",
-    "koetaba": SOAK / "128.jsonl",
-    "double": SOAK / "256.jsonl",
+    "stock": SOAK / "v0.1.1/stock-128.jsonl",
+    "koetaba": SOAK / "v0.1.1/koetaba-128.jsonl",
+    "double": SOAK / "v0.1.1/koetaba-256.jsonl",
 }
 
 # One file serves light and dark pages. The card keeps its own background, so
