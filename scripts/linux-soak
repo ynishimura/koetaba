@@ -51,7 +51,7 @@ git archive "$(cat "$out/revision")" | docker cp - "$trial:/w/"
 {
     docker exec "$trial" sh -ec '
         apt-get update -qq
-        apt-get install -y --no-install-recommends libsndfile1 libgomp1 pkg-config \
+        apt-get install -y --no-install-recommends libsndfile1 libgomp1 pkg-config procps \
             libjpeg62-turbo-dev zlib1g-dev
         rustup component add clippy rustfmt
         cargo fetch --locked
