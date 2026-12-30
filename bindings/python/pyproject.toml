@@ -8,7 +8,7 @@ description = "Silero voice activity detection for many concurrent calls on one 
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD-PARTY-LICENSES.txt"]
-version = "0.1.0"
+version = "0.1.1"
 requires-python = ">=3.11"
 keywords = ["vad", "voice activity detection", "silero", "pipecat", "telephony"]
 classifiers = [

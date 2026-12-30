@@ -2,9 +2,8 @@
 
 A `VadPool` serves the calls of one process. If every call or agent job runs
 in a process of its own, each process loads its own model and no two calls
-share a batch. With a build from this checkout, one worker can serve all of
-them over a Unix socket on the same Linux or macOS host. This experimental
-feature is absent from the original Koetaba 0.1.0 release.
+share a batch. From version 0.1.1 one worker can serve all of them over a Unix
+socket on the same Linux or macOS host. This feature is experimental.
 
 For LiveKit Agents on Linux, the [shared SDK worker](../examples/livekit-agents/SHARED_SDK.md)
 uses the same socket client with the SDK's own Silero model. It runs

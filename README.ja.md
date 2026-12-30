@@ -59,6 +59,7 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 次の場合は、ほかの方法を検討してください。
 
 - 同時通話が数件だけの場合。削減できる処理が少なく、バッチを待つ設定では遅延が増えることがあります。
+- LiveKit Agents のジョブで内蔵の検出器を使っている場合。[実際のルームでの試験](examples/livekit-agents/ROOMS.md)では、4〜48 通話で `koetaba serve` の CPU 時間が 11〜15% 多くなりました。
 - 音声を 16 kHz、モノラルの PCM16LE に変換できない場合。0.1.1 からは [8 kHz](docs/models.md#8-khz-audio) にも対応します。
 - GPU で推論したい場合。Koetaba は CPU だけを使います。
 - 話者交代の判定、話者分離、文字起こしが必要な場合。Koetaba が返すのは発話確率か、Pipecat の発話状態です。
@@ -155,7 +156,7 @@ asyncio.run(main())
   同じ RTP 送信元が復帰したら、`track.ResetAudio()` で Opus デコーダーをそのまま初期化し、古い判定結果を破棄します。別の送信元がトラックを引き継ぐ場合は、以前の読み取り処理を止めてから [`track.Reset()`](integrations/livekit-go/README.md#loss-pauses-and-reconnects) を呼びます。
   [ローカルルームでの接続試験](examples/livekit-go/LOOPBACK.md)では、シグナリング再接続、パケット欠落、Opus DTX 有効時の無音からの復帰を確認できます。
 - [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は Python 3.13 の `AgentSession` で使えます。リポジトリ直下で `python -m pip install './examples/livekit-agents[silero]'` を実行し、`python -m livekit.plugins.koetaba` で認証情報なしで動作を確認できます。
-  別プロセスのジョブで共有する場合は、このソースから両方の wheel をビルドし、非公開のディレクトリを用意して `koetaba serve ~/.koetaba/vad.sock --livekit` を起動します。各ジョブでは [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs) を使います。
+  別プロセスのジョブで共有する場合は、Koetaba 0.1.1 以降を入れ、非公開のディレクトリを用意して `koetaba serve ~/.koetaba/vad.sock --livekit` を起動します。各ジョブでは [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs) を使います。[`fallback=True`](examples/livekit-agents/README.md#when-the-worker-fails) を付けると、ワーカーが停止しても LiveKit 内蔵の Silero に切り替えて通話を続けます。
   `shared` と `silero_defaults` は既定で公式プラグインの発話判定に合わせます。Agents 1.9.7 の内蔵 VAD に合わせる場合は `policy="builtin"` を指定します。
   1 ジョブ 1 通話なら、別ワーカーが不要な [`KoetabaVAD.inline(on_error=failed)`](examples/livekit-agents/README.md#reuse-the-bundled-model) も使えます。導入前にイベントループの遅延を確認してください。
 

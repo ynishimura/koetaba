@@ -260,13 +260,12 @@ creates a plugin session in each process. On Linux or macOS you can keep job
 isolation and run one Koetaba model per host. Each stream has its own connection and
 model history. Only 16 kHz mono PCM windows and scores cross the socket.
 
-Use **both wheels built from this checkout**. The original Koetaba 0.1.0
-release lacks the shared worker. In the worker's Python 3.13 environment,
-install the wheels and the reference model, then start one supervised
-process outside the job entrypoint.
+This needs **Koetaba 0.1.1 or later** and the [plugin's wheel](#build-the-wheels).
+In the worker's Python 3.13 environment, install both and the reference model,
+then start one supervised process outside the job entrypoint.
 
 ```sh
-uv pip install "$dist"/koetaba-*.whl "$dist"/koetaba_livekit_agents-*.whl \
+uv pip install "koetaba>=0.1.1" "$dist"/koetaba_livekit_agents-*.whl \
   livekit-plugins-silero==1.9.7 onnxruntime==1.32.0
 mkdir -p -m 700 "$HOME/.koetaba"
 koetaba serve "$HOME/.koetaba/vad.sock" --livekit

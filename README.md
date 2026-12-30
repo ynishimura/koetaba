@@ -102,6 +102,8 @@ Look elsewhere when you have
 
 - a handful of calls. Sharing a session saves little, and waiting for a
   batch can add latency.
+- LiveKit Agents jobs that use its bundled detector. [In real rooms](examples/livekit-agents/ROOMS.md)
+  with 4 to 48 calls, `koetaba serve` used 11 to 15% more CPU time.
 - audio that you cannot convert to 16 kHz mono PCM16LE. Version 0.1.1 adds
   [8 kHz](docs/models.md#8-khz-audio).
 - a GPU to run the model on. Koetaba uses the CPU only.
@@ -257,9 +259,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   in a Python 3.13 `AgentSession`. From this checkout, run
   `python -m pip install './examples/livekit-agents[silero]'` and
   `python -m livekit.plugins.koetaba` for a local check without credentials.
-  For separate jobs, build both wheels from this checkout, run
+  For separate jobs, install Koetaba 0.1.1 or later, run
   `koetaba serve ~/.koetaba/vad.sock --livekit` in a private directory
   and use [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs).
+  With [`fallback=True`](examples/livekit-agents/README.md#when-the-worker-fails)
+  a call goes on with LiveKit's bundled Silero if the worker fails.
   Both `shared` and `silero_defaults` default to the explicit plugin's
   policy. Pass `policy="builtin"` for the bundled VAD's speech rules in Agents 1.9.7.
   For one real-time stream per job,
