@@ -158,6 +158,18 @@ def matched(rows, *, required="DSABC", deployment=False):
     }
 
 
+def order_cycle(plan):
+    """Rotate all six A/B/C orders and alternate the position of D/S (#16)."""
+    if (
+        plan["rounds"] >= 6
+        and controls(plan) == "DSABC"
+        and not plan["uvloop"]
+        and not plan.get("single")
+    ):
+        return ["DSABC", "ACBSD", "DSBAC", "BCASD", "DSCAB", "CBASD"]
+    return None
+
+
 def trials(plan):
     for n in plan["calls"]:
         order = controls(plan)
@@ -165,8 +177,10 @@ def trials(plan):
             order += "UV"
         if n in plan.get("single", []):
             order += "T"
+        # Recorded plans without a cycle predate the six-order comparison.
+        cycle = plan.get("order_cycle") or (order, order[::-1])
         for i in range(plan["rounds"]):
-            yield n, i, order[::-1] if i % 2 else order
+            yield n, i, cycle[i % len(cycle)]
 
 
 def summarize(folder, *, rounds=None):
@@ -331,6 +345,8 @@ def run(args, progress=show, **sources):
         "p99_ms": 20,
         "publisher_p99_ms": 20,
     }
+    if cycle := order_cycle(settings):
+        settings["order_cycle"] = cycle
     (args.out / "plan.json").write_text(json.dumps(settings, indent=2) + "\n")
     for n, i, order in trials(settings):
         rows = {}

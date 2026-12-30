@@ -66,11 +66,13 @@ def replay(*, rounds=6, windows=3750, source=SOURCES, **pair):
     } | pair  # fmt: skip
     names = ("koetaba/shared.py", "livekit/plugins/koetaba/vad.py")
     return {
-        "plan": {"fingerprint": source, "rate": 16000, "preload": "unset"},
+        "plan": {"fingerprint": source, "rate": 16000, "preload": "unset", "warm": 188},
         "environment": {"code": readiness.replayed(names)},
         "rounds": [
             {
                 "calls": calls,
+                "round": i,
+                "order": ["DSABC", "ACBSD", "DSBAC", "BCASD", "DSCAB", "CBASD"][i % 6],
                 "rows": {
                     arm: {"windows": calls * windows, "events_ms": {"p99": 9}}
                     for arm in "DSABC"
@@ -78,7 +80,7 @@ def replay(*, rounds=6, windows=3750, source=SOURCES, **pair):
                 "comparisons": dict.fromkeys(readiness.PAIRS, pair),
             }
             for calls in readiness.JOBS
-            for _ in range(rounds)
+            for i in range(rounds)
         ],
     }
 
@@ -233,6 +235,17 @@ class Readiness(unittest.TestCase):
             with self.subTest(detail):
                 self.save("livekit-jobs.json", evidence)
                 self.only("livekit-jobs.json", "fail", detail)
+
+    def test_livekit_jobs_require_a_complete_rotation_and_warmup(self):
+        for wrong in ({"round": 0}, {"order": "CBASD"}, {"order": "ACB"}):
+            evidence = replay()
+            evidence["rounds"][1].update(wrong)
+            self.save("livekit-jobs.json", evidence)
+            self.only("livekit-jobs.json", "fail", "wrong order")
+        evidence = replay()
+        evidence["plan"]["warm"] = 187
+        self.save("livekit-jobs.json", evidence)
+        self.only("livekit-jobs.json", "fail", "warm-up")
 
     def test_livekit_jobs_of_other_sources(self):
         self.save("livekit-jobs.json", replay(source="d" * 64))
