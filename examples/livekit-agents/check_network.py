@@ -5,6 +5,7 @@ and both agents use one shared worker. A third and a fourth process hear the
 same callers with a local detector, for comparison. Only the first agent
 reaches the server through a relay that loses, delays or drops its media.
 At the end the worker is killed during speech, and a new one serves new agents.
+The agents then end their calls, or go on with a detector of their own.
 """
 
 import argparse
@@ -50,7 +51,9 @@ async def listen():
     track = os.environ["TRACK"]
     failed = asyncio.get_running_loop().create_future()
     if path := os.environ.get("VAD_SOCKET"):
-        vad = KoetabaVAD.shared(path, on_error=failed.set_exception)
+        vad = KoetabaVAD.shared(
+            path, on_error=failed.set_exception, fallback="VAD_FALLBACK" in os.environ
+        )
     else:
         pool = koetaba.VadPool(
             runtime_path=os.environ["ORT_LIBRARY"],
@@ -67,7 +70,9 @@ async def listen():
 
     @session.on("user_state_changed")
     def changed(event):
-        report("speech" if event.new_state == "speaking" else "quiet", track=track)
+        state = "speech" if event.new_state == "speaking" else "quiet"
+        moved = {"moved": True} if vad.fallback_reason else {}
+        report(state, track=track, **moved)
 
     # A server that knows this host's addresses would answer past the relay.
     hidden = rtc.RtcConfiguration(
@@ -175,6 +180,28 @@ async def check_worker_loss(serve, agents, references):
     return {"failed_after": [round(at - lost, 2) for at in ended]}
 
 
+async def check_fallback(serve, agents, references):
+    """Kill the worker during speech. Both calls go on, and new ones use the next."""
+    async with (
+        serve(expected_exit=-signal.SIGKILL) as worker,
+        agents(VAD_FALLBACK="1") as pair,
+    ):
+        for (_, agent), room in zip(pair, ROOMS, strict=True):
+            await agent.wait({"speech"}, room)
+        start = time.monotonic()
+        await asyncio.sleep(5)
+        await pair[0][1].wait({"speech"}, ROOMS[0], after=time.monotonic())
+        worker.kill()
+        lost = time.monotonic()
+        await asyncio.sleep(15)
+        for (_, agent), reference, room in zip(pair, references, ROOMS, strict=True):
+            compare(agent.events, reference.events, room, start, lost + 10)
+            for at, item in agent.events:
+                if "track" in item and ("moved" in item) != (at > lost):
+                    raise AssertionError(f"Wrong detector {at - lost} s after: {item}")
+    return {"utterances": "same as without a worker"}
+
+
 async def check(args):
     speech = args.speech.read_bytes()
     keys = secrets.token_hex(12), secrets.token_urlsafe(32)
@@ -196,7 +223,7 @@ async def check(args):
     async with AsyncExitStack() as stack:
         folder = stack.enter_context(TemporaryDirectory(dir="/tmp"))
         path = f"{folder}/vad.sock"
-        await stack.enter_async_context(asyncio.timeout(600))
+        await stack.enter_async_context(asyncio.timeout(720))
         url, *_ = await stack.enter_async_context(
             server(args.server, keys=keys, rtc=config)
         )
@@ -275,6 +302,11 @@ async def check(args):
         for cycle in range(1, 4):
             times = await check_worker_loss(serve, agents, references)
             report(worker_loss=cycle, **times)
+        for cycle in range(1, 4):
+            report(
+                worker_loss_with_fallback=cycle,
+                **await check_fallback(serve, agents, references),
+            )
     if args.output:
         args.output.write_text(json.dumps(results, indent=2) + "\n")
 

@@ -43,6 +43,7 @@ ARMS = {
     "A": "livekit-plugins-silero",
     "B": "Koetaba in every job",
     "C": "Shared worker, plugin rules",
+    "F": "Shared worker killed halfway, jobs fall back",
 }
 clock = time.monotonic  # The same clock in every process of a host.
 logging.getLogger("livekit").setLevel(logging.CRITICAL)
@@ -84,6 +85,7 @@ async def run_job(ctx):
                 plan["socket"],
                 on_error=failed,
                 policy="plugin" if plan["arm"] == "C" else "builtin",
+                fallback=plan["arm"] == "F",
             )
     session = AgentSession(
         **options, turn_handling={"turn_detection": "manual"}, user_away_timeout=None
@@ -140,6 +142,7 @@ async def run_job(ctx):
     row["ready"] = clock()
     await closed.wait()
     row |= {"closed": clock(), "due": [round(t, 3) for t in due], "late": late}
+    row["fallback"] = str(getattr(detector, "fallback_reason", None) or "")
     path = Path(plan["folder"]) / f"job-{ctx.job.metadata}.json"
     path.write_text(json.dumps(row))
     pools.close()
@@ -494,21 +497,16 @@ async def trial(args, arm, slots, cpus):
         plan["url"] = url
         os.sched_setaffinity(0, ours)
         measured, shared = [], arm in "SC"
-        if shared:
+        if shared or arm == "F":
             model = await stack.enter_async_context(
-                process(
-                    sys.executable,
-                    "-m",
-                    "koetaba",
-                    "serve",
-                    plan["socket"],
-                    "--livekit",
-                )
-            )
+                process(sys.executable, "-m", "koetaba", "serve", plan["socket"], "--livekit",
+                        expected_exit=-signal.SIGKILL if arm == "F" else 0)
+            )  # fmt: skip
             line = await model.stdout.readline()
             if not line.startswith(b"Listening"):
                 raise RuntimeError("The shared worker did not start")
-            measured.append(psutil.Process(model.pid))
+            if shared:
+                measured.append(psutil.Process(model.pid))
         agents = await stack.enter_async_context(
             process(sys.executable, __file__, "--role", "agents",
                     ROOMS_PLAN=json.dumps(plan))
@@ -527,6 +525,9 @@ async def trial(args, arm, slots, cpus):
                     ROOMS_PLAN=json.dumps(plan))
         )  # fmt: skip
         await asyncio.sleep(plan["begin"] - clock())
+        lost = plan["begin"] + args.seconds / 2
+        if arm == "F":
+            asyncio.get_running_loop().call_at(lost, model.kill)
         load = [psutil.Process(publishing.pid)]
         executable = str(args.server.resolve())
         media = [p for p in psutil.Process().children() if p.exe() == executable]
@@ -585,6 +586,12 @@ async def trial(args, arm, slots, cpus):
             | {key: max(row[key] for row in usage) for key in PEAKS},
             "worker": worker,
         }
+        if arm == "F":
+            moved = {name for name, job in jobs.items() if job["fallback"]}
+            later = {name for name, call in calls.items() if call["end"] > lost + 0.5}
+            report["moved"] = len(moved)
+            if moved != later:
+                report["problems"].append(f"{len(moved ^ later)} jobs did not move")
         for row, used in zip(report["minutes"], usage, strict=True):
             row |= used
     alive = psutil.wait_procs(family, timeout=5)[1]

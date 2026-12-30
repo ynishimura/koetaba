@@ -90,7 +90,9 @@ extra. Create the directory with mode 0700 first. The released Koetaba
 0.1.0 wheel lacks this command. On Linux or macOS, check connectivity from
 the job environment with `python -m livekit.plugins.koetaba --socket ~/.koetaba/vad.sock`.
 Use `KoetabaVAD.shared(socket_path, on_error=failed)` in each job instead of
-loading a model per process. Do not reopen a failed stream mid-call.
+loading a model per process. Add `fallback=True` to continue a call with the
+bundled Silero model of LiveKit Agents when the worker fails. Without it
+`on_error` gets the failure, and the session should end.
 The default policy matches the explicit Silero plugin. When replacing
 the bundled Silero detector selected by omitting `vad` in Agents 1.9.7,
 pass `policy="builtin"` to `shared` or `silero_defaults` for unsmoothed

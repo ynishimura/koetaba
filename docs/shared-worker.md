@@ -121,7 +121,9 @@ gets `StreamClosed`.
 
 The [recovery example](../examples/recovery/README.md) has a supervisor that
 also replaces a worker that hangs. It moves calls to stock Silero during an
-outage and gives new calls the worker again when it is stable.
+outage and gives new calls the worker again when it is stable. The LiveKit
+Agents plugin does the same with
+[`fallback=True`](../examples/livekit-agents/README.md#when-the-worker-fails).
 
 ## Watch the load
 

@@ -113,6 +113,9 @@ when changing its dependency range.
 
 ## LiveKit Agents plugin 0.1.1
 
+- Keep calls running when the shared worker fails.
+  [`KoetabaVAD.shared(..., fallback=True)`](examples/livekit-agents/README.md#when-the-worker-fails)
+  goes on with LiveKit's bundled Silero model in the job.
 - Package the optional [Python plugin](examples/livekit-agents/README.md)
   independently of the core wheel. Support Koetaba 0.1.x, Python 3.13 and
   LiveKit Agents 1.9.6 or 1.9.7.

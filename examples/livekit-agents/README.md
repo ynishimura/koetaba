@@ -302,7 +302,8 @@ def new_session():
         session.shutdown(drain=False)
 
     path = Path.home() / ".koetaba/vad.sock"
-    session = AgentSession(vad=KoetabaVAD.shared(path, on_error=failed))
+    vad = KoetabaVAD.shared(path, on_error=failed, timeout=1, fallback=True)
+    session = AgentSession(vad=vad)
     return session
 ```
 
@@ -314,7 +315,7 @@ Both `shared` and `silero_defaults` accept the same option.
 | Explicit [Silero plugin](#compare-with-the-livekit-silero-plugin) | `policy="plugin"` (default) | Smoothed | 550 ms |
 | Omitted `vad` argument, bundled Silero active | `policy="builtin"` | Raw | 250 ms |
 
-For the second case use `KoetabaVAD.shared(path, on_error=failed, policy="builtin")`.
+For the second case add `policy="builtin"` to the call above.
 Passing `vad=None` disables VAD. A matching policy does not guarantee identical
 model scores. The SDK can still preload its own local models on Linux.
 If you never run the local turn detector, compare the
@@ -328,11 +329,42 @@ thresholds use `KoetabaVAD(RemotePool(path), on_error=failed)` with
 Allow one connection per active stream. Set `--idle-timeout` for the
 longest gap without frames, including mute. Use a private directory on
 one trusted host. Read the [limits and failure modes](../../docs/shared-worker.md).
-Worker loss affects every connected job. Start a fresh session after a
-restart. To roll back, route **new** jobs to your previous deployment
+To roll back, route **new** jobs to your previous deployment
 with its original Silero prewarm and let existing jobs drain.
 
-To test this with two jobs, keep the environment above and run
+### When the worker fails
+
+The loss of a worker reaches every job that is connected to it. With
+`fallback=True` each job goes on with the Silero model that LiveKit Agents
+bundles, in its own process and without another package.
+
+| | `fallback=True` | Default |
+| --- | --- | --- |
+| The worker ends, hangs, is full, is absent or has another version | The call goes on, and a warning in the log says why. `vad.fallback_reason` has the exception. | `on_error` gets the exception. End the session. |
+| Audio during the change | Every window gets one score. The new detector first hears the last second again, without new events for it. | Lost |
+| A turn in progress | Goes on. The start or end of speech can differ from what the worker would have said. | Ends with the session |
+| Calls that start later | Try the worker again | Fail while it is gone |
+| `on_error` | Only if the bundled model fails too | With every failure |
+
+A call changes its detector at most once and never returns to the worker.
+A worker that hangs is noticed after `timeout`, five seconds by default, and
+the audio of that time is scored at once afterwards. The fallback always uses the bundled
+model. If your worker serves another one, scores and decisions can change.
+
+Let a supervisor restart the worker. [supervise.py](../recovery/supervise.py)
+also replaces one that hangs:
+
+```sh
+python examples/recovery/supervise.py ~/.koetaba/vad.sock --livekit
+```
+
+Reserve CPU time and memory on the host for all calls without the worker. See
+[a drill with real rooms](ROOMS.md#lose-the-worker) for one host.
+[check_fallback.py](check_fallback.py) repeats every case of the first row.
+
+### Test with two jobs
+
+To test the shared worker with two jobs, keep the environment above and run
 `"$venv/bin/python" examples/livekit-agents/check_shared.py` on macOS or Linux.
 [check_shared.py](check_shared.py) runs the worker in the parent with one model. It stops a 16 kHz job during speech while
 a 48 kHz job is active. Each job, including the replacement, checks its
