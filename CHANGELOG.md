@@ -124,7 +124,10 @@ Koetaba 0.1.1.
   [`LoopSileroWorker`](examples/livekit-agents/FIRST.md) does so on the event loop
   of the parent. `SharedSileroWorker(path, cpu=...)` keeps the worker
   [on one Linux CPU](examples/livekit-agents/SHARED_SDK.md#keep-the-selector-on-one-linux-cpu).
-  Applications can call `release_idle_pages()` after startup on glibc.
+  Several of them in one parent can
+  [split the calls across threads](examples/livekit-agents/SHARED_SDK.md#split-the-calls-across-threads).
+  Workers load the model before they accept audio, and `stats()` returns their
+  counters. Applications can call `release_idle_pages()` after startup on glibc.
 - Shared 16 kHz mono jobs join short packets before they wake the scoring task,
   and use one copy of the audio for scoring and events. See
   [the short-turn replay](examples/livekit-agents/SHORT.md) and the
