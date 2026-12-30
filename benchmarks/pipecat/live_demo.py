@@ -56,6 +56,9 @@ class Calls(unittest.IsolatedAsyncioTestCase):
         expected = of(alone, 0, 1, 3)
         await alone.stop()
 
+        def heard(show):
+            return [event for event in show.events if event[1] == 2]
+
         async def disturb(show):
             await show.clock.until(3000)
             await show.control({"calls": 9})
@@ -65,14 +68,19 @@ class Calls(unittest.IsolatedAsyncioTestCase):
                 while (3540, 2, "start") not in show.events:
                     await asyncio.sleep(0)
             await show.control({"reset": 2})
+            self.assertEqual([kind for *_, kind in heard(show)], ["start", "stop"])
             await show.clock.until(6000)
             await show.control({"calls": 4})
 
         show = await play(4, during=disturb)
         self.assertEqual(of(show, 0, 1, 3), expected)
         self.assertEqual([c.resets for c in show.calls.values()], [0, 0, 1, 0])
-        self.assertIn((3540, 2, "start"), show.events)
-        self.assertNotIn((4340, 2, "stop"), show.events)
+        # The reset noted the stop, at the time of the clock. The call forgot the
+        # phrase that it was in, so it starts again with the next one.
+        first, _, following = heard(show)[:3]
+        self.assertEqual(first, (3540, 2, "start"))
+        self.assertEqual(following[2], "start")
+        self.assertGreater(following[0], 6000)
         self.assertEqual(show.pool.stats().active_streams, 4)
         await show.stop()
 
