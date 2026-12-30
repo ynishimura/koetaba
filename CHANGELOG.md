@@ -129,6 +129,10 @@ First release on PyPI and crates.io. This is an alpha with two known gaps.
 - Those one-hour trials ran on earlier code and have not been repeated on this
   version. Measure your own load before relying on a call count.
 
+[Trials of this version](docs/benchmarks.md#version-010) followed after the
+release. The first reply took 3.1 ms at p99 with 256 calls. One minute with 128
+calls missed the target.
+
 What it contains:
 
 - Prepare an optional [FP32 matrix model](docs/models.md#optional-matrix-model)
