@@ -656,7 +656,7 @@ class Command(unittest.IsolatedAsyncioTestCase):
                 crashed.kill()
                 await crashed.wait()
                 self.assertTrue(path.exists())
-                with self.assertRaises(StreamClosed):
+                with self.assertRaisesRegex(StreamClosed, "lost the connection"):
                     await stream.score(LOUD)
                 with self.assertRaises(PoolClosed):
                     await RemotePool(path).stream().score(LOUD)

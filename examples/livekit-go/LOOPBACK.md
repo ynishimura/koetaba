@@ -59,6 +59,9 @@ extension before rebuilding it.
    A new `koetaba serve` process then opens the same socket path. Two fresh
    jobs must detect speech. Healthy runs use the SDK's normal process
    start method. The outage and rollback use `spawn`.
+7. [The network check](../livekit-agents/check_network.py) impairs the media
+   of one of two agents that share a VAD worker, then kills that worker three
+   times. It takes about six minutes. See [below](#agents-that-share-a-worker).
 
 The expected removal prints a disconnect reason. The Go SDK mode stops
 after step 4 and the network impairment below. These are functional
@@ -118,3 +121,33 @@ On a busy machine the synthetic publisher sometimes connects but never
 sends media. The check then stops with a timeout. Run it again.
 
 To run the subscriber under Go's race detector, set `GOFLAGS=-race`.
+
+### Agents that share a worker
+
+Step 7 repeats the impairments for Python. Two callers speak in separate
+rooms. Each has an `AgentSession` in a process of its own, and both agents use
+one `koetaba serve` process. Two more agents hear the same callers with a local
+detector, for comparison. Only the first agent's media is impaired. The check
+sends it through a relay by hiding the host's addresses from the server, which
+would otherwise answer it directly.
+
+- The second agent has the same utterances as its reference throughout, and
+  never those of the first caller.
+- After an outage starts during speech, the utterance ends within 2 s. No
+  speech starts until media returns. After that, the first agent matches its
+  reference again.
+- When the worker is killed during speech, both agents get one `StreamClosed`
+  in `on_error` and end their calls. A new worker on the same socket then serves
+  new agents, which match their references. The references hear nothing of it.
+
+Three runs on an Apple M2 Max on 30 December 2026 gave these ranges for the
+first agent:
+
+| Impairment | Result |
+| --- | --- |
+| 71 of 750 packets lost | It heard speech for 100 to 101% of the time that its reference did |
+| Up to 40 ms of jitter | 99 to 101% of the reference's time |
+| 2 s without media | Speech ended after 0.9 s. New speech was heard 0.15 s after media returned. LiveKit reported no reconnect. |
+| 20 s without media | Ended after 0.9 s, heard again after 0.30 to 0.35 s. The room reconnected. |
+| 45 s without media | Ended after 0.85 to 0.9 s, heard again after 1.62 to 1.64 s. The room reconnected. |
+| Worker killed, six times in two of the runs | Both agents got their error after 1.02 to 1.07 s |

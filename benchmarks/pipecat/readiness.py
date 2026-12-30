@@ -15,6 +15,7 @@ import subprocess
 import tomllib
 from functools import partial
 from pathlib import Path
+from statistics import median
 
 from capacity import evaluate, fingerprint
 from quality import ROOT, check_load
@@ -34,6 +35,26 @@ PLATFORMS = [
     ),
     *(f"sdk ({system})" for system in ("macos-15", "ubuntu-24.04", "ubuntu-24.04-arm")),
 ]
+
+# The replay of LiveKit jobs that #16 asks for. D is LiveKit's bundled detector,
+# S and C the shared worker with its and the plugin's policy, A LiveKit's plugin
+# and B a local pool. One loop has 130 windows of 32 ms for each job.
+JOBS = {1, 2, 4, 8, 16, 32, 64}
+ROUNDS, WINDOWS = 6, 120 * 1000 // 32
+PAIRS = {
+    "shared_vs_builtin": ("D", "S"),
+    "shared_vs_plugin": ("A", "C"),
+    "shared_vs_local": ("B", "C"),
+}
+OUTAGES = {"outage 2", "outage 20", "outage 45"}
+NETWORKS = {
+    "go": {f"loss {n}" for n in (0.01, 0.03, 0.1)}
+    | {f"jitter {n}" for n in (0.01, 0.02, 0.04)}
+    | OUTAGES,
+    "python": {"loss 0.1", "jitter 0.04"}
+    | OUTAGES
+    | {f"worker_loss {cycle}" for cycle in (1, 2, 3)},
+}
 
 
 class Stale(Exception):
@@ -119,7 +140,98 @@ def control(path, sources, commit):
     return whole, detail
 
 
-# Name, issues, file and judge. Nothing judges the LiveKit evidence yet.
+def replayed(names):
+    """The sources behind the installed files that a trial recorded."""
+    folders = ROOT / "bindings/python/python", ROOT / "examples/livekit-agents/src"
+    return {
+        name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for name in names
+        for path in (folder / name for folder in folders)
+        if path.exists()
+    }
+
+
+def jobs(path, sources, commit):
+    """A shared worker may lose. Report that, and require the whole comparison."""
+    result = json.loads(path.read_text())
+    plan, code = result["plan"], result["environment"]["code"]
+    current(plan["fingerprint"], sources)
+    current(code, replayed(code))
+    if plan["rate"] != 16000 or plan["preload"] != "unset":
+        raise ValueError("not 16 kHz input with LiveKit's own preload setting")
+    rounds, changed, detail = {}, [], {name: {} for name in PAIRS}
+    for item in result["rounds"]:
+        rounds.setdefault(item["calls"], []).append(item)
+    short = sorted(
+        calls
+        for calls in JOBS
+        if len(rounds.get(calls, [])) < ROUNDS
+        or any(
+            item["rows"][arm]["windows"] < calls * WINDOWS
+            for item in rounds[calls]
+            for arm in "DSABC"
+        )
+    )
+    for name, (_, shared) in PAIRS.items():
+        for calls, items in sorted(rounds.items()):
+            pairs = [item["comparisons"][name] for item in items]
+            if any(
+                pair[key]
+                for pair in pairs
+                for key in (
+                    "flag_errors",
+                    "jobs_with_shifted_events",
+                    "jobs_with_duration_changes",
+                )
+            ):
+                changed.append(f"{name} at {calls}")
+            detail[name][calls] = {
+                "rounds within 20 ms": f"{sum(p['eligible'] for p in pairs)}/{len(pairs)}",
+                **{
+                    f"{label} saved, %": [
+                        round(pick(pair[key] for pair in pairs), 1)
+                        for pick in (min, median, max)
+                    ]
+                    for label, key in (
+                        ("CPU time", "cpu_saved_pct"),
+                        ("memory", "pss_saved_pct"),
+                    )
+                },
+                "p99_ms": max(
+                    item["rows"][shared]["events_ms"]["p99"] for item in items
+                ),
+            }
+    return not short and not changed, {
+        "too short": short,
+        "other speech decisions": changed,
+        "min, median and max of the rounds": detail,
+    }
+
+
+def media(path, sources, commit):
+    result = json.loads(path.read_text())
+    current(result["commit"], commit)
+    absent, stuck = [], []
+    for side, expected in NETWORKS.items():
+        seen = {
+            f"{kind} {row[kind]}": row
+            for row in result[side]
+            for kind in ("loss", "jitter", "outage", "worker_loss")
+            if kind in row
+        }
+        absent += [f"{side} {name}" for name in sorted(expected - seen.keys())]
+        stuck += [
+            f"{side} {name}"
+            for name, row in seen.items()
+            if name in OUTAGES and row["ended_after"] > 2
+        ]
+    return not absent and not stuck, {
+        "not run": absent,
+        "speech stayed active": stuck,
+    }
+
+
+# Name, issues, file and judge.
 BEFORE = [
     ("Checks, packages and advisories", "#14 #27", "quality.json", quality),
     ("Every release platform", "#26 #27", "github.json", platforms),
@@ -127,8 +239,8 @@ BEFORE = [
     ("256 calls for one hour", "#17 #18", "256.jsonl", partial(load, 256)),
     ("Stock Pipecat with 128 calls", "#18", "stock-128.jsonl", control),
     ("Recovery of the shared worker", "#20", "recovery.json", recovery),
-    ("LiveKit jobs with a shared worker", "#12 #16", "livekit-jobs.json", None),
-    ("LiveKit media recovery", "#21", "livekit-media.json", None),
+    ("LiveKit jobs with a shared worker", "#12 #16", "livekit-jobs.json", jobs),
+    ("LiveKit network and worker recovery", "#20 #21", "livekit-media.json", media),
 ]
 
 
@@ -152,8 +264,6 @@ def judge(checks, directory, sources, commit):
         else:
             row["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
             try:
-                if check is None:
-                    raise ValueError("nothing checks this file yet")
                 passed, detail = check(path, sources, commit)
                 row |= {"result": "pass" if passed else "fail", "detail": detail}
             except Stale as stale:

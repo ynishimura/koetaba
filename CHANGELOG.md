@@ -70,6 +70,10 @@ when changing its dependency range.
 - Say [what a shared worker counts](docs/metrics.md#shared-worker) and
   [what exporting it costs](examples/observability/README.md#shared-worker-of-livekit-agents-jobs),
   and replay outages against the example Prometheus alerts.
+- `StreamClosed` on a remote stream now says when the shared worker was lost,
+  also when no window was waiting at that moment.
+- Check two LiveKit Agents jobs that share a worker [through packet loss, jitter,
+  outages and a killed worker](examples/livekit-go/LOOPBACK.md#agents-that-share-a-worker).
 - Add an example that [recovers from a failed worker](examples/recovery/README.md)
   and uses stock Silero in the meantime. Experimental.
 - Add [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,

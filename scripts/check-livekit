@@ -6,11 +6,12 @@ if [ "$#" -eq 3 ] && [ "$1" = --go-sdk ]; then
     sdk=$(cd "$2" && pwd)
     shift 2
 fi
-if [ "$#" -ne 1 ] || [ ! -f "$1" ] || [ ! -x "$1" ]; then
-    echo "Usage: $0 [--go-sdk /path/to/koetaba-go] /path/to/livekit-server" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ ! -f "$1" ] || [ ! -x "$1" ]; then
+    echo "Usage: $0 [--go-sdk /path/to/koetaba-go] /path/to/livekit-server [evidence.json]" >&2
     exit 2
 fi
 case "$1" in /*) server=$1 ;; *) server=$PWD/$1 ;; esac
+case "${2-}" in /* | "") evidence=${2-} ;; *) evidence=$PWD/$2 ;; esac
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -68,7 +69,8 @@ uv run --locked --project examples/livekit-agents python examples/livekit-go/che
     --server "$server" --subscriber "$tmp/subscriber" --loss-subscriber "$tmp/drop-test" \
     --speech-pcm "$tmp/speech.raw"
 uv run --locked --project examples/livekit-agents python examples/livekit-go/check_media.py \
-    --server "$server" --subscriber "$tmp/subscriber" --speech-pcm "$tmp/speech.raw"
+    --server "$server" --subscriber "$tmp/subscriber" --speech-pcm "$tmp/speech.raw" \
+    --output "$tmp/go.json"
 [ -z "$sdk" ] || exit 0
 PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
     uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_room.py \
@@ -76,3 +78,12 @@ PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
 PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
     uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_worker.py \
     "$server" "$tmp/speech.raw"
+PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
+    uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_network.py \
+    "$server" "$tmp/speech.raw" --output "$tmp/python.json"
+# Written last, so the file exists only when every check above passed.
+if [ -n "$evidence" ]; then
+    printf '{"commit": "%s", "go": %s, "python": %s}\n' \
+        "$(git describe --always --abbrev=40 --dirty --exclude='*')" \
+        "$(cat "$tmp/go.json")" "$(cat "$tmp/python.json")" > "$evidence"
+fi
