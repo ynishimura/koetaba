@@ -157,3 +157,10 @@ first agent:
 | 20 s without media | Ended after 0.9 s, heard again after 0.30 to 0.35 s. The room reconnected. |
 | 45 s without media | Ended after 0.85 to 0.9 s, heard again after 1.62 to 1.64 s. The room reconnected. |
 | Worker killed, six times in two of the runs | Both agents got their error after 1.02 to 1.07 s |
+
+LiveKit's plugin was added as a control on 31 December 2026. In two runs on the same
+Mac and one on a hosted Linux x86_64 machine, the network and not the shared worker
+set these numbers. With lost or late packets both agents heard 98 to 101% of the
+reference's speech, at most 1 point apart. In the outages they ended speech within
+0.06 s of each other, and heard new speech within 0.05 s of each other. This is one
+generated voice, and no measurement of accuracy.
