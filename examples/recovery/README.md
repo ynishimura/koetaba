@@ -3,7 +3,9 @@
 One [shared worker](../../docs/shared-worker.md) serves many calls, so its
 failure reaches all of them. The two files here limit what a caller notices.
 They need Linux or macOS and `koetaba[pipecat]` 0.1.1, and are tested with
-Pipecat 1.19. Experimental. Copy both files into your application.
+Pipecat 1.19. Experimental. Copy both files into your application. For
+LiveKit Agents use `supervise.py` with
+[`fallback=True`](../livekit-agents/README.md#when-the-worker-fails) of the plugin.
 
 | File | Runs | What it does |
 | --- | --- | --- |

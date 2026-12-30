@@ -324,6 +324,46 @@ class Settings(unittest.IsolatedAsyncioTestCase):
         )
 
     @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
+    async def test_lost_pair_replays_context_and_emits_each_window_once(self):
+        from unittest.mock import AsyncMock, patch
+
+        from livekit.plugins.koetaba import vad as plugin
+
+        scorer = AsyncMock()
+        lost = StreamClosed("second reply lost")
+        scorer.score_pair.side_effect = [(0.0, 0.0), lost]
+        windows = [bytes([i]) * 1024 for i in range(6)]
+        with (
+            patch("koetaba.shared.RemotePool") as pool,
+            patch.object(plugin._InlineStream, "score", return_value=0.0) as local,
+        ):
+            pool.return_value.stream.return_value = scorer
+            detector = KoetabaVAD.shared(
+                "unused",
+                policy="builtin",
+                paired=True,
+                fallback=True,
+                on_error=self.fail,
+            )
+            for count in (6, 2):
+                async with aclosing(detector.stream()) as stream:
+                    audio = b"".join(windows[:count])
+                    stream.push_frame(rtc.AudioFrame(audio, 16000, 1, count * 512))
+                    stream.end_input()
+                    events = [event async for event in stream]
+                self.assertEqual(
+                    [e.samples_index for e in events],
+                    list(range(512, count * 512 + 1, 512)),
+                )
+            self.assertIs(detector.fallback_reason, lost)
+            pool.return_value.stream.assert_called_once()
+            self.assertEqual(scorer.score_pair.await_count, 2)
+            scorer.aclose.assert_awaited_once()
+            self.assertEqual(
+                [args.args[0] for args in local.await_args_list], windows + windows[:2]
+            )
+
+    @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
     async def test_shared_builtin_flush_matches_sdk_during_speech(self):
         from livekit.agents import inference
         from livekit.plugins.koetaba.worker import LoopSileroWorker

@@ -76,6 +76,7 @@ assert __version__ == koetaba._native.__version__'
             "$python" "$here/test_compare_jobs.py"
             "$python" "$here/test_replay.py"
             "$python" "$here/check_shared.py" "$client"
+            "$python" "$here/check_fallback.py"
         fi
     )
 done

@@ -173,6 +173,11 @@ the client discards the entire reply and the stream closes. An older
 worker rejects the [version 2 handshake](../../docs/shared-worker.md#two-ready-windows-on-a-livekit-sdk-worker).
 Leave pairing off for the ONNX worker.
 
+With [fallback enabled](README.md), a failed pair moves the call to
+the job's bundled model. The job restores up to 31 previous windows,
+scores both unpublished windows locally in order and stays local for
+the rest of the call.
+
 ## Keep the selector on one Linux CPU
 
 By default the scheduler can move the worker between CPUs. To measure

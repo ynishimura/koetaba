@@ -57,7 +57,8 @@ NETWORKS = {
     | OUTAGES,
     "python": {"loss 0.1", "jitter 0.04"}
     | OUTAGES
-    | {f"worker_loss {cycle}" for cycle in (1, 2, 3)},
+    | {f"worker_loss {cycle}" for cycle in (1, 2, 3)}
+    | {f"worker_loss_with_fallback {cycle}" for cycle in (1, 2, 3)},
 }
 
 
@@ -250,11 +251,11 @@ def media(path, sources, commit):
     current(result["commit"], commit)
     absent, stuck = [], []
     for side, expected in NETWORKS.items():
+        kinds = {name.split()[0] for name in expected}
         seen = {
             f"{kind} {row[kind]}": row
             for row in result[side]
-            for kind in ("loss", "jitter", "outage", "worker_loss")
-            if kind in row
+            for kind in kinds & row.keys()
         }
         absent += [f"{side} {name}" for name in sorted(expected - seen.keys())]
         stuck += [
