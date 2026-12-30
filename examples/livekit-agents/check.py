@@ -90,6 +90,32 @@ class Silence:
 
 
 class Settings(unittest.IsolatedAsyncioTestCase):
+    def test_silence_wraps_without_reallocating_and_preserves_all_onsets(self):
+        from livekit.plugins.koetaba.vad import _BuiltinHistory
+
+        # 16,000 prefix bytes and 1,024-byte steps realign every 125 windows.
+        # Keep a view exported so resizing the silence buffer would fail.
+        for length in range(125):
+            history = _BuiltinHistory()
+            audio = bytearray()
+            for i in range(16):
+                pcm = bytes([i]) * 1024
+                history.silence(pcm)
+                audio.extend(pcm)
+            with memoryview(history._pcm):
+                for i in range(length):
+                    pcm = bytearray([16 + i]) * 1024
+                    audio.extend(pcm)
+                    if i % 2:
+                        pcm = memoryview(pcm).cast("h")
+                    history.silence(pcm)
+            history.append(b"a" * 1024)
+            history.append(b"b" * 1024)
+            (start,) = history.frames(finished=False)
+            self.assertEqual(
+                bytes(start.data), audio[-16000:] + b"a" * 1024 + b"b" * 1024
+            )
+
     def test_repeated_turns_reserve_only_after_onset_and_trim_shorter_audio(self):
         from livekit.plugins.koetaba.vad import _BuiltinHistory
 
@@ -97,18 +123,20 @@ class Settings(unittest.IsolatedAsyncioTestCase):
         held = []
         for i, count in enumerate((80, 80, 15, 180, 60)):
             for _ in range(25):
-                history.append(bytes(1024))
-                history.keep_prefix()
+                history.silence(bytes(1024))
             prefix = bytes(16000)
             self.assertEqual(len(history._pcm), len(prefix))
             window = bytes([i + 1]) * 1024
             history.append(window)
+            onset = history._pcm
             (start,) = history.frames(finished=False)
             # The fourth turn is too long to size the fifth turn.
             if i in (0, 4):
                 self.assertEqual(len(history._pcm), len(prefix) + len(window))
             else:
                 self.assertEqual(len(history._pcm), len(held[-1][1]))
+                self.assertIs(start.data.obj, onset)
+                self.assertTrue(start.data.readonly)
             reserved = history._pcm
             for _ in range(count - 1):
                 history.append(memoryview(window).cast("h"))
@@ -200,6 +228,102 @@ class Settings(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(frame.data.readonly for frame in ends))
 
     @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
+    async def test_room_packets_preserve_every_window_and_drop_partial_tail(self):
+        from unittest.mock import patch
+
+        detector = KoetabaVAD.shared("unused", policy="builtin", on_error=self.fail)
+        scored = []
+
+        async def score(_, pcm):
+            scored.append(pcm)
+            return 0.0
+
+        # Sixteen 50 ms packets give exactly 25 windows. Add a packet before
+        # flush, then cross several boundaries in a single oversized packet.
+        audio = b"".join(i.to_bytes(2, "little") for i in range(25600))
+        with patch("koetaba.shared.RemoteStream.score", score):
+            async with aclosing(detector.stream()) as stream:
+                for start in range(0, 17 * 1600, 1600):
+                    packet = bytearray(audio[start : start + 1600])
+                    stream.push_frame(rtc.AudioFrame(packet, 16000, 1, 800))
+                    packet[:] = bytes(len(packet))
+                stream.flush()
+                stream.push_frame(rtc.AudioFrame(audio, 16000, 1, len(audio) // 2))
+                stream.end_input()
+                events = [e async for e in stream if e.type == Event.INFERENCE_DONE]
+        self.assertEqual(b"".join(scored), audio[: 26 * 1024] + audio)
+        for pcm, event in zip(scored, events, strict=True):
+            self.assertIs(event.frames[0].data.obj, pcm)
+
+    @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
+    async def test_shared_stream_drains_after_reader_cancellation_and_input_close(self):
+        from unittest.mock import AsyncMock, patch
+
+        detector = KoetabaVAD.shared("unused", policy="builtin", on_error=self.fail)
+        scorer = AsyncMock()
+        scorer.score.return_value = 0.0
+        with patch.object(detector._pool, "stream", return_value=scorer):
+            async with aclosing(detector.stream()) as stream:
+                cancelled = asyncio.create_task(anext(stream))
+                waiting = asyncio.create_task(anext(stream))
+                await asyncio.sleep(0)
+                cancelled.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await cancelled
+                stream.push_frame(rtc.AudioFrame.create(16000, 1, 1536))
+                stream.end_input()
+                first = await asyncio.wait_for(waiting, 2)
+                rest = [event async for event in stream]
+                self.assertEqual(
+                    [e.samples_index for e in [first, *rest]], [512, 1024, 1536]
+                )
+                with self.assertRaises(RuntimeError):
+                    stream.push_frame(rtc.AudioFrame.create(16000, 1, 512))
+        scorer.aclose.assert_awaited_once()
+
+    @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
+    async def test_paired_room_windows_never_wait_for_the_next_packet(self):
+        from unittest.mock import AsyncMock, patch
+
+        with self.assertRaisesRegex(ValueError, "builtin"):
+            KoetabaVAD.shared("unused", paired=True, on_error=self.fail)
+
+        scorer = AsyncMock()
+        scorer.score.return_value = 0.0
+        scorer.score_pair.return_value = (0.0, 0.0)
+        with (
+            patch("koetaba.shared.RemotePool") as pool,
+            patch("livekit.plugins.koetaba.vad.time") as clock,
+        ):
+            clock.perf_counter.side_effect = range(100)
+            pool.return_value.stream.return_value = scorer
+            KoetabaVAD.shared("unused", policy="builtin", on_error=self.fail)
+            pool.assert_called_once_with("unused", timeout=5.0)
+            pool.reset_mock()
+            detector = KoetabaVAD.shared(
+                "unused", policy="builtin", paired=True, on_error=self.fail
+            )
+            pool.assert_called_once_with("unused", timeout=5.0, paired=True)
+            async with aclosing(detector.stream()) as stream:
+                for i in range(16):
+                    packet = bytearray([i]) * 1600
+                    stream.push_frame(rtc.AudioFrame(packet, 16000, 1, 800))
+                    packet[:] = bytes(len(packet))
+                    if not i:
+                        first = await asyncio.wait_for(anext(stream), 2)
+                stream.end_input()
+                events = [first] + [e async for e in stream]
+        self.assertEqual(scorer.score_pair.await_count, 9)
+        self.assertEqual(scorer.score.await_count, 7)
+        self.assertEqual(len(events), 25)
+        self.assertEqual(sum(e.inference_duration for e in events), 16)
+        self.assertEqual(sum(e.inference_duration == 0.5 for e in events), 18)
+        self.assertEqual(
+            b"".join(e.frames[0].data for e in events),
+            b"".join(bytes([i]) * 1600 for i in range(16)),
+        )
+
+    @unittest.skipUnless(find_spec("koetaba.shared"), "needs the shared client")
     async def test_shared_builtin_flush_matches_sdk_during_speech(self):
         from livekit.agents import inference
         from livekit.plugins.koetaba.worker import LoopSileroWorker
@@ -210,7 +334,7 @@ class Settings(unittest.IsolatedAsyncioTestCase):
             for i in range(0, len(pcm) - 1023, 1024)
         ]
 
-        async def collect(detector, cut=None):
+        async def collect(detector, cut=None, *, burst=False):
             async with aclosing(detector.stream()) as stream:
                 if cut is not None:
                     for frame in windows[:cut]:
@@ -218,8 +342,11 @@ class Settings(unittest.IsolatedAsyncioTestCase):
                     stream.push_frame(rtc.AudioFrame.create(16000, 1, 120))
                     stream.flush()
                     stream.flush()
-                for frame in windows:
-                    stream.push_frame(frame)
+                if burst:
+                    stream.push_frame(rtc.AudioFrame(pcm, 16000, 1, len(pcm) // 2))
+                else:
+                    for frame in windows:
+                        stream.push_frame(frame)
                 stream.end_input()
                 return [
                     (
@@ -227,6 +354,10 @@ class Settings(unittest.IsolatedAsyncioTestCase):
                         e.samples_index,
                         e.speaking,
                         e.probability,
+                        round(e.speech_duration, 6),
+                        round(e.silence_duration, 6),
+                        round(e.raw_accumulated_speech, 6),
+                        round(e.raw_accumulated_silence, 6),
                         b"".join(bytes(f.data) for f in e.frames),
                     )
                     async for e in stream
@@ -241,10 +372,15 @@ class Settings(unittest.IsolatedAsyncioTestCase):
             path = Path(tmp) / "vad.sock"
             async with aclosing(LoopSileroWorker(path)) as worker:
                 await worker.start()
-                detector = KoetabaVAD.shared(path, policy="builtin", on_error=self.fail)
-                self.assertTrue(await collect(detector, cut) == expected)
-                self.assertEqual(worker.stats()["connections"], 1)
-                self.assertEqual(worker.stats()["resets"], 1)
+                for count, paired in enumerate((False, True), 1):
+                    detector = KoetabaVAD.shared(
+                        path, policy="builtin", paired=paired, on_error=self.fail
+                    )
+                    self.assertTrue(
+                        await collect(detector, cut, burst=paired) == expected
+                    )
+                    self.assertEqual(worker.stats()["connections"], count)
+                    self.assertEqual(worker.stats()["resets"], count)
 
     async def test_inline_keeps_bundled_speech_padding_and_audio(self):
         from livekit.agents import inference
