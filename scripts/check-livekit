@@ -79,7 +79,8 @@ PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
     uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_worker.py \
     "$server" "$tmp/speech.raw"
 PYTHONPATH="$PWD/examples/livekit-go:$PWD/bindings/python/python" \
-    uv run --locked --project examples/livekit-agents python examples/livekit-agents/check_network.py \
+    uv run --locked --project examples/livekit-agents --extra silero \
+    python examples/livekit-agents/check_network.py \
     "$server" "$tmp/speech.raw" --output "$tmp/python.json"
 # Written last, so the file exists only when every check above passed.
 if [ -n "$evidence" ]; then

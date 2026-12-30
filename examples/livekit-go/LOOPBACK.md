@@ -130,7 +130,9 @@ rooms. Each has an `AgentSession` in a process of its own, and both agents use
 one `koetaba serve` process. Two more agents hear the same callers with a local
 detector, for comparison. Only the first agent's media is impaired. The check
 sends it through a relay by hiding the host's addresses from the server, which
-would otherwise answer it directly.
+would otherwise answer it directly. One more agent, with LiveKit's Silero plugin,
+hears the first caller through a second relay, which loses and delays the same
+packets at the same time.
 
 - The second agent has the same utterances as its reference throughout, and
   never those of the first caller.
