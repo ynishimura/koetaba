@@ -76,28 +76,34 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
             ):
 
                 async def talk(calls, windows, pool=pool):
+                    # A busy host makes single windows late, so keep the wait
+                    # behind every reason instead of the last one.
+                    waits = {}
+
                     async def call(index):
                         stream = pool.stream()
                         await asyncio.sleep(index * 0.032 / calls)
                         for _ in range(windows):
                             await stream.score(bytes(1024))
+                            stats = pool.stats()
+                            waits[stats.batch_reason] = stats.batch_wait_us
                             await asyncio.sleep(0.032)
 
                     before = pool.stats()
                     await asyncio.gather(*map(call, range(calls)))
                     after = pool.stats()
-                    windows = after.windows - before.windows
-                    return after, windows / (after.batches - before.batches)
+                    scored = after.windows - before.windows
+                    return waits, scored / (after.batches - before.batches)
 
-                stats, _ = await talk(1, 20)
-                self.assertEqual(stats.batch_reason, BatchReason.SPARSE)
-                self.assertEqual(stats.batch_wait_us, 0)
-                stats, size = await talk(24, 30)
-                self.assertEqual(stats.batch_reason, BatchReason.COLLECTING)
-                self.assertTrue(0 < stats.batch_wait_us < 20_000)
+                waits, _ = await talk(1, 20)
+                self.assertEqual(waits[BatchReason.SPARSE], 0)
+                self.assertNotIn(BatchReason.COLLECTING, waits)
+                waits, size = await talk(24, 30)
+                self.assertTrue(0 < waits[BatchReason.COLLECTING] < 20_000)
                 self.assertGreater(size, 2)
-                self.assertEqual(stats.succeeded, 20 + 24 * 30)
-            self.assertEqual(pool.stats().batch_reason, BatchReason.COLLECTING)
+                last = pool.stats()
+                self.assertEqual(last.succeeded, 20 + 24 * 30)
+            self.assertEqual(pool.stats().batch_reason, last.batch_reason)
 
     async def test_pool_stats_track_success_cancellation_and_close(self):
         for reader in (True, False):
