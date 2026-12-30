@@ -12,6 +12,33 @@ After the [Linux setup](#run-it), keep the VM and Python environment running.
 Reinstall the adapter after editing it. Rebuild the base wheel too if its
 sources changed. The driver imports the installed packages in each child.
 
+For a first pass without a server, run the unpaced comparison on Linux
+with uvloop and one available CPU per call. Use the same installed wheels
+and dependencies as for the room trial.
+
+```sh
+LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE=0 "$py" examples/livekit-agents/linux_burst.py \
+  --calls 8 --rounds 2 --output "$work/burst.json"
+```
+
+This reuses one process per call, resets every stream and reverses the
+order in the second round. It compares LiveKit's built-in detector (D)
+with one (T) and, by default, two (M) worker threads. Add
+`--worker-threads 4` to try four threads in M. Add `--inline` to
+include Koetaba running in the job (I). Use `--calls 1` for D and T.
+The driver saves one practice pass per detector under `warmup`, separate
+from the measured rounds in `runs`. Each process sends 16 warm-up
+packets and then 416 packets of 50 ms, waiting for each packet's
+events before sending the next one. Each
+call must produce 650 timed windows. The driver checks each call's
+event types, positions, speaking flags, probabilities, duration fields
+rounded to six decimals and event audio against its first D run.
+Timing and CPU exclude warm-up, hashing and shutdown.
+
+This deliberately creates a backlog at the shared worker. Its p99
+measures the time from handing over a packet to reading the event.
+Use the WebRTC trial below for room latency, memory and job turnover.
+
 ```sh
 uv pip install --python "$py" --reinstall --no-deps ./examples/livekit-agents
 rooms=examples/livekit-agents/linux_rooms.py
@@ -195,6 +222,134 @@ and other descendants. Both are parts of `usage.agents_cpu_s`. Add
 only `usage.worker_cpu_s` for an external ONNX worker when computing
 the total. The model timer covers warm-up and drain as well, so its
 interval differs from the process CPU counters.
+
+### Compare one and two worker threads
+
+Use M to split the same calls across threads in AgentServer. With
+the default of two, even slots connect to the first socket and odd
+slots to the second. A replacement job opens a new connection on the
+same socket, with fresh model state. Each thread serves its requests in order without
+waiting to fill a batch.
+
+```sh
+LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE=0 "$py" "$rooms" --server "$server" \
+  --quick --arms D T M --cpus 8 --calls 8 --job-cpus 1 --job-uvloop \
+  --worker-cpu 0 --rounds 2 --output "$work/threads.json"
+```
+
+The worker threads share the eight agent CPUs with the jobs. With
+`--worker-cpu 0`, T uses the first CPU and M starts on the first CPU
+and uses consecutive CPUs in the allowed set. Omit the flag to let
+the scheduler place them. Use `--worker-threads N` with M to choose
+from two threads up to the smaller of the call count and agent CPU
+count. Slot `i` goes to thread `i % N`. Check `plan.worker_cpus` against
+the observed masks in `worker.threads`. The totals include all threads.
+See [how to route jobs](SHARED_SDK.md#split-the-calls-across-threads).
+The SDK worker still defaults to one separate process.
+
+### Four and eight threads in eight rooms
+
+The [four-thread screen](results/linux-rooms-threads4-screen.json) used
+`--quick --arms M D I --worker-threads 4 --rounds 2`. The
+[eight-thread screen](results/linux-rooms-threads8-screen.json) used
+`--quick --arms D M --worker-threads 8 --rounds 2`. Both used the same
+eight agent CPUs and two load CPUs on Linux arm64, LiveKit Agents 1.9.7,
+one CPU per job, uvloop, preload off and `--worker-cpu 0`. Each job
+in the second screen shared a CPU with its parent-side listener. Both
+screens used the working Python sources with an existing native extension.
+
+Each cell lists D first, followed by the named detector in the same
+round. The inline detector (I) runs the SDK model inside each job
+without a worker or socket.
+
+| Detector | Order | CPU seconds | Peak PSS MiB | Event p99 ms |
+| --- | --- | ---: | ---: | ---: |
+| M, 4 threads | M D I | 4.61 / 4.93 | 604.54 / 592.89 | 1.972 / 2.021 |
+| M, 4 threads | I D M | 4.37 / 4.41 | 607.32 / 593.06 | 1.894 / 2.002 |
+| I, inline | M D I | 4.61 / 4.23 | 604.54 / 605.08 | 1.972 / 1.351 |
+| I, inline | I D M | 4.37 / 4.07 | 607.32 / 604.55 | 1.894 / 1.465 |
+| M, 8 threads | D M | 4.64 / 4.58 | 608.87 / 592.79 | 1.850 / 1.680 |
+| M, 8 threads | M D | 4.83 / 4.95 | 604.27 / 591.98 | 2.030 / 1.728 |
+
+Each run scored 24 utterances with no misses, splits or events over
+20 ms. With eight threads the median paired change was −12.0% in p99
+and −2.3% in peak PSS. CPU changes ranged from −1.3% to +2.5%.
+Inline used less CPU in both rounds and had lower p99, with mixed PSS.
+These 12.48-second runs held all eight jobs open.
+
+### Eight threads with job turnover
+
+We repeated the [eight-thread comparison](results/linux-rooms-threads8.json)
+with a new job in each room slot once a minute. The VM, CPU placement and
+model settings matched the short runs. Both detectors used the same SDK
+Silero model. The shared parent also handled the socket traffic.
+
+```sh
+LIVEKIT_AGENTS_PRELOAD_LOCAL_INFERENCE=0 "$py" "$rooms" --server "$server" \
+  --arms D M --cpus 8 --calls 8 --job-cpus 1 --job-uvloop --worker-cpu 0 \
+  --worker-threads 8 --seconds 60 --rounds 3 --output "$work/turnover-eight.json"
+"$py" "$rooms" --summarize "$work/turnover-eight.json"
+```
+
+| Order | CPU seconds D / M | Peak PSS MiB D / M | Event p95 ms D / M | Event p99 ms D / M | Events over 20 ms D / M |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| D M | 24.23 / 22.45 | 606.33 / 595.07 | 1.221 / 1.029 | 1.936 / 1.682 | 0 / 0 |
+| M D | 25.45 / 23.29 | 603.74 / 593.48 | 1.315 / 1.064 | 2.076 / 1.827 | 0 / 0 |
+| D M | 25.21 / 25.00 | 604.22 / 594.53 | 1.276 / 1.140 | 1.920 / 2.036 | 0 / 0 |
+
+Both detectors matched all 384 scored utterances. D emitted 44,748
+events and M emitted 44,759 during measurement. M used less CPU time
+and peak PSS in all three pairs. The median paired changes were −7.35%
+in CPU time, −1.70% in peak PSS and −11.99% in event p99. The CPU and
+p99 ranges overlap. In the last pair p99 rose by 6.04%, and the median
+paired changes in event p99.9 and speech start p99 were +8.62% and
++3.43%. Three pairs on a shared host leave the tail improvement uncertain.
+
+Under continuous unpaced input the same eight threads used more CPU.
+In [four rounds](results/linux-burst-threads8.json) with eight jobs, the
+median paired CPU change was +106%. All 5,200 windows per run matched
+the control's event and audio hashes. Use the room trial to choose
+placement for live calls and check backlog separately.
+
+### Two threads in eight rooms
+
+In the [12.48-second runs](results/linux-rooms-threads-screen.json) with D, T and M,
+both threads handled four calls each. The Linux arm64 VM had eight agent
+CPUs and two CPUs for the callers and LiveKit Server. We used LiveKit
+Agents 1.9.7, Python 3.13.18 and the Python sources under test over
+the existing native wheel. These runs used a shared Apple M2 Max host.
+
+| Order | CPU seconds D / T / M | Peak PSS MiB D / T / M | Event p99 ms D / T / M |
+| --- | ---: | ---: | ---: |
+| D, T, M | 4.53 / 4.59 / 4.50 | 607.70 / 592.79 / 591.47 | 2.040 / 2.327 / 2.454 |
+| M, T, D | 4.96 / 4.59 / 4.44 | 604.95 / 591.84 / 591.84 | 1.986 / 2.110 / 1.856 |
+
+M used 0.7% and 10.5% less CPU time than D. Its peak PSS fell by 2.7%
+and 2.2%. Event p99 rose by 20.3% in the first round and fell by 6.5%
+in the second. No detector missed or split any of its 48 scored
+utterances or delivered an event over 20 ms. The first CPU difference
+was only 0.03 seconds. Check turnover before choosing a deployment.
+
+For [two rounds with turnover](results/linux-rooms-threads.json) we used
+`--arms M D T --rounds 2 --seconds 60` without `--quick` and kept the
+same CPU and job settings. This put D between the two candidates in
+both rounds. Every call slot changed jobs once. Each thread of M served
+eight connections and had no active streams left after drain.
+
+| Order | CPU seconds D / T / M | Peak PSS MiB D / T / M | Event p99 ms D / T / M |
+| --- | ---: | ---: | ---: |
+| M, D, T | 26.79 / 24.64 / 22.37 | 606.41 / 594.30 / 593.26 | 2.037 / 2.773 / 1.988 |
+| T, D, M | 26.06 / 25.18 / 25.07 | 608.23 / 591.94 / 591.84 | 2.113 / 3.002 / 2.897 |
+
+M used 47.44 CPU seconds in total, compared with 52.85 for D and
+49.82 for T. Relative to D, the CPU reduction for M ranged from
+3.8% to 16.5% and the peak PSS reduction from 2.2% to 2.7%. M had
+a lower p95 in both rounds. Its p99 fell by 2.4% in one and rose
+by 37.1% in the other. Four of its 29,819 events took more than
+20 ms, all in the second round, with a maximum of 27.829 ms.
+Neither D nor T had an event over 20 ms. All three matched all
+256 scored utterances per detector. Two rounds on this host leave
+the size of the CPU saving and the effect on tail latency uncertain.
 
 ### Short runs without turnover
 
@@ -382,6 +537,8 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 | `L` | The bundled model in [one worker on AgentServer's event loop](EQUAL.md#use-the-shared-worker) |
 | `P` | Like L, sending two ready windows together |
 | `T` | Like P, with a dedicated selector thread in the parent |
+| `M` | Like T, splitting calls by slot across [worker threads](#compare-one-and-two-worker-threads) |
+| `I` | Koetaba using the bundled model [on the job loop](README.md#reuse-the-bundled-model) |
 | `A` | `livekit-plugins-silero`, loaded before a call arrives |
 | `B` | Koetaba with a pool of its own in every job |
 | `C` | `koetaba serve` with the rules of `livekit-plugins-silero` |
@@ -392,6 +549,13 @@ after every run and returns 1 if one was incomplete.
 
 To compare the detectors within each round, pass one or more reports to
 `--summarize`. It leaves out a pair if either run was incomplete.
+Summarize short runs and turnover separately. For each call count, the
+driver checks that timing, CPU budget, job settings and placement for
+each detector agree across files. Memory changes use KiB before rounding.
+Changes in CPU, PSS and event p99 are the median and range of the
+percentage changes against the first detector in each complete pair.
+The last columns show the largest run p99 and the total number of
+individual events over 20 ms across those runs.
 
 The [paired comparisons workflow](../../.github/workflows/performance.yml) does this
 for `D`, `S` and `L` on three GitHub-hosted machines with four vCPUs. Start it with

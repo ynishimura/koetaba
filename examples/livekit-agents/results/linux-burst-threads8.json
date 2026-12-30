@@ -1,0 +1,1172 @@
+{
+ "fingerprint": "062087146f17d99c7fc3f2a10ad82e5913c33a3c1a71dfaa922d1fa998b6822a",
+ "environment": {
+  "model": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+  "code": {
+   "koetaba/__init__.py": "3a2829f665850cd2dc3924564b8a35641cd6bbb0c976d2c52b262ffd9f90c68a",
+   "koetaba/_pool.py": "0d66f954a9c73e64ad8b38ad0305616feb2c6d74859c921c1817b1ba0c6c101a",
+   "koetaba/_wire.py": "b307e97b966b078412b47217cc203b60ab03fbca5c41321b31ac1546eb4bc2f3",
+   "koetaba/shared.py": "d410ed2f41e6ea593352987774feb04e5240773f00ddae8547dc66538f3a85de",
+   "livekit/plugins/koetaba/__init__.py": "c99384494d9ed48faf74047b3c3c819b8681c5d4755a215c4a430492da6fb69d",
+   "livekit/plugins/koetaba/vad.py": "2631a9efcaa100ba1337d60ab9aedddb12d8cc1e11e9485015ab7f267a562745",
+   "livekit/plugins/koetaba/worker.py": "9348f4bd57175e61b022f1acc6a81e119bad251ddbb106aafcc45c490ebaab41"
+  },
+  "kernel": "6.8.0-117-generic",
+  "python": "3.13.18",
+  "versions": {
+   "koetaba": "0.1.0",
+   "koetaba-livekit-agents": "0.1.1",
+   "livekit": "1.3.0",
+   "livekit-agents": "1.9.7",
+   "livekit-plugins-silero": "1.9.7",
+   "livekit-local-inference": "0.3.2",
+   "onnxruntime": "1.32.0"
+  }
+ },
+ "cpus": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "worker_threads": 8,
+ "warmup": [
+  {
+   "arm": "D",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    104607166,
+    102752416,
+    102730375,
+    103541291,
+    99481791,
+    100377500,
+    99360749,
+    99405625
+   ],
+   "parent_cpu_ns": 275292,
+   "cpu_ns": 812532205,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.084,
+    "p95": 0.142,
+    "p99": 0.2372,
+    "p99.9": 58.9822,
+    "max": 59.8615,
+    "over_20": 16
+   }
+  },
+  {
+   "arm": "T",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 5200,
+     "paired": 1872,
+     "model_cpu_ns": 133794720,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    8363718,
+    18125702,
+    16925295,
+    16446720,
+    16323498,
+    17055082,
+    16828407,
+    16611009
+   ],
+   "parent_cpu_ns": 156605950,
+   "cpu_ns": 283285381,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.3495,
+    "p95": 0.6913,
+    "p99": 0.7527,
+    "p99.9": 1.6557,
+    "max": 3.0065,
+    "over_20": 0
+   }
+  },
+  {
+   "arm": "M",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34886127,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34814049,
+     "cpus": [
+      1
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34200610,
+     "cpus": [
+      2
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33955890,
+     "cpus": [
+      3
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33925047,
+     "cpus": [
+      4
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34502049,
+     "cpus": [
+      5
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 35136724,
+     "cpus": [
+      6
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 35115449,
+     "cpus": [
+      7
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    16785003,
+    17423698,
+    17307782,
+    16479542,
+    16966424,
+    17251558,
+    16738199,
+    16699454
+   ],
+   "parent_cpu_ns": 541997980,
+   "cpu_ns": 677649640,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.4825,
+    "p95": 1.0122,
+    "p99": 1.2625,
+    "p99.9": 1.5722,
+    "max": 1.689,
+    "over_20": 0
+   }
+  },
+  {
+   "arm": "I",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    21213333,
+    20686125,
+    21868667,
+    21583458,
+    20333584,
+    20927999,
+    20281167,
+    20013708
+   ],
+   "parent_cpu_ns": 280082,
+   "cpu_ns": 167188123,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0322,
+    "p95": 0.067,
+    "p99": 0.0914,
+    "p99.9": 0.2038,
+    "max": 0.3603,
+    "over_20": 0
+   }
+  }
+ ],
+ "runs": [
+  {
+   "round": 0,
+   "arm": "D",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    42111541,
+    42980250,
+    42934333,
+    42320000,
+    40391333,
+    40606541,
+    39665667,
+    40719166
+   ],
+   "parent_cpu_ns": 234583,
+   "cpu_ns": 331963414,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0766,
+    "p95": 0.1342,
+    "p99": 0.1569,
+    "p99.9": 0.3667,
+    "max": 0.5645,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 0,
+   "arm": "T",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 5200,
+     "paired": 1872,
+     "model_cpu_ns": 134327463,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    7954638,
+    17028047,
+    18186672,
+    16903943,
+    17533117,
+    15743746,
+    17059503,
+    16239133
+   ],
+   "parent_cpu_ns": 157772607,
+   "cpu_ns": 284421406,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.3503,
+    "p95": 0.6951,
+    "p99": 0.7581,
+    "p99.9": 1.1906,
+    "max": 2.8963,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 0,
+   "arm": "M",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34672174,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34331414,
+     "cpus": [
+      1
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34219883,
+     "cpus": [
+      2
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34353157,
+     "cpus": [
+      3
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34098417,
+     "cpus": [
+      4
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 35017541,
+     "cpus": [
+      5
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34123547,
+     "cpus": [
+      6
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34302717,
+     "cpus": [
+      7
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    16249485,
+    17274284,
+    16924655,
+    16438708,
+    16814397,
+    16769529,
+    16543523,
+    16115200
+   ],
+   "parent_cpu_ns": 536835594,
+   "cpu_ns": 669965375,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.4909,
+    "p95": 0.9952,
+    "p99": 1.2691,
+    "p99.9": 1.8282,
+    "max": 3.4556,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 0,
+   "arm": "I",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    22806083,
+    25502958,
+    21260541,
+    20788124,
+    20265958,
+    21002625,
+    26217958,
+    23383834
+   ],
+   "parent_cpu_ns": 283792,
+   "cpu_ns": 181511873,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0325,
+    "p95": 0.0795,
+    "p99": 0.1746,
+    "p99.9": 0.315,
+    "max": 0.6538,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 1,
+   "arm": "I",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    20686208,
+    21656125,
+    19980042,
+    20246792,
+    20083500,
+    20258708,
+    28768292,
+    26668917
+   ],
+   "parent_cpu_ns": 313083,
+   "cpu_ns": 178661667,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0322,
+    "p95": 0.0772,
+    "p99": 0.1587,
+    "p99.9": 0.2519,
+    "max": 0.3451,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 1,
+   "arm": "M",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34142139,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34964752,
+     "cpus": [
+      1
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34880125,
+     "cpus": [
+      2
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 35008913,
+     "cpus": [
+      3
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 35392090,
+     "cpus": [
+      4
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34080711,
+     "cpus": [
+      5
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34236198,
+     "cpus": [
+      6
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34652318,
+     "cpus": [
+      7
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    16301968,
+    17501278,
+    17300264,
+    16759071,
+    16939168,
+    16946840,
+    16783170,
+    16460662
+   ],
+   "parent_cpu_ns": 539258140,
+   "cpu_ns": 674250561,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.4925,
+    "p95": 0.9826,
+    "p99": 1.3237,
+    "p99.9": 1.6911,
+    "max": 6.5677,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 1,
+   "arm": "T",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 5200,
+     "paired": 1872,
+     "model_cpu_ns": 134346115,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    7788653,
+    18045246,
+    17895749,
+    16918584,
+    16694257,
+    15825460,
+    16630584,
+    14722170
+   ],
+   "parent_cpu_ns": 156155848,
+   "cpu_ns": 280676551,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.3494,
+    "p95": 0.6924,
+    "p99": 0.7496,
+    "p99.9": 1.4481,
+    "max": 2.866,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 1,
+   "arm": "D",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    40134500,
+    39938459,
+    40184000,
+    40737457,
+    41484375,
+    40841458,
+    39725833,
+    39909209
+   ],
+   "parent_cpu_ns": 279292,
+   "cpu_ns": 323234583,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.074,
+    "p95": 0.1306,
+    "p99": 0.1482,
+    "p99.9": 0.2801,
+    "max": 0.3004,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 2,
+   "arm": "D",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    40539042,
+    40552500,
+    40131041,
+    40140458,
+    40538375,
+    41279208,
+    41227500,
+    40498417
+   ],
+   "parent_cpu_ns": 285334,
+   "cpu_ns": 325191875,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0747,
+    "p95": 0.1321,
+    "p99": 0.1449,
+    "p99.9": 0.1712,
+    "max": 0.1892,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 2,
+   "arm": "T",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 5200,
+     "paired": 1872,
+     "model_cpu_ns": 133204571,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    7461998,
+    17450797,
+    18098752,
+    16485325,
+    16992299,
+    14847826,
+    16319999,
+    15095215
+   ],
+   "parent_cpu_ns": 155169218,
+   "cpu_ns": 277921429,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.3463,
+    "p95": 0.686,
+    "p99": 0.7446,
+    "p99.9": 1.451,
+    "max": 2.9258,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 2,
+   "arm": "M",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34424227,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34148593,
+     "cpus": [
+      1
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33836652,
+     "cpus": [
+      2
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34146065,
+     "cpus": [
+      3
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 35039506,
+     "cpus": [
+      4
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33998505,
+     "cpus": [
+      5
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34116914,
+     "cpus": [
+      6
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 35154626,
+     "cpus": [
+      7
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    16455035,
+    17022010,
+    17250750,
+    16792496,
+    16766131,
+    16068085,
+    16587445,
+    16075934
+   ],
+   "parent_cpu_ns": 535732782,
+   "cpu_ns": 668750668,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.4818,
+    "p95": 1.0022,
+    "p99": 1.2691,
+    "p99.9": 1.7448,
+    "max": 3.8394,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 2,
+   "arm": "I",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    20053167,
+    20720041,
+    19942625,
+    20462208,
+    20714792,
+    20111917,
+    20199292,
+    19914334
+   ],
+   "parent_cpu_ns": 251916,
+   "cpu_ns": 162370292,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0317,
+    "p95": 0.0637,
+    "p99": 0.0747,
+    "p99.9": 0.1523,
+    "max": 0.2711,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 3,
+   "arm": "I",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    20109125,
+    20148792,
+    20007209,
+    20389375,
+    20403125,
+    20044125,
+    20170417,
+    19813541
+   ],
+   "parent_cpu_ns": 219835,
+   "cpu_ns": 161305544,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0316,
+    "p95": 0.0625,
+    "p99": 0.0763,
+    "p99.9": 0.1385,
+    "max": 0.1502,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 3,
+   "arm": "M",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33507158,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33992584,
+     "cpus": [
+      1
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34402122,
+     "cpus": [
+      2
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34615754,
+     "cpus": [
+      3
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33590788,
+     "cpus": [
+      4
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34810293,
+     "cpus": [
+      5
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 34253041,
+     "cpus": [
+      6
+     ],
+     "errors": 0
+    },
+    {
+     "succeeded": 650,
+     "paired": 234,
+     "model_cpu_ns": 33753078,
+     "cpus": [
+      7
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    16476095,
+    17365669,
+    17119205,
+    16141883,
+    16526709,
+    16550297,
+    16886698,
+    16027173
+   ],
+   "parent_cpu_ns": 535527077,
+   "cpu_ns": 668620806,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.4822,
+    "p95": 0.9914,
+    "p99": 1.2103,
+    "p99.9": 1.6026,
+    "max": 1.8159,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 3,
+   "arm": "T",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [
+    {
+     "succeeded": 5200,
+     "paired": 1872,
+     "model_cpu_ns": 132976877,
+     "cpus": [
+      0
+     ],
+     "errors": 0
+    }
+   ],
+   "child_cpu_ns": [
+    7765620,
+    17289414,
+    16377596,
+    16558882,
+    15820627,
+    16568796,
+    17319389,
+    14539038
+   ],
+   "parent_cpu_ns": 154515592,
+   "cpu_ns": 276754954,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.3442,
+    "p95": 0.6868,
+    "p99": 0.731,
+    "p99.9": 0.8696,
+    "max": 2.8764,
+    "over_20": 0
+   }
+  },
+  {
+   "round": 3,
+   "arm": "D",
+   "hashes": [
+    "fb24a41d3e7cb8b6543e8fed11a4f04797285f2769766d4d8068c3e8d73e7a10",
+    "67a5129d7e9ff8858f67f96e9fdde4caefbd4ba42abf5b3936065cbe8b5e9f31",
+    "e22e22e911a9739da637b2c86b0e0995590c559791b66efe30127b44c63f9f99",
+    "c02414276c24728fd462bb98b2424f4b9cc04b6544924a2da10cb856903d0439",
+    "74e75502d368b88ba0c6a72ee69a265b50bb9942311e95b965689ad508e43874",
+    "b1d4db7bfebc21baf5666b3ebdf6879d15afbf6c27f4f46763aaa645cd85d13b",
+    "56b2fcab045c2bd95bfa9ab6ebed0a9fcc5e75b981272f93a50370dd487a55f7",
+    "b841ade542d9e002a409b5c5b4a9f89bee8bc6352ccb1503748543b4918f40f1"
+   ],
+   "threads": [],
+   "child_cpu_ns": [
+    40470875,
+    40641916,
+    39979917,
+    39947167,
+    41340208,
+    40501875,
+    39527375,
+    40220292
+   ],
+   "parent_cpu_ns": 231666,
+   "cpu_ns": 322861291,
+   "events_ms": {
+    "n": 5200,
+    "p50": 0.0739,
+    "p95": 0.1297,
+    "p99": 0.1433,
+    "p99.9": 0.2372,
+    "max": 0.2802,
+    "over_20": 0
+   }
+  }
+ ]
+}

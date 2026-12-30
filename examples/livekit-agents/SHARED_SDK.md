@@ -125,7 +125,9 @@ Call `start()` from the parent's request handler before accepting a
 job. This gives AgentServer time to prepare its forkserver. The first
 request waits for the listener. Concurrent starts share one PID.
 Starting the worker inside the room entrypoint would create competing
-owners. Drain jobs before closing the worker.
+owners. The worker initializes the SDK model before reporting readiness
+and creates a fresh history for each connection. Drain jobs before
+closing the worker.
 
 Keep the detector import inside the room entrypoint. The forkserver
 preloads the adapter and socket client for the job processes. The parent
@@ -167,8 +169,11 @@ window after both scores arrive. For metrics each event gets half of
 the combined inference duration. The [room trial](ROOMS.md) measures
 actual arrival times independently.
 
-The worker's `succeeded` counter counts windows. Subtract `paired` to
-get the number of successful requests. If a paired prediction fails,
+After draining jobs and before `aclose()`, call `model.stats()` in the
+parent. This synchronous call waits for the worker to answer. Keep it
+outside the audio path. The worker's `succeeded` counter counts windows.
+Subtract `paired` to get the number of successful requests.
+If a paired prediction fails,
 the client discards the entire reply and the stream closes. An older
 worker rejects the [version 2 handshake](../../docs/shared-worker.md#two-ready-windows-on-a-livekit-sdk-worker).
 Leave pairing off for the ONNX worker.
@@ -200,9 +205,64 @@ so a busy job there can delay every stream. Check the
 outside the parent's mask fails at startup. Omit `cpu` to leave
 placement to Linux or to run on platforms without CPU affinity.
 
+## Split the calls across threads
+
+If other rooms are queuing behind one prediction, split calls across
+listeners in the same parent. They share the SDK's process-wide model.
+Each connection keeps its own state and stays on one listener until it
+closes. More threads can increase CPU under sustained load. Compare
+[paced rooms and unpaced packets](ROOMS.md#short-feedback-loop) on
+the target host before choosing a count.
+
+In the [application above](#install-and-run), replace the single model
+and request handler with the following. The example assumes four
+available Linux CPUs and a dispatcher that sends a numeric call slot
+as the job metadata. Use the same base path and count in each job.
+
+```python
+import os
+
+count = 4
+
+def socket_for(slot):
+    return path.with_name(f"{path.name}.{slot % count}")
+
+cpus = sorted(os.sched_getaffinity(0))
+workers = [
+    SharedSileroWorker(socket_for(i), in_process=True, cpu=cpus[i])
+    for i in range(count)
+]
+
+async def accept(request):
+    for worker in workers:
+        await worker.start()
+    await request.accept()
+```
+
+In the room entrypoint replace the detector with
+
+```python
+detector = KoetabaVAD.shared(
+    socket_for(int(ctx.job.metadata)), policy="builtin", paired=True, on_error=failed
+)
+session = AgentSession(vad=detector)
+```
+
+In the parent's `finally` block, after closing the server, replace
+`await model.aclose()` with `await asyncio.gather(*(w.aclose() for w in workers))`.
+Use a new connection for a replacement job even when it keeps its slot.
+
+The example pins the listeners only. In the
+[eight-room comparison](ROOMS.md#four-and-eight-threads-in-eight-rooms)
+we also pinned each VAD-only job to one CPU, including all its existing
+threads. For eight listeners we set `count = 8` and assigned job slot
+`i` to `cpus[i]`, the same CPU as its listener. See `bind_job` in
+[linux_rooms.py](linux_rooms.py). A job doing other work may need more
+CPU time. Check its latency before adopting this placement.
+
 ## Limits and recovery
 
-- The worker accepts 64 concurrent streams on one trusted host. Each
+- Each listener accepts 64 concurrent streams on one trusted host. Each
   connection permits one outstanding request with one or two windows.
   Read the [trust boundary](../../docs/shared-worker.md#who-can-connect).
 - The client sends header and PCM together, keeps a single reader
