@@ -26,6 +26,23 @@ versions and hardware. A busy runner can shift timings, so the comparison
 does not block merges or establish release capacity. Mismatched work,
 missing controls and state differences fail the comparison itself.
 
+## Against the last release
+
+The [paired comparisons workflow](../../.github/workflows/performance.yml)
+measures this checkout and the last published version in turn on Linux x86_64
+and ARM64, with six pairs at 8 and 32 calls. Start it on a branch or on `main`
+before a release:
+
+```sh
+gh workflow run performance.yml --ref main
+```
+
+[`releases.py`](releases.py) starts one process per trial and gives both
+versions the same server, client and audio. Different speech decisions fail the
+comparison. Timing does not, because the machines have other tenants. If CPU
+time rose in most pairs on both systems, repeat it on a quiet machine. It does
+not replace the [one-hour trials](../../QUALITY.md#reproduce-the-linux-evidence).
+
 ## Reproduce locally
 
 From the repository root, prepare a local fixture as described in the
