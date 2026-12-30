@@ -9,7 +9,7 @@ api() { method=$1 path=$2; shift 2; gh api --silent -X "$method" "repos/$repo/$p
 label() { gh label create "$1" --repo "$repo" --color "$2" --description "$3" --force; }
 
 gh repo edit "$repo" \
-  --description "Silero voice activity detection for many concurrent calls on one CPU session. Use it from Rust, async Python or Pipecat." \
+  --description "Silero voice activity detection for concurrent calls on one CPU session. Use Rust, async Python or Pipecat. Experimental Go and LiveKit integrations." \
   --add-topic vad,silero-vad,voice-activity-detection,voice-ai,voice-agents,speech,real-time,telephony \
   --add-topic pipecat,livekit,onnxruntime,rust,python,pyo3,asyncio \
   --enable-issues --enable-discussions --enable-projects=false --enable-wiki=false \
@@ -52,6 +52,11 @@ allow_tags() {
 allow_tags release 'v*'
 allow_tags release 'bindings/go/v*'
 allow_tags github-pages 'v*'
+# GitHub lets the default branch deploy a new site.
+policies=repos/$repo/environments/github-pages/deployment-branch-policies
+for id in $(gh api "$policies" -q '.branch_policies[] | select(.type == "branch") | .id'); do
+  gh api --silent -X DELETE "$policies/$id"
+done
 
 for name in main tags; do
   id=$(gh api "repos/$repo/rulesets" -q ".[] | select(.name == \"$name\") | .id")
