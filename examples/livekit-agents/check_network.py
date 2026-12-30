@@ -4,7 +4,8 @@ Two callers speak in separate rooms. Each has an agent in a process of its own,
 and both agents use one shared worker. A third and a fourth process hear the
 same callers with a local detector, for comparison. Only the first agent
 reaches the server through a relay that loses, delays or drops its media.
-At the end the worker is killed during speech, and a new one serves new agents.
+LiveKit's Silero plugin hears the first caller through a relay of its own that
+does the same to the same packets. At the end the worker is killed during speech, and a new one serves new agents.
 The agents then end their calls, or go on with a detector of their own.
 """
 
@@ -13,6 +14,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 import secrets
 import signal
 import socket
@@ -54,6 +56,10 @@ async def listen():
         vad = KoetabaVAD.shared(
             path, on_error=failed.set_exception, fallback="VAD_FALLBACK" in os.environ
         )
+    elif "PLUGIN" in os.environ:
+        from livekit.plugins import silero
+
+        vad = silero.VAD.load()
     else:
         pool = koetaba.VadPool(
             runtime_path=os.environ["ORT_LIBRARY"],
@@ -71,7 +77,7 @@ async def listen():
     @session.on("user_state_changed")
     def changed(event):
         state = "speech" if event.new_state == "speaking" else "quiet"
-        moved = {"moved": True} if vad.fallback_reason else {}
+        moved = {"moved": True} if path and vad.fallback_reason else {}
         report(state, track=track, **moved)
 
     # A server that knows this host's addresses would answer past the relay.
@@ -113,9 +119,15 @@ async def follow(listener):
             raise
 
 
-async def check_network(link, agents, references, network):
+async def check_network(links, agents, plugin, references, network):
     """Impair the first call. The second shares its worker and must not notice."""
-    start, end, counts = await impaired(link, link.target, 15, **network)
+    for link in links:
+        link.random = random.Random(7)  # Both lose the same packets.
+    (start, end, counts), (*_, same) = await asyncio.gather(
+        *(impaired(link, link.target, 15, **network) for link in links)
+    )
+    if abs(counts.get("lost", 0) - same.get("lost", 0)) > 1:
+        raise AssertionError(f"The relays did not lose the same: {counts} {same}")
     await asyncio.sleep(5)
     ours, theirs = agents[1].events, references[1].events
     compare(ours, theirs, "second", start, end)
@@ -127,30 +139,42 @@ async def check_network(link, agents, references, network):
         pass
     else:
         raise AssertionError("The comparison missed exchanged calls")
-    heard, expected = (
+    heard, by_plugin, expected = (
         speaking(item.events, "first", start, end)
-        for item in (agents[0], references[0])
+        for item in (agents[0], plugin, references[0])
     )
-    return counts | {"speech_heard": round(heard / expected, 2)}
+    return counts | {
+        "speech_heard": round(heard / expected, 2),
+        "plugin_heard": round(by_plugin / expected, 2),
+    }
 
 
-async def check_outage(link, agents, references, seconds):
+async def check_outage(links, agents, plugin, references, seconds):
     agent = agents[0]
     await agent.wait({"speech"}, "first", after=time.monotonic())
-    link.cut, cut = True, time.monotonic()
+    for link in links:
+        link.cut = True
+    cut = time.monotonic()
     ended = await agent.wait({"quiet"}, "first", after=cut, seconds=3)
     await asyncio.sleep(cut + seconds - time.monotonic())
     if early := [item for at, item in agent.events if at > ended and "track" in item]:
         raise AssertionError(f"State changed without media: {early}")
-    link.cut, restored = False, time.monotonic()
+    for link in links:
+        link.cut = False
+    restored = time.monotonic()
     speech = await agent.wait({"speech"}, "first", after=restored, seconds=60)
     settled = await agent.wait({"quiet"}, "first", after=speech)
     await asyncio.sleep(13)
     compare(agent.events, references[0].events, "first", settled, settled + 8)
     compare(agents[1].events, references[1].events, "second", cut, settled + 8)
+    # The plugin is there to compare with, so its times are no condition.
+    ended_plugin = await plugin.wait({"quiet"}, "first", after=cut)
+    speech_plugin = await plugin.wait({"speech"}, "first", after=restored, seconds=60)
     return {
         "ended_after": round(ended - cut, 2),
         "speech_after": round(speech - restored, 2),
+        "plugin_ended_after": round(ended_plugin - cut, 2),
+        "plugin_speech_after": round(speech_plugin - restored, 2),
         "room": [
             item["event"]
             for at, item in agent.events
@@ -283,10 +307,17 @@ async def check(args):
             references.append(reference)
             _, source, _ = await publish("voice")
             await stack.enter_async_context(call(source, pattern))
-        async with serve(), agents() as ((link, first), (_, second)):
+        async with (
+            serve(),
+            agents() as ((link, first), (_, second)),
+            agent(ROOMS[0], "plugin", PLUGIN="1") as (plugin_link, plugin),
+        ):
             for item, room in zip((first, second, *references), ROOMS * 2, strict=True):
                 await item.wait({"speech"}, room)
-            (link.target,) = link.newest
+            await plugin.wait({"speech"}, ROOMS[0])
+            links = link, plugin_link
+            for relay in links:
+                (relay.target,) = relay.newest
             start = time.monotonic()
             await asyncio.sleep(14)
             pair = first, second
@@ -294,10 +325,10 @@ async def check(args):
                 compare(item.events, reference.events, room, start, start + 10)
             print("Both agents matched their references before any impairment")
             for network in ({"loss": 0.1}, {"jitter": 0.04}):
-                counts = await check_network(link, pair, references, network)
+                counts = await check_network(links, pair, plugin, references, network)
                 report(**network, **counts)
             for seconds in (2, 20, 45):
-                times = await check_outage(link, pair, references, seconds)
+                times = await check_outage(links, pair, plugin, references, seconds)
                 report(outage=seconds, **times)
         for cycle in range(1, 4):
             times = await check_worker_loss(serve, agents, references)
