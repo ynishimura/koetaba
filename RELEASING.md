@@ -59,9 +59,9 @@ series that the example supports.
    site is deployed. The `image` job waits for a second approval, then pushes the
    two [container images](docker/README.md) that the build tested. The GitHub
    release comes last, with the packages, the image digest and its package lists,
-   because nobody can add a file to it later. GitHub creates the
-   container package as private. After the first release, make it public in its
-   settings, pull it without a login and run `docker/check.py` on the digest.
+   because nobody can add a file to it later. Then pull the
+   image by its digest without a login and run `docker/check.py` on it. That
+   check needs Docker Compose, and a model file in a folder that Docker can mount.
    See [below](#when-a-release-stops-halfway) if a job fails.
 5. Once the crate, the wheel and the Go SDK are out, set `baseline` in
    [`scripts/check-compat`](scripts/check-compat) to that version.

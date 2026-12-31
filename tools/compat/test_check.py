@@ -23,8 +23,8 @@ class Api(unittest.TestCase):
             path.write_text(text.replace(old, new))
         return api_breaks(RELEASE, directory)
 
-    def both(self, old, new):
-        return [("__init__.py", old, new), ("__init__.pyi", old, new)]
+    def both(self, old, new, source="__init__.py"):
+        return [(source, old, new), ("__init__.pyi", old, new)]
 
     def test_the_release_is_compatible_with_itself(self):
         self.assertEqual(self.changed(), [])
@@ -32,7 +32,7 @@ class Api(unittest.TestCase):
     def test_additions_are_compatible(self):
         found = self.changed(
             (
-                "__init__.py",
+                "_pool.py",
                 "telemetry=False,\n    ):",
                 "telemetry=False,\n        rate=16000,\n    ):",
             ),
@@ -70,21 +70,29 @@ class Api(unittest.TestCase):
                 ),
             ],
             "rate": [
-                ("__init__.py", "def stream(self):", "def stream(self, rate):"),
+                ("_pool.py", "def stream(self):", "def stream(self, rate):"),
                 ("__init__.pyi", "def stream(self)", "def stream(self, rate: int)"),
             ],
             "use_reader": [
-                ("__init__.py", "        use_reader=True,\n", ""),
+                ("_pool.py", "        use_reader=True,\n", ""),
                 ("__init__.pyi", "        use_reader: bool = True,\n", ""),
             ],
             "max_batch_size": [
-                ("__init__.py", "max_batch_size=8", "max_batch_size=4"),
+                ("_pool.py", "max_batch_size=8", "max_batch_size=4"),
                 ("__init__.pyi", "max_batch_size: int = 8", "max_batch_size: int = 4"),
             ],
             "InferenceError": self.both(
                 "InferenceError(RuntimeError)", "InferenceError(Exception)"
             ),
-            "queue_full": self.both("    queue_full: int\n", ""),
+            "latency_budget_ms": [
+                ("_pool.py", "        latency_budget_ms=None,\n", ""),
+                (
+                    "__init__.pyi",
+                    "        latency_budget_ms: float | None = None,\n",
+                    "",
+                ),
+            ],
+            "queue_full": self.both("    queue_full: int\n", "", "_pool.py"),
             "closed": [
                 ("pipecat.py", "def closed(", "def _closed("),
                 ("pipecat.pyi", "def closed(", "def _closed("),

@@ -259,8 +259,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   The [local room check](examples/livekit-go/LOOPBACK.md) covers signaling
   recovery, missing packets and resuming after silence with Opus DTX.
 - Install the optional [LiveKit Agents plugin](examples/livekit-agents/README.md)
-  in a Python 3.13 `AgentSession`. From this checkout, run
-  `python -m pip install './examples/livekit-agents[silero]'` and
+  in a Python 3.13 `AgentSession` with
+  `python -m pip install 'koetaba-livekit-agents[silero]'`, and run
   `python -m livekit.plugins.koetaba` for a local check without credentials.
   For separate jobs, install Koetaba 0.1.1 or later, run
   `koetaba serve ~/.koetaba/vad.sock --livekit` in a private directory
@@ -304,7 +304,7 @@ See the [roadmap](PRODUCT_QUALITY_ROADMAP.md) for open questions and verificatio
 | [Run Koetaba in a service](docs/guide.md) | Stream lifecycle, Pipecat, errors and monitoring |
 | [Prometheus and OpenTelemetry](docs/metrics.md) | Python, Rust and Go metrics, shared Python latency histograms, [Grafana dashboard](examples/observability/grafana.json) and alerts |
 | [Choose settings](docs/tuning.md) | Calls per process and batch wait, with measured values |
-| [Share one worker between processes](docs/shared-worker.md) | One model for every agent process on a host (source builds) |
+| [Share one worker between processes](docs/shared-worker.md) | One model for every agent process on a host, also as a [container image](docker/README.md) |
 | [Runtime and model](docs/models.md) | Downloads, checksums and telemetry |
 | [Python API](docs/api.md) and [Rust API](src/lib.rs) | Every public name |
 | [How it works](docs/how-it-works.md) | Batching, state and delivery |

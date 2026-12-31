@@ -155,7 +155,7 @@ asyncio.run(main())
 - 既存の LiveKit ルームから受け取った Opus パケットを [Go アダプター](integrations/livekit-go/README.md#install)に渡せます。`go get github.com/ynishimura/koetaba/integrations/livekit-go` で追加でき、libopus が必要です。単独でルームに接続する[サンプル](examples/livekit-go/README.md)もあります。
   同じ RTP 送信元が復帰したら、`track.ResetAudio()` で Opus デコーダーをそのまま初期化し、古い判定結果を破棄します。別の送信元がトラックを引き継ぐ場合は、以前の読み取り処理を止めてから [`track.Reset()`](integrations/livekit-go/README.md#loss-pauses-and-reconnects) を呼びます。
   [ローカルルームでの接続試験](examples/livekit-go/LOOPBACK.md)では、シグナリング再接続、パケット欠落、Opus DTX 有効時の無音からの復帰を確認できます。
-- [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は Python 3.13 の `AgentSession` で使えます。リポジトリ直下で `python -m pip install './examples/livekit-agents[silero]'` を実行し、`python -m livekit.plugins.koetaba` で認証情報なしで動作を確認できます。
+- [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は Python 3.13 の `AgentSession` で使えます。`python -m pip install 'koetaba-livekit-agents[silero]'` で入れ、`python -m livekit.plugins.koetaba` で認証情報なしで動作を確認できます。
   別プロセスのジョブで共有する場合は、Koetaba 0.1.1 以降を入れ、非公開のディレクトリを用意して `koetaba serve ~/.koetaba/vad.sock --livekit` を起動します。各ジョブでは [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs) を使います。[`fallback=True`](examples/livekit-agents/README.md#when-the-worker-fails) を付けると、ワーカーが停止しても LiveKit 内蔵の Silero に切り替えて通話を続けます。
   `shared` と `silero_defaults` は既定で公式プラグインの発話判定に合わせます。Agents 1.9.7 の内蔵 VAD に合わせる場合は `policy="builtin"` を指定します。
   1 ジョブ 1 通話なら、別ワーカーが不要な [`KoetabaVAD.inline(on_error=failed)`](examples/livekit-agents/README.md#reuse-the-bundled-model) も使えます。導入前にイベントループの遅延を確認してください。
@@ -198,7 +198,7 @@ Python の `VadPool` を使う場合は、次の点に注意してください�
 | [運用ガイド](docs/guide.md) | ストリームの扱い、Pipecat への組み込み、例外、監視 |
 | [Prometheus・OpenTelemetry 連携](docs/metrics.md) | Python・Rust・Go の監視、Python でのヒストグラム共有、[Grafana ダッシュボード](examples/observability/grafana.json)、アラート |
 | [設定の選び方](docs/tuning.md) | 1 プロセスあたりの通話数とバッチの待ち時間 |
-| [プロセス間でワーカーを共有する](docs/shared-worker.md) | 同じホストの全プロセスで 1 つのモデルを使う方法（ソースからビルド） |
+| [プロセス間でワーカーを共有する](docs/shared-worker.md) | 同じホストの全プロセスで 1 つのモデルを使う方法。[コンテナイメージ](docker/README.md)もあります |
 | [モデルと実行ライブラリ](docs/models.md) | 入手方法、チェックサム、テレメトリー |
 | [Python API](docs/api.md)、[Rust API](src/lib.rs) | 公開している名前の一覧 |
 | [仕組み](docs/how-it-works.md) | バッチ処理、状態、結果の受け渡し |
