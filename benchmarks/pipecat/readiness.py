@@ -86,6 +86,7 @@ def platforms(path, sources, commit):
     runs = json.loads(path.read_text())["check_runs"]
     for run in runs:
         current(run["head_sha"], commit)
+    runs.sort(key=lambda run: run["id"])  # A later run replaces an earlier one.
     ended = {run["name"]: run["conclusion"] for run in runs}
     failed = {
         name: ended.get(name) for name in PLATFORMS if ended.get(name) != "success"
