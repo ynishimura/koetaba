@@ -50,7 +50,9 @@ jobs:
         run: python3 benchmarks/pipecat/check_dist.py dist --release
       # Validate the crate before the first upload. Neither registry allows
       # replacing a published version.
-      - run: cargo publish --locked --dry-run -p koetaba
+      - run: |
+          cargo publish --locked --dry-run -p koetaba
+          cargo package --locked --no-verify -p koetaba # The dry run keeps no file to compare.
       # crates.io needs an existing crate before it trusts a workflow. Set the
       # CRATES_IO_TRUSTED variable after publishing the first version by hand.
       - name: See what an earlier attempt has published
