@@ -1,6 +1,12 @@
 """Check how a campaign chooses call counts without replaying any audio."""
 
+import json
+import signal
+import subprocess
+import sys
+import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from campaign import CONFIRM, STEP, growth, judge, leaks, rated, search
@@ -81,6 +87,18 @@ class Verdict(unittest.TestCase):
         steady = growth(hour(50) + hour(100) + hour(101))
         self.assertEqual(leaks(steady), [])
         self.assertEqual(leaks(growth(hour(100) + hour(100) + hour(110))), ["fds"])
+
+    def test_a_stopped_machine_leaves_a_pause(self):
+        command = [sys.executable, Path(__file__).with_name("pauses.py")]
+        with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as watcher:
+            time.sleep(0.5)
+            watcher.send_signal(signal.SIGSTOP)
+            time.sleep(0.3)
+            watcher.send_signal(signal.SIGCONT)
+            time.sleep(0.1)
+            watcher.kill()
+            rows = [json.loads(line) for line in watcher.stdout]
+        self.assertGreater(max(row["late_ms"] for row in rows), 200)
 
 
 if __name__ == "__main__":
