@@ -14,7 +14,7 @@ arm64 build checks Homebrew's default prefix. Set `CGO_CFLAGS` and
 `CGO_LDFLAGS` for a different prefix. In your application's module, run:
 
 ```sh
-go get github.com/ynishimura/koetaba/integrations/livekit-go@v0.1.0
+go get github.com/ynishimura/koetaba/integrations/livekit-go@v0.1.1
 ```
 
 This also adds the matching Go SDK. Download its

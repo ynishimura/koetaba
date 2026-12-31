@@ -39,48 +39,44 @@ names a fingerprint of the source it measured.
 
 ## One hour at 128 and 256 calls
 
-These recordings predate the optional matrix model and the simplified
-Pipecat replay pipeline. Both engines used the original Silero model with
-four processes sharing eight server vCPUs on Linux ARM64,
-with two more vCPUs for traffic. Calls reconnected every minute. All three
-runs met the 20 ms reply p99 target overall and in every minute. “Stock” is
-Pipecat's own Silero analyzer.
+Three trials of the source of version 0.1.1 on 30 December 2026. Both engines
+used the original Silero model with four processes sharing eight server vCPUs on
+Linux ARM64, with two more vCPUs for traffic. Calls reconnected every minute.
+“Stock” is Pipecat's own Silero analyzer.
 
 ![Server cost of 128 calls for one hour, as in the table below.](assets/results.svg)
 
 | | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls |
 | --- | ---: | ---: | ---: |
 | Replies | 23,040,000 | 23,040,000 | 46,080,000 |
-| Server CPU time | 15,197.6 s | 6,615.2 s | 12,307.9 s |
-| Average cores | 4.2 | 1.8 | 3.4 |
-| Peak sampled server RSS | 2,831.8 MiB | 668.5 MiB | 739.1 MiB |
-| Reply p99 | 7.984 ms | 7.386 ms | 8.860 ms |
-| Worst minute p99 | 13.607 ms | 7.603 ms | 10.394 ms |
-| First reply after a reconnect, p99 | 68.381 ms | 3.332 ms | 48.541 ms |
+| Server CPU time | 11,374.0 s | 4,796.8 s | 8,345.2 s |
+| Average cores | 3.2 | 1.3 | 2.3 |
+| Peak sampled server RSS | 2,725.8 MiB | 618.4 MiB | 739.3 MiB |
+| Reply p99 | 4.627 ms | 6.848 ms | 6.524 ms |
+| Worst minute p99 | 4.855 ms | 7.041 ms | 6.909 ms |
+| First reply after a reconnect, p99 | 20.659 ms | 2.763 ms | 2.892 ms |
 
 ![Reply p99 in each of the 60 minutes. All three runs stay below the 20 ms target.](assets/minutes.svg)
 
-At 128 calls both engines produced identical VAD states. Koetaba used 76.4%
-less peak server memory and 56.5% less server CPU time. At 256 calls it used
-19% less CPU time than stock at 128. Stock at 256 calls hit the backlog
-limit in the first minute.
+Koetaba met [every limit](../QUALITY.md) at both loads: 20 ms at p99 overall, in
+every minute and for the first reply after a reconnect. At 128 calls both engines
+produced identical VAD states. Koetaba used 57.8% less server CPU time and 77.3%
+less peak server memory, and stock had the lower reply p99. Koetaba waits up to
+3 ms for a batch in these trials. At 256 calls Koetaba used 27% less CPU time than
+stock at 128.
 
 These runs have limits.
 
+- There is one run per engine and load, on a Mac shared with other work.
 - They do not establish the maximum capacity of either engine.
-- At 256 calls the first reply after a reconnect took 48.5 ms at p99, above
-  the 20 ms the [current check](../QUALITY.md) requires. Version 0.1.0 took
-  [3.1 ms](#version-010) with the same settings.
-- An earlier 256-call run exceeded the per-minute budget twice. The host
-  was shared with other work.
 - With [eight processes](../benchmarks/pipecat/CAPACITY.md#matched-hour-after-fixing-analyzer-lifetime)
   Koetaba had worse latency than stock.
 
-[Full report and raw data](../benchmarks/pipecat/CAPACITY.md#four-workers-at-128-and-256-calls)
+[Full report and raw data](../benchmarks/pipecat/CAPACITY.md#version-011-at-128-and-256-calls)
 
 ### Version 0.1.0
 
-We repeated the three trials with the released code.
+The same three trials with the released code of version 0.1.0.
 
 | | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls |
 | --- | ---: | ---: | ---: |
@@ -91,11 +87,31 @@ We repeated the three trials with the released code.
 | First reply after a reconnect, p99 | 42.578 ms | 2.850 ms | 3.143 ms |
 
 Koetaba at 256 calls met every limit. Koetaba at 128 calls did not. One minute
-of 60 had a p99 of 104.6 ms, and we do not know why. VAD states were identical
-at 128 calls. Koetaba used 58.9% less server CPU time and 77.3% less peak
-memory there, and stock had the lower reply p99.
+of 60 had a p99 of 104.6 ms, and we do not know why. It did not happen again with
+version 0.1.1. VAD states were identical at 128 calls. Koetaba used 58.9% less
+server CPU time and 77.3% less peak memory there, and stock had the lower reply p99.
 
 [Full report and raw data](../benchmarks/pipecat/CAPACITY.md#version-010-at-128-and-256-calls)
+
+### Before the first release
+
+These recordings predate the optional matrix model and the simplified Pipecat
+replay pipeline.
+
+| | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls |
+| --- | ---: | ---: | ---: |
+| Server CPU time | 15,197.6 s | 6,615.2 s | 12,307.9 s |
+| Peak sampled server RSS | 2,831.8 MiB | 668.5 MiB | 739.1 MiB |
+| Reply p99 | 7.984 ms | 7.386 ms | 8.860 ms |
+| Worst minute p99 | 13.607 ms | 7.603 ms | 10.394 ms |
+| First reply after a reconnect, p99 | 68.381 ms | 3.332 ms | 48.541 ms |
+
+At 256 calls the first reply after a reconnect took 48.5 ms at p99, above the
+20 ms that the check requires today. An earlier 256-call run exceeded the
+per-minute budget twice. Stock at 256 calls hit the backlog limit in the first
+minute.
+
+[Full report and raw data](../benchmarks/pipecat/CAPACITY.md#four-workers-at-128-and-256-calls)
 
 ## Reading a reconnect
 
@@ -108,7 +124,7 @@ For example, a five-second Linux ARM64 check with the original model used
 four calls and eight replacements. Koetaba returned 1,000 replies, scored
 620 windows and matched stock Pipecat's speech states. The slowest first
 reply arrived 3.431 ms after its scheduled send. With only eight samples,
-p99 is the maximum. The [one-hour replay](#version-010) at 256 calls has 15,355.
+p99 is the maximum. The [one-hour replay](#one-hour-at-128-and-256-calls) at 256 calls has 15,355.
 
 The [Linux report](../QUALITY.md#reproduce-the-linux-evidence) records
 `join_p99_sample` for the session at that percentile. In this example the
@@ -363,7 +379,9 @@ command, the report says that it is incomplete.
 `--json`, `--html` and `--from` work as above. The profile needs LiveKit Agents
 1.9.6 or 1.9.7 and three CPUs, and refuses a load for which the memory is not
 free. The longer [Linux trials](../examples/livekit-agents/LINUX.md) use the
-same code.
+same code. In [six rounds with version 0.1.1](../examples/livekit-agents/LINUX.md#six-rounds-with-version-011),
+the shared worker used less CPU time than the plugin from 8 jobs and more than the
+bundled detector at every load.
 
 ## Measure your own service
 

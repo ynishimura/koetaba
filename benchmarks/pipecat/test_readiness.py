@@ -43,7 +43,7 @@ def github(**ended):
     names = dict.fromkeys(readiness.PLATFORMS, "success") | ended
     return {
         "check_runs": [
-            {"name": name, "conclusion": end, "head_sha": COMMIT}
+            {"id": 2, "name": name, "conclusion": end, "head_sha": COMMIT}
             for name, end in names.items()
         ]
     }
@@ -193,6 +193,16 @@ class Readiness(unittest.TestCase):
         self.save("github.json", github())
         self.save("quality.json", quality(checks=[{"name": "ci"}]))
         self.only("quality.json", "fail", "osv")
+
+    def test_the_newest_run_of_a_check_counts(self):
+        # GitHub lists the newest first.
+        runs = github()["check_runs"]
+        old = runs[0] | {"id": 1, "conclusion": "cancelled"}
+        self.save("github.json", {"check_runs": [*runs, old]})
+        self.only("github.json", "pass", "")
+        new = runs[0] | {"id": 3, "conclusion": "failure"}
+        self.save("github.json", {"check_runs": [new, *runs]})
+        self.only("github.json", "fail", "failure")
 
     def test_a_short_late_or_interrupted_hour(self):
         for name, trial in {

@@ -5,7 +5,7 @@ one ONNX Runtime CPU session. Each call keeps its own audio history and
 model state. Share a pool across Pipecat pipelines, or score PCM directly
 from asyncio.
 
-![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 4.2 cores, Koetaba 1.8. Peak memory: 2,832 MiB and 668 MiB. Reply time at the 99th percentile: 8.0 ms and 7.4 ms.](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/assets/results.svg)
+![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/assets/results.svg)
 
 ## Install
 

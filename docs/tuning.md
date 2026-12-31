@@ -13,13 +13,14 @@ its work.
 
 | Calls | Processes | Reply p99 | Length |
 | ---: | ---: | ---: | --- |
-| 128 | 4 | 7.4 ms | one hour |
-| 256 | 4 | 8.9 ms | one hour |
+| 128 | 4 | 6.8 ms | one hour |
+| 256 | 4 | 6.5 ms | one hour |
 
-These trials predate version 0.1.0. At 256 calls their first reply after a
-reconnect took 48.5 ms at p99, against 3.3 ms at 128. Version 0.1.0 took
-[3.1 ms](benchmarks.md#version-010) at 256 calls. Another version or a busier
-host can be slower, so stay near 32 calls per process if that matters to you.
+These are the [trials of version 0.1.1](benchmarks.md#one-hour-at-128-and-256-calls).
+The first reply after a reconnect took 2.9 ms at p99 with 256 calls. In
+[earlier trials](benchmarks.md#before-the-first-release) it took 48.5 ms, against
+3.3 ms at 128. Another version or a busier host can be slower, so stay near 32
+calls per process if that matters to you.
 
 More processes are not always better. With [eight](../benchmarks/pipecat/CAPACITY.md#matched-hour-after-fixing-analyzer-lifetime)
 Koetaba had worse latency than Pipecat's analyzer. Create the pool after

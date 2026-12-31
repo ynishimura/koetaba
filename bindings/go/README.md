@@ -11,16 +11,16 @@ glibc 2.28 or newer) or macOS on Apple silicon. Rust is not needed. In your
 application's module, add the package:
 
 ```sh
-go get github.com/ynishimura/koetaba/bindings/go@v0.1.0
+go get github.com/ynishimura/koetaba/bindings/go@v0.1.1
 ```
 
 The package loads a native library when you create the first worker.
-Download the [release archive](https://github.com/ynishimura/koetaba/releases/tag/bindings/go/v0.1.0)
+Download the [release archive](https://github.com/ynishimura/koetaba/releases/tag/bindings/go/v0.1.1)
 of the same version for your platform:
 
 ```sh
-release=https://github.com/ynishimura/koetaba/releases/download/bindings/go/v0.1.0
-archive=koetaba-go-0.1.0-$(go env GOOS)-$(go env GOARCH).tar.gz
+release=https://github.com/ynishimura/koetaba/releases/download/bindings/go/v0.1.1
+archive=koetaba-go-0.1.1-$(go env GOOS)-$(go env GOARCH).tar.gz
 curl -fL -O "$release/$archive" -O "$release/$archive.sha256"
 shasum -a 256 -c "$archive.sha256"
 tar -xzf "$archive"
@@ -170,7 +170,7 @@ compiler, Go, libopus development headers and the two asset paths
 from the example. No Rust toolchain or network access is needed.
 
 ```sh
-./scripts/check-go-sdk /path/to/koetaba-go-0.1.0-linux-amd64.tar.gz
+./scripts/check-go-sdk /path/to/koetaba-go-0.1.1-linux-amd64.tar.gz
 ```
 
 This checks the host and checksum, builds both consumers with the module

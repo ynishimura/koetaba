@@ -13,9 +13,9 @@ Rust、Python（asyncio）、[Pipecat](https://github.com/pipecat-ai/pipecat) �
 </div>
 
 Koetaba は、同時に進む複数の通話の音声をまとめて 1 つの ONNX Runtime セッションで推論します。
-標準の Silero モデルで 128 通話を 1 時間再生した試験では、Pipecat 標準の Silero アナライザーと比べてサーバーの CPU 時間が 56.5%、ピークメモリが 76.4% 減り、発話状態の判定は一致しました。
+標準の Silero モデルで 128 通話を 1 時間再生した試験では、Pipecat 標準の Silero アナライザーと比べてサーバーの CPU 時間が 57.8%、ピークメモリが 77.3% 減り、発話状態の判定は一致しました。バッチをまとめるために最大 3 ms 待つ設定で、応答時間の 99 パーセンタイルは 6.8 ms（標準は 4.6 ms）でした。
 
-![128 通話を 1 時間処理したときのサーバー負荷。平均 CPU 使用量は Pipecat 標準が 4.2 コア、Koetaba が 1.8 コア。ピークメモリは 2,832 MiB と 668 MiB。応答時間の 99 パーセンタイルは 8.0 ms と 7.4 ms](docs/assets/results-ja.svg)
+![128 通話を 1 時間処理したときのサーバー負荷。平均 CPU 使用量は Pipecat 標準が 3.2 コア、Koetaba が 1.3 コア。ピークメモリは 2,726 MiB と 618 MiB。応答時間の 99 パーセンタイルは 4.6 ms と 6.8 ms](docs/assets/results-ja.svg)
 
 **LiveKit Agents ではジョブごとにプロセスを分けたまま**、[親のイベントループ上のワーカー](examples/livekit-agents/EQUAL.md#use-the-shared-worker)で SDK 内蔵の Silero を共有できます。通話ごとに履歴を分け、1 通話目からすべての推論を Unix ソケット経由でワーカーに送ります。
 
@@ -33,7 +33,7 @@ uvloop を使った 4.16 秒の試験で、2・4・8・16・32・64 通話では
 Linux の 64 ジョブの短時間試験で、双方とも uvloop と SDK 標準の先読みを使った場合、内蔵版に比べて 4 組すべてで CPU 時間とメモリが減りました。削減率の中央値は CPU 時間が 16.2%、ピーク PSS が 1.40% です。標準の asyncio では 4 組中 3 組で両方が減りました。
 uvloop と標準の先読みで各 62.4 秒に延ばした 3 組では、CPU 時間が中央値で 12.9%、ピーク PSS が 0.35% 減りました。CPU 時間のばらつきが大きく、1 組ではピーク PSS が増えました。[全試行の結果と遅延](examples/livekit-agents/SHARED_SDK.md#measurement)も確認できます。
 
-公式 Silero プラグインとの比較では、別の [Linux 試験](examples/livekit-agents/LINUX.md)で ONNX ワーカーの共有により 64 ジョブのピーク PSS が約 40% 減りました。再測定では p99 が目標の 20 ms を超えた回もあります。[ジョブ内で推論した場合](examples/livekit-agents/MATCHED.md)と [macOS の測定結果](examples/livekit-agents/JOBS.md)もあります。
+公式 Silero プラグインに対しては、全ジョブで 1 つの [ONNX ワーカー](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)を共有すると、64 ジョブで CPU 時間が 23.9%、ピーク PSS が 37.0% 減りました（0.1.1 を Intel iMac で 6 回測った中央値）。CPU 時間が減るのは 8 ジョブからで、1・2 ジョブでは増えました。内蔵の Silero と比べると、どのジョブ数でもこのワーカーのほうが CPU 時間とメモリを多く使いました。[ジョブ内で推論した場合](examples/livekit-agents/MATCHED.md)と [macOS の測定結果](examples/livekit-agents/JOBS.md)もあります。
 
 [結果と制約](docs/benchmarks.md)（英語）も確認してください。Koetaba はアルファ版です。1.0 までは、マイナーバージョンの更新で API が変わることがあります。
 内容に差がある場合は[英語版](README.md)を優先してください。
@@ -59,6 +59,7 @@ Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/bench
 次の場合は、ほかの方法を検討してください。
 
 - 同時通話が数件だけの場合。削減できる処理が少なく、バッチを待つ設定では遅延が増えることがあります。
+- LiveKit Agents のジョブで内蔵の検出器を使っている場合。[実際のルームでの試験](examples/livekit-agents/ROOMS.md)では、4〜48 通話で `koetaba serve` の CPU 時間が 5〜17% 多くなりました。
 - 音声を 16 kHz、モノラルの PCM16LE に変換できない場合。0.1.1 からは [8 kHz](docs/models.md#8-khz-audio) にも対応します。
 - GPU で推論したい場合。Koetaba は CPU だけを使います。
 - 話者交代の判定、話者分離、文字起こしが必要な場合。Koetaba が返すのは発話確率か、Pipecat の発話状態です。
@@ -155,7 +156,7 @@ asyncio.run(main())
   同じ RTP 送信元が復帰したら、`track.ResetAudio()` で Opus デコーダーをそのまま初期化し、古い判定結果を破棄します。別の送信元がトラックを引き継ぐ場合は、以前の読み取り処理を止めてから [`track.Reset()`](integrations/livekit-go/README.md#loss-pauses-and-reconnects) を呼びます。
   [ローカルルームでの接続試験](examples/livekit-go/LOOPBACK.md)では、シグナリング再接続、パケット欠落、Opus DTX 有効時の無音からの復帰を確認できます。
 - [LiveKit Agents 用のプラグイン](examples/livekit-agents/README.md)は Python 3.13 の `AgentSession` で使えます。リポジトリ直下で `python -m pip install './examples/livekit-agents[silero]'` を実行し、`python -m livekit.plugins.koetaba` で認証情報なしで動作を確認できます。
-  別プロセスのジョブで共有する場合は、このソースから両方の wheel をビルドし、非公開のディレクトリを用意して `koetaba serve ~/.koetaba/vad.sock --livekit` を起動します。各ジョブでは [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs) を使います。
+  別プロセスのジョブで共有する場合は、Koetaba 0.1.1 以降を入れ、非公開のディレクトリを用意して `koetaba serve ~/.koetaba/vad.sock --livekit` を起動します。各ジョブでは [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs) を使います。[`fallback=True`](examples/livekit-agents/README.md#when-the-worker-fails) を付けると、ワーカーが停止しても LiveKit 内蔵の Silero に切り替えて通話を続けます。
   `shared` と `silero_defaults` は既定で公式プラグインの発話判定に合わせます。Agents 1.9.7 の内蔵 VAD に合わせる場合は `policy="builtin"` を指定します。
   1 ジョブ 1 通話なら、別ワーカーが不要な [`KoetabaVAD.inline(on_error=failed)`](examples/livekit-agents/README.md#reuse-the-bundled-model) も使えます。導入前にイベントループの遅延を確認してください。
 

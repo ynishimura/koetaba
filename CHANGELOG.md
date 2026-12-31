@@ -24,104 +24,132 @@ Private modules such as `_native`, exception text, the experimental
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
 
-## Unreleased
+## 0.1.1
 
-- Load the local ONNX pool only when requested. The LiveKit parent can
-  serve Silero without importing the job adapter or remote client.
-  Shared 16 kHz mono jobs score the packet buffer before wrapping it in
-  an audio frame. See [the short-turn replay](examples/livekit-agents/SHORT.md).
+Processes on one host can now share one detector, and the `koetaba` command
+explains an installation and compares it with your current one. Code written for
+0.1.0 needs no change, and new options are off until you set them. This is still
+an alpha.
 
-- Transfer completed LiveKit speech audio to the end event and keep just
-  the 500 ms prefix for the next utterance. Shared 16 kHz mono streams
-  reuse the same PCM for scoring and inference events. The remote client
-  releases sent packets before waiting for the score, and SDK workers
-  read aligned PCM without changing the v1 wire format.
+In [one-hour trials of this version](docs/benchmarks.md#one-hour-at-128-and-256-calls)
+the first reply after a reconnect took 2.9 ms at p99 with 256 Pipecat calls, and no
+minute missed the 20 ms target with 128 or 256. At 128 calls Koetaba used 57.8% less
+CPU time and 77.3% less peak memory than Pipecat's own analyzer. Its replies took
+6.8 ms at p99, against 4.6 ms.
 
-- Reuse one response timer across remote requests. `await stream.reset()`
-  starts a new history with the next window on the same connection.
-  A hard flush on a shared LiveKit stream with `policy="builtin"` now
-  discards any active speech without a synthetic end event and restarts
-  the sample clock. See [the matched Linux trials](examples/livekit-agents/EQUAL.md).
+New commands:
 
-- Add [LoopSileroWorker](examples/livekit-agents/FIRST.md) to serve isolated
-  LiveKit jobs on the parent event loop. Shared streams using the builtin
-  policy collect metrics without a second event queue. Applications can
-  call `release_idle_pages()` after startup on glibc.
+- `koetaba doctor` explains an installation that does not work and can print
+  [JSON](docs/api.md#command-line).
+- `koetaba benchmark` [compares](docs/benchmarks.md#compare-on-your-machine)
+  CPU time, memory and latency with stock Pipecat on your machine. With
+  `--profile livekit` it [compares the detectors](docs/benchmarks.md#livekit-agents-jobs)
+  for LiveKit Agents jobs on Linux. It shows no savings when a reply, a window
+  or a speech decision differs, suggests only settings that it ran, and can save
+  a JSON file and an HTML page.
 
-- Offer a [shared thread for small LiveKit Agents deployments](examples/livekit-agents/SMALL.md)
-  with `SharedSileroWorker(path, in_process=True)`. Keep the job processes
-  separate. Load Koetaba's native pool extension only when needed.
-- Add a [Linux shared SDK worker](examples/livekit-agents/SHARED_SDK.md)
-  for LiveKit Agents. One process serves up to 64 calls with the SDK's
-  native Silero model. Use one persistent socket reader per remote
-  stream and handle fragmented replies without an asyncio stream buffer.
-- Add the `koetaba` command. `koetaba doctor` explains an installation that
-  does not work and can print [JSON](docs/api.md#command-line).
-- Add `koetaba benchmark`, which [compares](docs/benchmarks.md#compare-on-your-machine)
-  CPU time, memory and latency with stock Pipecat on your machine. It shows
-  no savings when a reply, a window or a speech decision differs, suggests
-  only settings that it ran, and can save a JSON file and an HTML page.
-- Add `koetaba benchmark --profile livekit`, which [compares](docs/benchmarks.md#livekit-agents-jobs)
-  a shared worker with the other detectors for LiveKit Agents jobs on Linux.
-- Add `koetaba serve` and `koetaba.shared.RemotePool`. Processes on one Linux
-  or macOS host can [share one worker](docs/shared-worker.md) over a Unix
-  socket, with Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the
-  load. Experimental.
-- Say [what a shared worker counts](docs/metrics.md#shared-worker) and
-  [what exporting it costs](examples/observability/README.md#shared-worker-of-livekit-agents-jobs),
-  and replay outages against the example Prometheus alerts.
-- `StreamClosed` on a remote stream now says when the shared worker was lost,
-  also when no window was waiting at that moment.
-- Compare detectors with LiveKit Agents jobs [in real rooms](examples/livekit-agents/ROOMS.md)
-  for minutes or an hour. On the first host the shared worker used more CPU time
-  than LiveKit's bundled detector.
-- Check two LiveKit Agents jobs that share a worker [through packet loss, jitter,
-  outages and a killed worker](examples/livekit-go/LOOPBACK.md#agents-that-share-a-worker).
-- Show that 48 calls on a shared worker keep their pace [next to clients that
-  misbehave](docs/shared-worker.md#overload).
-- Add an example that [recovers from a failed worker](examples/recovery/README.md)
-  and uses stock Silero in the meantime. Experimental.
-- Add [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,
+One worker for several processes, experimental:
+
+- `koetaba serve` and `koetaba.shared.RemotePool` let processes on one Linux or
+  macOS host [share one worker](docs/shared-worker.md) over a Unix socket, with
+  Pipecat, LiveKit Agents or raw PCM. `koetaba status` shows the load.
+- A [container image](docker/README.md) of that worker for Linux x86_64 and
+  ARM64 runs without root, network or a bundled model.
+- An example [recovers from a failed worker](examples/recovery/README.md) and
+  uses stock Silero in the meantime.
+- `await stream.reset()` on a remote stream starts a new history on the same
+  connection. A stream that lost its worker says so in `StreamClosed`, also when
+  no window was waiting.
+- 48 calls on a shared worker keep their pace
+  [next to clients that misbehave](docs/shared-worker.md#overload), and two LiveKit
+  Agents jobs recover [from packet loss, outages and a killed worker](examples/livekit-go/LOOPBACK.md#agents-that-share-a-worker).
+- [Real LiveKit rooms](examples/livekit-agents/ROOMS.md) compare detectors for
+  minutes or an hour. `koetaba serve` used more CPU time than the detector that
+  LiveKit Agents bundles, 12.8% more in an hour with 32 calls. On hosted machines the
+  worker on AgentServer's event loop used less in 44 of 48 pairs, and with paired
+  requests 9.1% less [with 48 calls](examples/livekit-agents/ROOMS.md#five-setups-with-48-calls)
+  on a larger one.
+- See [what a shared worker counts](docs/metrics.md#shared-worker) and
+  [what exporting it costs](examples/observability/README.md#shared-worker-of-livekit-agents-jobs).
+
+Audio and scheduling:
+
+- [8 kHz audio](docs/models.md#8-khz-audio) with `VadPool(sample_rate=8000)`,
   `RemotePool(path, sample_rate=8000)` and `WorkerConfig::sample_rate`. The
   default stays 16 kHz.
-- Add `VadPool(latency_budget_ms=...)` and `WorkerConfig::latency_budget`, which
+- `VadPool(latency_budget_ms=...)` and `WorkerConfig::latency_budget`
   [choose the batch wait](docs/tuning.md#let-the-pool-choose) from the recent
   load. Off by default. `PoolStats` and the metrics show the current choice.
-- Add a [live demo](examples/demo/README.md) that shows which calls share an
-  inference, on your computer and without a microphone.
-- Add a [container image](docker/README.md) of that worker for Linux x86_64 and
-  ARM64. It runs without root, network or a bundled model.
-- Describe how to [upgrade and roll back](docs/guide.md#upgrade-and-roll-back)
-  with calls running, and rehearse it against the last release for every change.
-- Check the CPU, checksums and exact contents of every wheel and Go archive
-  before a release, and add provenance to the Go archives. The release notes
-  and files on GitHub now appear after all other uploads.
-- Add [LiveKit Agents process sharing](examples/livekit-agents/README.md#share-a-worker-across-jobs)
-  with `koetaba serve --livekit`, `KoetabaVAD.shared()` and a socket check
-  from a job environment without model dependencies.
-- Support `policy="builtin"` for the decision rules of the bundled Silero
-  VAD in LiveKit Agents 1.9.7. Keep the explicit plugin policy as the default.
-  Add optional `koetaba serve --uvloop` and a [Linux job comparison](examples/livekit-agents/LINUX.md).
-- Coalesce short 16 kHz mono packets before waking each AgentSession's
-  scoring task. Document the [VAD-only Linux setup](examples/livekit-agents/BUILTIN.md)
-  and its resource use against the bundled detector.
-- Add opt-in `KoetabaVAD.inline()` to reuse LiveKit's bundled model in
-  single-call jobs. Match its 500 ms prefix and 60 s speech buffer with
-  `policy="builtin"`. Check event PCM in [matched Linux trials](examples/livekit-agents/MATCHED.md).
-- Add a [Linux shared worker example](examples/livekit-agents/MATCHED.md#experimental-rust-worker)
-  that serves the same clients directly from Rust.
+- The native pool is loaded when a program first asks for it. A process that
+  only uses `koetaba.shared` as a client never loads it.
+
+Learning and operating:
+
+- A [live demo](examples/demo/README.md) shows which calls share an inference,
+  on your computer and without a microphone.
+- The guide describes how to [upgrade and roll back](docs/guide.md#upgrade-and-roll-back)
+  with calls running. Every change rehearses it against the last release.
+- The example Prometheus alerts are replayed against recorded outages.
+- Before a release, the CPU, checksums and exact contents of every wheel and Go
+  archive are checked, and Go archives have provenance. The release notes and
+  files on GitHub now appear after all other uploads.
+
+The [LiveKit Agents plugin](examples/livekit-agents/README.md) has a version of
+its own, and its changes are below.
 
 ## LiveKit Agents plugin 0.1.1
 
-- Keep calls running when the shared worker fails.
-  [`KoetabaVAD.shared(..., fallback=True)`](examples/livekit-agents/README.md#when-the-worker-fails)
-  goes on with LiveKit's bundled Silero model in the job.
-- Package the optional [Python plugin](examples/livekit-agents/README.md)
-  independently of the core wheel. Support Koetaba 0.1.x, Python 3.13 and
-  LiveKit Agents 1.9.6 or 1.9.7.
-- Add the `silero` extra, `silero_pool()` and a local installation check.
-  The regular constructor and `silero_defaults(pool)` still accept a
-  caller-supplied pool.
+The first version of the optional [Python plugin](examples/livekit-agents/README.md)
+on PyPI. It is separate from the core wheel and supports Koetaba 0.1.x, Python
+3.13 and LiveKit Agents 1.9.6 or 1.9.7. Everything that shares a worker needs
+Koetaba 0.1.1.
+
+- The `silero` extra, `silero_pool()` and a local installation check. The
+  regular constructor and `silero_defaults(pool)` accept a pool of your own.
+- [Share one worker across jobs](examples/livekit-agents/README.md#share-a-worker-across-jobs)
+  with `koetaba serve --livekit` and `KoetabaVAD.shared()`. A job environment
+  can check the socket without model dependencies. `koetaba serve --uvloop` is
+  optional. In [six rounds](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)
+  with 64 jobs it used 23.9% less CPU time and 37.0% less peak memory than Silero in
+  every job. The detector that LiveKit Agents bundles used less of both at every load.
+- `KoetabaVAD.shared(..., fallback=True)` keeps a call running
+  [when the shared worker fails](examples/livekit-agents/README.md#when-the-worker-fails).
+  The job goes on with the Silero model that LiveKit Agents bundles. Off by default.
+- `KoetabaVAD.shared(..., policy="builtin", paired=True)` sends
+  [two windows in one request](examples/livekit-agents/SHARED_SDK.md#send-two-ready-windows-together)
+  when one packet completes both. It needs a worker with the model of the SDK, not
+  `koetaba serve`. With [48 rooms](examples/livekit-agents/ROOMS.md#five-setups-with-48-calls)
+  it saved 36% of the requests and 3.1% of the CPU time.
+- `policy="builtin"` follows the decision rules of the Silero VAD that LiveKit
+  Agents 1.9.7 bundles, with its 500 ms prefix and 60 s speech buffer. The rules
+  of the plugin stay the default. A hard flush with `policy="builtin"` discards
+  active speech without an end event and restarts the sample clock. See
+  [the matched trials](examples/livekit-agents/EQUAL.md).
+- `KoetabaVAD.inline()` uses LiveKit's bundled model in the process of one call,
+  as an [option](examples/livekit-agents/MATCHED.md).
+- [`SharedSileroWorker`](examples/livekit-agents/SHARED_SDK.md) serves up to 64
+  calls with the native model of the SDK from one process, or from
+  [a thread](examples/livekit-agents/SMALL.md) of a small deployment.
+  [`LoopSileroWorker`](examples/livekit-agents/FIRST.md) does so on the event loop
+  of the parent. `SharedSileroWorker(path, cpu=...)` keeps the worker
+  [on one Linux CPU](examples/livekit-agents/SHARED_SDK.md#keep-the-selector-on-one-linux-cpu).
+  Several of them in one parent can
+  [split the calls across threads](examples/livekit-agents/SHARED_SDK.md#split-the-calls-across-threads).
+  Workers load the model before they accept audio, and `stats()` returns their
+  counters. Applications can call `release_idle_pages()` after startup on glibc.
+- Shared 16 kHz mono jobs join short packets before they wake the scoring task,
+  and use one copy of the audio for scoring and events. See
+  [the short-turn replay](examples/livekit-agents/SHORT.md) and the
+  [VAD-only setup](examples/livekit-agents/BUILTIN.md).
+- A [Linux example](examples/livekit-agents/MATCHED.md#experimental-rust-worker)
+  serves the same clients directly from Rust.
+
+## Go SDK 0.1.1
+
+- The archives are built from the 0.1.1 crate and carry provenance. The SDK's
+  interface is unchanged.
+- The [LiveKit example](examples/livekit-go/LOOPBACK.md) subscribes again when a
+  restart of the media connection failed, which the LiveKit SDK does not do.
 
 ## Go SDK 0.1.0
 
@@ -136,7 +164,7 @@ when changing its dependency range.
 First release on PyPI and crates.io. This is an alpha with two known gaps.
 
 - At 256 calls the first reply after a reconnect took
-  [48.5 ms at p99](docs/benchmarks.md#one-hour-at-128-and-256-calls), above the
+  [48.5 ms at p99](docs/benchmarks.md#before-the-first-release), above the
   20 ms target. At 128 calls it took 3.3 ms.
 - Those one-hour trials ran on earlier code and have not been repeated on this
   version. Measure your own load before relying on a call count.

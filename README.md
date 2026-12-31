@@ -15,11 +15,12 @@ Try the experimental [Go and LiveKit](#go-and-livekit) integrations.
 
 Koetaba (こえたば, “a bundle of voices”) batches audio from concurrent calls
 into a single ONNX Runtime session. In a one-hour replay of 128 calls with
-the original Silero model, it used 56.5% less server CPU time and 76.4%
+the original Silero model, it used 57.8% less server CPU time and 77.3%
 less peak memory than Pipecat's own Silero analyzer, and it detected the
-same speech.
+same speech. It waited up to 3 ms to fill a batch, and its reply time was
+6.8 ms at the 99th percentile, against 4.6 ms.
 
-![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 4.2 cores, Koetaba 1.8. Peak memory: 2,832 MiB and 668 MiB. Reply time at the 99th percentile: 8.0 ms and 7.4 ms.](docs/assets/results.svg)
+![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](docs/assets/results.svg)
 
 **LiveKit Agents can keep one process per job.** The
 [parent-loop worker](examples/livekit-agents/EQUAL.md#use-the-shared-worker)
@@ -63,9 +64,11 @@ median savings were 12.9% CPU time and 0.35% peak PSS. CPU time
 varied widely and peak PSS rose in one pair. See
 [all pairs and latency](examples/livekit-agents/SHARED_SDK.md#measurement).
 
-For the explicit Silero plugin, an [ONNX worker](examples/livekit-agents/LINUX.md)
-reduced peak PSS by about 40% at 64 jobs in a different Linux replay.
-One repeat exceeded the 20 ms p99 target. See also
+For the explicit Silero plugin, one [ONNX worker](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)
+for all jobs used 23.9% less CPU time and 37.0% less peak PSS at 64 jobs, the
+median of six rounds with version 0.1.1 on an Intel iMac. It used less CPU time
+from 8 jobs and more at one and two. Bundled Silero used less CPU time and memory
+than this worker at every load. See also
 [inline scoring](examples/livekit-agents/MATCHED.md) and the
 [macOS results](examples/livekit-agents/JOBS.md).
 
@@ -102,6 +105,8 @@ Look elsewhere when you have
 
 - a handful of calls. Sharing a session saves little, and waiting for a
   batch can add latency.
+- LiveKit Agents jobs that use its bundled detector. [In real rooms](examples/livekit-agents/ROOMS.md)
+  with 4 to 48 calls, `koetaba serve` used 5 to 17% more CPU time.
 - audio that you cannot convert to 16 kHz mono PCM16LE. Version 0.1.1 adds
   [8 kHz](docs/models.md#8-khz-audio).
 - a GPU to run the model on. Koetaba uses the CPU only.
@@ -257,9 +262,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   in a Python 3.13 `AgentSession`. From this checkout, run
   `python -m pip install './examples/livekit-agents[silero]'` and
   `python -m livekit.plugins.koetaba` for a local check without credentials.
-  For separate jobs, build both wheels from this checkout, run
+  For separate jobs, install Koetaba 0.1.1 or later, run
   `koetaba serve ~/.koetaba/vad.sock --livekit` in a private directory
   and use [`KoetabaVAD.shared(path, on_error=failed)`](examples/livekit-agents/README.md#share-a-worker-across-jobs).
+  With [`fallback=True`](examples/livekit-agents/README.md#when-the-worker-fails)
+  a call goes on with LiveKit's bundled Silero if the worker fails.
   Both `shared` and `silero_defaults` default to the explicit plugin's
   policy. Pass `policy="builtin"` for the bundled VAD's speech rules in Agents 1.9.7.
   For one real-time stream per job,

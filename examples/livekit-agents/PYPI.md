@@ -19,7 +19,7 @@ Already have a pool? Install `koetaba-livekit-agents` without extras and pass
 it to `KoetabaVAD(pool)`. This installs Koetaba 0.1.x and LiveKit Agents
 1.9.6 or 1.9.7. Installing the base `koetaba` alone leaves LiveKit optional.
 
-On Linux, this checkout also provides
+On Linux, the plugin also provides
 `livekit.plugins.koetaba.worker.SharedSileroWorker`. It runs the
 bundled Silero model in a single AgentServer child. Call
 `await worker.start()` in the parent's request handler before
@@ -38,7 +38,7 @@ speech without an end event and restarts the sample clock, as in the
 bundled detector. The next segment starts on the same socket with a
 fresh model history. Close the stream when the call ends.
 
-With a build from this checkout and one real-time call per job, use
+With one real-time call per job, use
 `KoetabaVAD.inline(on_error=failed)` to reuse the SDK's bundled
 Silero model. This also works without extras. The job yields between
 predictions, but a single prediction runs synchronously on its event
@@ -84,10 +84,9 @@ emits one inference per 512 samples. Flush before changing sample rates.
 
 ## One process per job
 
-With matching builds that include the experimental shared worker, start
+With Koetaba 0.1.1 or later, start the experimental shared worker with
 `koetaba serve ~/.koetaba/vad.sock --livekit` on the host with the Silero
-extra. Create the directory with mode 0700 first. The released Koetaba
-0.1.0 wheel lacks this command. On Linux or macOS, check connectivity from
+extra. Create the directory with mode 0700 first. On Linux or macOS, check connectivity from
 the job environment with `python -m livekit.plugins.koetaba --socket ~/.koetaba/vad.sock`.
 Use `KoetabaVAD.shared(socket_path, on_error=failed)` in each job instead of
 loading a model per process. Add `fallback=True` to continue a call with the
