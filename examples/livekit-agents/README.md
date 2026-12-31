@@ -28,7 +28,7 @@ in a single continuous call with the lighter worker and job imports.
 
 ## Reuse the bundled model
 
-For one real-time stream per job, install the plugin from this checkout
+For one real-time stream per job, install `koetaba-livekit-agents`
 without the Silero extra. Keep the SDK's Linux model preload and your
 current event loop. Use the same error callback as for a shared worker.
 
@@ -54,22 +54,19 @@ bursty input or isolation from model stalls, use a worker. Omit the
 
 ## Install in an existing application
 
-The plugin targets Koetaba 0.1.x. Before its first PyPI upload, install
-from a checkout of this revision in a Python 3.13 environment. From the
-repository root, run the following commands.
+The plugin targets Koetaba 0.1.x. Install it in a Python 3.13 environment.
 
 ```sh
-python -m pip install './examples/livekit-agents[silero]'
+python -m pip install 'koetaba-livekit-agents[silero]'
 python -I -m livekit.plugins.koetaba
 ```
 
-After the first upload, the equivalent registry install is
-`python -m pip install 'koetaba-livekit-agents[silero]'`.
-The extra provides ONNX Runtime and the model from the LiveKit Silero
-wheel. The check processes 32 ms of silence without a room or credentials.
-Use `with silero_pool() as pool:` inside your event loop, importing
-`silero_pool` from `livekit.plugins.koetaba`. See the [complete session
-example](PYPI.md#use-in-a-session).
+To use a checkout instead, install `'./examples/livekit-agents[silero]'`
+from the repository root. The extra provides ONNX Runtime and the model
+from the LiveKit Silero wheel. The check processes 32 ms of silence
+without a room or credentials. Use `with silero_pool() as pool:` inside
+your event loop, importing `silero_pool` from `livekit.plugins.koetaba`.
+See the [complete session example](PYPI.md#use-in-a-session).
 
 If the application already supplies a pool, omit `[silero]`. The plugin
 installs the base Koetaba package and LiveKit Agents. It never downloads

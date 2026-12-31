@@ -2,8 +2,7 @@
 
 This image runs [`koetaba serve`](../docs/shared-worker.md) for other containers
 on the same Linux host. They share a Unix socket in a Docker volume, so the
-worker needs no network and opens no port. It is experimental and comes out
-with version 0.1.1.
+worker needs no network and opens no port. It is experimental.
 
 One worker is only useful if several calls connect to it. A worker next to every
 call loads as many models as before and cannot batch.
