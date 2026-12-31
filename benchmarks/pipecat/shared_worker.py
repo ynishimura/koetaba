@@ -217,6 +217,25 @@ class SharedWorker(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(StreamClosed):
                 await stream.score(SILENCE)
 
+    async def test_a_reply_to_another_window_ends_the_stream(self):
+        for wrong in (0, 2):  # repeated, and one ahead
+
+            async def answer(reader, writer, wrong=wrong):
+                await reader.readexactly(len(HELLO))
+                writer.write(shared._WELCOME.pack(shared._MAGIC, 1, 0))
+                for sequence in (0, wrong):
+                    await reader.readexactly(shared._REQUEST.size + 1024)
+                    writer.write(shared._REPLY.pack(sequence, 0, 0.5))
+                writer.close()
+
+            with self.subTest(wrong=wrong):
+                server = await asyncio.start_unix_server(answer, path=self.socket)
+                async with server, aclosing(self.remote.stream()) as stream:
+                    self.assertEqual(await stream.score(SILENCE), 0.5)
+                    with self.assertRaises(StreamClosed):
+                        await stream.score(SILENCE)
+                self.socket.unlink(missing_ok=True)
+
     async def test_invalid_requests_never_reach_the_model(self):
         requests = {
             "short window": (0, 1, 1022),
