@@ -379,7 +379,9 @@ command, the report says that it is incomplete.
 `--json`, `--html` and `--from` work as above. The profile needs LiveKit Agents
 1.9.6 or 1.9.7 and three CPUs, and refuses a load for which the memory is not
 free. The longer [Linux trials](../examples/livekit-agents/LINUX.md) use the
-same code.
+same code. In [six rounds with version 0.1.1](../examples/livekit-agents/LINUX.md#six-rounds-with-version-011),
+the shared worker used less CPU time than the plugin from 8 jobs and more than the
+bundled detector at every load.
 
 ## Measure your own service
 

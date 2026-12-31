@@ -33,7 +33,7 @@ uvloop を使った 4.16 秒の試験で、2・4・8・16・32・64 通話では
 Linux の 64 ジョブの短時間試験で、双方とも uvloop と SDK 標準の先読みを使った場合、内蔵版に比べて 4 組すべてで CPU 時間とメモリが減りました。削減率の中央値は CPU 時間が 16.2%、ピーク PSS が 1.40% です。標準の asyncio では 4 組中 3 組で両方が減りました。
 uvloop と標準の先読みで各 62.4 秒に延ばした 3 組では、CPU 時間が中央値で 12.9%、ピーク PSS が 0.35% 減りました。CPU 時間のばらつきが大きく、1 組ではピーク PSS が増えました。[全試行の結果と遅延](examples/livekit-agents/SHARED_SDK.md#measurement)も確認できます。
 
-公式 Silero プラグインとの比較では、別の [Linux 試験](examples/livekit-agents/LINUX.md)で ONNX ワーカーの共有により 64 ジョブのピーク PSS が約 40% 減りました。再測定では p99 が目標の 20 ms を超えた回もあります。[ジョブ内で推論した場合](examples/livekit-agents/MATCHED.md)と [macOS の測定結果](examples/livekit-agents/JOBS.md)もあります。
+公式 Silero プラグインに対しては、全ジョブで 1 つの [ONNX ワーカー](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)を共有すると、64 ジョブで CPU 時間が 23.9%、ピーク PSS が 37.0% 減りました（0.1.1 を Intel iMac で 6 回測った中央値）。CPU 時間が減るのは 8 ジョブからで、1・2 ジョブでは増えました。内蔵の Silero と比べると、どのジョブ数でもこのワーカーのほうが CPU 時間とメモリを多く使いました。[ジョブ内で推論した場合](examples/livekit-agents/MATCHED.md)と [macOS の測定結果](examples/livekit-agents/JOBS.md)もあります。
 
 [結果と制約](docs/benchmarks.md)（英語）も確認してください。Koetaba はアルファ版です。1.0 までは、マイナーバージョンの更新で API が変わることがあります。
 内容に差がある場合は[英語版](README.md)を優先してください。

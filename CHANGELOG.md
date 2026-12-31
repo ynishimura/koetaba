@@ -109,7 +109,9 @@ Koetaba 0.1.1.
 - [Share one worker across jobs](examples/livekit-agents/README.md#share-a-worker-across-jobs)
   with `koetaba serve --livekit` and `KoetabaVAD.shared()`. A job environment
   can check the socket without model dependencies. `koetaba serve --uvloop` is
-  optional. See the [Linux job comparison](examples/livekit-agents/LINUX.md).
+  optional. In [six rounds](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)
+  with 64 jobs it used 23.9% less CPU time and 37.0% less peak memory than Silero in
+  every job. The detector that LiveKit Agents bundles used less of both at every load.
 - `KoetabaVAD.shared(..., fallback=True)` keeps a call running
   [when the shared worker fails](examples/livekit-agents/README.md#when-the-worker-fails).
   The job goes on with the Silero model that LiveKit Agents bundles. Off by default.

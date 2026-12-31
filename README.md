@@ -64,9 +64,11 @@ median savings were 12.9% CPU time and 0.35% peak PSS. CPU time
 varied widely and peak PSS rose in one pair. See
 [all pairs and latency](examples/livekit-agents/SHARED_SDK.md#measurement).
 
-For the explicit Silero plugin, an [ONNX worker](examples/livekit-agents/LINUX.md)
-reduced peak PSS by about 40% at 64 jobs in a different Linux replay.
-One repeat exceeded the 20 ms p99 target. See also
+For the explicit Silero plugin, one [ONNX worker](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)
+for all jobs used 23.9% less CPU time and 37.0% less peak PSS at 64 jobs, the
+median of six rounds with version 0.1.1 on an Intel iMac. It used less CPU time
+from 8 jobs and more at one and two. Bundled Silero used less CPU time and memory
+than this worker at every load. See also
 [inline scoring](examples/livekit-agents/MATCHED.md) and the
 [macOS results](examples/livekit-agents/JOBS.md).
 
