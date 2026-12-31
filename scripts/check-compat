@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
 # Raise this after each release, so that the next one protects its additions.
-baseline=0.1.0
+baseline=0.1.1
 pipecat=1.19.0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
