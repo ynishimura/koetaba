@@ -13,14 +13,14 @@ use std::{
     sync::Mutex,
 };
 
-const HIDDEN: usize = 128;
-const MAX_HISTORY: usize = 64;
+pub(crate) const HIDDEN: usize = 128;
+pub(crate) const MAX_HISTORY: usize = 64;
 
 /// The input that Silero expects at one sample rate, in samples.
 #[derive(Clone, Copy)]
 pub(crate) struct Rate {
-    hz: i64,
-    history: usize,
+    pub hz: i64,
+    pub history: usize,
     pub window: usize,
 }
 
@@ -42,7 +42,7 @@ impl Rate {
 pub(crate) struct State {
     // The first half is enough at 8 kHz.
     pub tail: [f32; MAX_HISTORY],
-    layers: [[f32; HIDDEN]; 2],
+    pub layers: [[f32; HIDDEN]; 2],
 }
 
 impl Default for State {

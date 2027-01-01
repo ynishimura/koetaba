@@ -3,6 +3,7 @@ use crate::{
     BatchReason, Batching, Error, MAX_BATCH, SubmitError,
     adaptive::Adaptive,
     metrics::{BatchTiming, Telemetry, TelemetryMode},
+    native::Native,
     silero::{Rate, Silero, State},
 };
 use std::{
@@ -20,6 +21,17 @@ use std::{
 /// A longer wait would meet the next window of the same streams.
 const MAX_BUDGET: Duration = Duration::from_millis(32);
 
+/// What computes the scores. Both read the same model file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Backend {
+    /// The ONNX Runtime library in [`WorkerConfig::runtime`].
+    #[default]
+    OnnxRuntime,
+    /// Koetaba's own code, without a library. Experimental.
+    Native,
+}
+
 /// Settings for a [`Worker`]. Change the defaults through the public fields.
 ///
 /// ```
@@ -30,7 +42,10 @@ const MAX_BUDGET: Duration = Duration::from_millis(32);
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct WorkerConfig {
+    /// What computes the scores. Defaults to ONNX Runtime.
+    pub backend: Backend,
     /// Trusted native ONNX Runtime library. It runs inside this process.
+    /// The native backend ignores it.
     pub runtime: PathBuf,
     /// Trusted Silero ONNX model.
     pub model: PathBuf,
@@ -60,6 +75,7 @@ impl WorkerConfig {
     /// Use the default batching settings with this runtime and model.
     pub fn new(runtime: impl Into<PathBuf>, model: impl Into<PathBuf>) -> Self {
         Self {
+            backend: Backend::OnnxRuntime,
             runtime: runtime.into(),
             model: model.into(),
             sample_rate: 16000,
@@ -67,6 +83,38 @@ impl WorkerConfig {
             max_wait: Duration::ZERO,
             latency_budget: None,
             telemetry: TelemetryMode::Off,
+        }
+    }
+
+    /// Like [`new`](Self::new), but without ONNX Runtime. Experimental.
+    /// Scores differ slightly from those of ONNX Runtime.
+    pub fn native(model: impl Into<PathBuf>) -> Self {
+        Self {
+            backend: Backend::Native,
+            ..Self::new("", model)
+        }
+    }
+}
+
+enum Engine {
+    OnnxRuntime(Silero),
+    Native(Box<Native>),
+}
+
+impl Engine {
+    fn load(config: &WorkerConfig, rate: Rate) -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(match config.backend {
+            Backend::OnnxRuntime => {
+                Self::OnnxRuntime(Silero::load(&config.runtime, &config.model, rate)?)
+            }
+            Backend::Native => Self::Native(Box::new(Native::load(&config.model, rate)?)),
+        })
+    }
+
+    fn predict(&mut self, batch: &[Job]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+        match self {
+            Self::OnnxRuntime(engine) => engine.predict(batch),
+            Self::Native(engine) => Ok(engine.predict(batch)),
         }
     }
 }
@@ -243,7 +291,7 @@ impl Worker {
         let rate = Rate::new(config.sample_rate)
             .ok_or_else(|| Error::new("sample rate must be 8000 or 16000"))?;
         let window_bytes = rate.window * 2;
-        let mut engine = Silero::load(&config.runtime, &config.model, rate).map_err(Error::new)?;
+        let mut engine = Engine::load(&config, rate).map_err(Error::new)?;
         Self::start_with_metrics(
             window_bytes,
             config.telemetry,

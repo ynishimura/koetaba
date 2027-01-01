@@ -1,7 +1,9 @@
 //! Set ORT_LIBRARY and SILERO_MODEL, then run
 //! `cargo test --locked -p koetaba --test stream_parity -- --ignored`.
 
-use koetaba::{BatchResult, MAX_BATCH, PcmFramer, Stream, SubmitError, Worker, WorkerConfig};
+use koetaba::{
+    Backend, BatchResult, MAX_BATCH, PcmFramer, Stream, SubmitError, Worker, WorkerConfig,
+};
 use std::{
     env,
     path::PathBuf,
@@ -31,8 +33,19 @@ fn a_later_worker_cannot_silently_switch_runtime_libraries() {
 #[test]
 #[ignore = "requires ORT_LIBRARY and SILERO_MODEL"]
 fn a_worker_accepts_only_windows_of_its_own_rate() {
-    let telephone = run(8000, 1, |worker| {
-        let wide = open(16000, 1, |_| {});
+    for backend in [Backend::OnnxRuntime, Backend::Native] {
+        check_window_size(backend);
+    }
+
+    let mut config = WorkerConfig::new("unused", "unused");
+    config.sample_rate = 44100;
+    let error = Worker::new(config, |_| {}).unwrap_err();
+    assert!(error.to_string().contains("8000 or 16000"), "{error}");
+}
+
+fn check_window_size(backend: Backend) {
+    let telephone = run(backend, 8000, 1, |worker| {
+        let wide = open(backend, 16000, 1, |_| {});
         let (call, neighbor) = (worker.open(), wide.open());
         assert_eq!(call.submit(0, &[0; 1024]), Err(SubmitError::WindowSize));
         assert_eq!(neighbor.submit(0, &[0; 512]), Err(SubmitError::WindowSize));
@@ -41,15 +54,10 @@ fn a_worker_accepts_only_windows_of_its_own_rate() {
         wide.close().unwrap();
     });
     // The rejected window left no history behind.
-    let fresh = run(8000, 1, |worker| {
+    let fresh = run(backend, 8000, 1, |worker| {
         worker.open().submit(1, &[0; 512]).unwrap();
     });
     assert_eq!(telephone, fresh);
-
-    let mut config = WorkerConfig::new("unused", "unused");
-    config.sample_rate = 44100;
-    let error = Worker::new(config, |_| {}).unwrap_err();
-    assert!(error.to_string().contains("8000 or 16000"), "{error}");
 }
 
 // Distinct sawtooth periods, intermittent silence and a partial final window.
@@ -66,19 +74,26 @@ fn audio(step: usize, windows: usize) -> Vec<u8> {
         .collect()
 }
 
-fn open(rate: u32, limit: usize, complete: impl FnMut(BatchResult) + Send + 'static) -> Worker {
-    let runtime = PathBuf::from(env::var_os("ORT_LIBRARY").expect("set ORT_LIBRARY"));
+fn open(
+    backend: Backend,
+    rate: u32,
+    limit: usize,
+    complete: impl FnMut(BatchResult) + Send + 'static,
+) -> Worker {
     let model = PathBuf::from(env::var_os("SILERO_MODEL").expect("set SILERO_MODEL"));
-    let mut config = WorkerConfig::new(runtime, model);
+    let mut config = match backend {
+        Backend::Native => WorkerConfig::native(model),
+        _ => WorkerConfig::new(env::var_os("ORT_LIBRARY").expect("set ORT_LIBRARY"), model),
+    };
     config.sample_rate = rate;
     config.max_batch_size = limit;
     config.max_wait = Duration::from_secs(1);
     Worker::new(config, complete).unwrap()
 }
 
-fn run(rate: u32, limit: usize, submit: impl FnOnce(&Worker)) -> Vec<(u64, f32)> {
+fn run(backend: Backend, rate: u32, limit: usize, submit: impl FnOnce(&Worker)) -> Vec<(u64, f32)> {
     let (tx, rx) = mpsc::channel();
-    let worker = open(rate, limit, move |batch| tx.send(batch).unwrap());
+    let worker = open(backend, rate, limit, move |batch| tx.send(batch).unwrap());
     submit(&worker);
     worker.close().unwrap();
 
@@ -122,13 +137,19 @@ fn send<const N: usize>(
 #[test]
 #[ignore = "requires ORT_LIBRARY and SILERO_MODEL"]
 fn interleaved_streams_match_single_window_inference() {
-    check_streams(16000, PcmFramer::new);
-    check_streams(8000, PcmFramer::new_8khz);
+    for backend in [Backend::OnnxRuntime, Backend::Native] {
+        check_streams(backend, 16000, PcmFramer::new);
+        check_streams(backend, 8000, PcmFramer::new_8khz);
+    }
 }
 
-fn check_streams<const WINDOW: usize>(rate: u32, framer: fn() -> PcmFramer<WINDOW>) {
+fn check_streams<const WINDOW: usize>(
+    backend: Backend,
+    rate: u32,
+    framer: fn() -> PcmFramer<WINDOW>,
+) {
     let calls = [audio(593, 24), audio(821, 10), audio(1073, 14)];
-    let reference = run(rate, 1, |worker| {
+    let reference = run(Backend::OnnxRuntime, rate, 1, |worker| {
         for (id, pcm) in calls.iter().enumerate() {
             let stream = worker.open();
             for (index, window) in pcm.as_chunks::<WINDOW>().0.iter().enumerate() {
@@ -138,7 +159,7 @@ fn check_streams<const WINDOW: usize>(rate: u32, framer: fn() -> PcmFramer<WINDO
         }
     });
 
-    let shared = run(rate, MAX_BATCH, |worker| {
+    let shared = run(backend, rate, MAX_BATCH, |worker| {
         let ongoing = worker.open();
         let mut frames = framer();
         let mut next = 0;
@@ -164,11 +185,15 @@ fn check_streams<const WINDOW: usize>(rate: u32, framer: fn() -> PcmFramer<WINDO
 
     assert_eq!(reference.len(), 48 * 1024 / WINDOW);
     assert_eq!(shared.len(), reference.len());
+    let tolerance = match backend {
+        Backend::Native => 1e-5,
+        _ => 1e-6,
+    };
     for ((token, score), (expected_token, expected)) in shared.into_iter().zip(reference) {
         assert_eq!(token, expected_token);
         assert!(
-            (score - expected).abs() <= 1e-6,
-            "token {token}: {score} vs {expected}"
+            (score - expected).abs() <= tolerance,
+            "{backend:?} token {token}: {score} vs {expected}"
         );
     }
 }

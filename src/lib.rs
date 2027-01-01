@@ -28,7 +28,7 @@
 //! # }
 //! ```
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![warn(missing_docs)]
 
 /// Maximum number of distinct streams to process in one inference call.
@@ -38,12 +38,14 @@ mod adaptive;
 mod error;
 mod framing;
 pub mod metrics;
+mod native;
+mod onnx;
 mod silero;
 mod worker;
 pub use adaptive::{BatchReason, Batching};
 pub use error::{Error, SubmitError};
 pub use framing::PcmFramer;
-pub use worker::{BatchResult, Stream, Worker, WorkerConfig, WorkerStats};
+pub use worker::{Backend, BatchResult, Stream, Worker, WorkerConfig, WorkerStats};
 
 // A repeatable xorshift generator. Each call returns a number below its bound.
 #[cfg(test)]
