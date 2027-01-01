@@ -134,6 +134,53 @@ session was ready 15.241 ms **before** the deadline, the client sent
 would double-count time.
 Use offsets from this one session to locate delays.
 
+## Native backend
+
+The [native backend](models.md#native-backend) against ONNX Runtime 1.32.0 within
+Koetaba, on a shared Apple M2 Max with macOS 26.7 and Silero v6.2.3. Both ran the
+same windows in alternating order. These are short runs on a busy laptop, and
+x86_64 has not been measured yet.
+
+One thread, no waiting:
+
+| | ONNX Runtime | Native |
+| --- | ---: | ---: |
+| One window at 16 kHz, alone | 103 µs | 20 µs |
+| One window at 16 kHz, in a batch of eight | 68 µs | 11 µs |
+| Load the model | 40 ms | 1.1 ms |
+| Memory added by loading | 50 MB | 4.4 MB |
+
+Real Pipecat pipelines with `koetaba benchmark --policies ready,native`, 10 seconds
+per call. Savings are against Pipecat's own analyzer. Each row is the median of
+eight rounds, or four from 128 calls.
+
+| Calls | Processes | CPU saved, ONNX Runtime | CPU saved, native | Peak memory, stock / ONNX Runtime / native | Reply p99, stock / ONNX Runtime / native |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 17.5% | 35.6% | 117 / 117 / 85 MiB | 6.44 / 6.37 / 5.68 ms |
+| 16 | 1 | 8.5% | 9.3% | 270 / 120 / 88 MiB | 1.46 / 1.39 / 2.61 ms |
+| 32 | 1 | 20.5% | 29.2% | 435 / 125 / 93 MiB | 0.67 / 0.59 / 0.57 ms |
+| 128 | 4 | 33.2% | 49.4% | 1759 / 509 / 375 MiB | 0.94 / 0.68 / 0.55 ms |
+| 256 | 8 | 30.9% | 49.2% | 3524 / 1020 / 750 MiB | 6.63 / 1.61 / 0.77 ms |
+
+With 16 calls the native backend saved no CPU time over ONNX Runtime, and its p99 was
+higher. It did run 30% fewer instructions in 19% fewer cycles and used 30% less
+energy. macOS gave the lighter process a lower clock and moved part of it to
+efficiency cores, which takes longer for the same work.
+
+One `koetaba serve` process for clients in four other processes, median of three runs
+of 10 seconds:
+
+| Calls | Server CPU, ONNX Runtime / native | Peak memory | Score p99 |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.48 / 0.27 s | 71 / 37 MiB | 2.7 / 1.9 ms |
+| 16 | 3.80 / 1.92 s | 72 / 37 MiB | 3.8 / 2.1 ms |
+| 128 | 8.00 / 6.48 s | 73 / 38 MiB | 1.6 / 1.7 ms |
+| 256 | 10.99 / 5.99 s | 74 / 39 MiB | 1.3 / 0.9 ms |
+
+All 1,928,000 speech decisions in the Pipecat runs were the same as Pipecat's own.
+So were all 32,755 decisions on 84 streams of synthetic voices with noise, echo and
+packet loss.
+
 ## Matrix model on eight streams
 
 We compared two models **within Koetaba** on a shared Apple M2 Max with
@@ -281,7 +328,7 @@ changes from round to round.
 | --- | --- | --- |
 | `--calls` | `1,8,16,32` | Simultaneous calls |
 | `--processes` | `1` | Server processes that share the calls |
-| `--policies` | `ready` | `ready` scores the windows that are waiting, up to eight at once. `single` scores one at a time. `wait1000us` waits up to 1,000 us for more, as [`max_wait_us=1000`](tuning.md#batch-wait) does. `budget10ms` stands for [`latency_budget_ms=10`](tuning.md#let-the-pool-choose). |
+| `--policies` | `ready` | `ready` scores the windows that are waiting, up to eight at once. `single` scores one at a time. `wait1000us` waits up to 1,000 us for more, as [`max_wait_us=1000`](tuning.md#batch-wait) does. `budget10ms` stands for [`latency_budget_ms=10`](tuning.md#let-the-pool-choose). `native` is `ready` with the experimental [native backend](models.md#native-backend). |
 | `--seconds` | `5` | Audio per call in a trial |
 | `--rounds` | `3` | Trials of each configuration |
 | `--sample-rate` | `16000` | Rate at which both engines hear the calls. With `8000`, Pipecat does not convert them to 16 kHz. |
