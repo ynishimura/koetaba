@@ -1,0 +1,17 @@
+[
+{"calls": 128, "engine": "koetaba", "round": 1, "server_cpu_pct": 134.7, "vm_cpu_pct": 179.8, "vm_gigacycles_per_s": 4.978, "average_ghz": 2.77, "reply_p99_ms": 7.44},
+{"calls": 128, "engine": "koetaba", "round": 2, "server_cpu_pct": 135.9, "vm_cpu_pct": 180.9, "vm_gigacycles_per_s": 4.485, "average_ghz": 2.48, "reply_p99_ms": 7.049},
+{"calls": 128, "engine": "koetaba", "round": 3, "server_cpu_pct": 136.5, "vm_cpu_pct": 182.0, "vm_gigacycles_per_s": 4.524, "average_ghz": 2.49, "reply_p99_ms": 6.91},
+{"calls": 128, "engine": "native", "round": 1, "server_cpu_pct": 120.4, "vm_cpu_pct": 170.4, "vm_gigacycles_per_s": 3.973, "average_ghz": 2.33, "reply_p99_ms": 4.493},
+{"calls": 128, "engine": "native", "round": 2, "server_cpu_pct": 144.4, "vm_cpu_pct": 210.4, "vm_gigacycles_per_s": 3.181, "average_ghz": 1.51, "reply_p99_ms": 3.359},
+{"calls": 128, "engine": "native", "round": 3, "server_cpu_pct": 146.1, "vm_cpu_pct": 213.0, "vm_gigacycles_per_s": 3.177, "average_ghz": 1.49, "reply_p99_ms": 3.38},
+{"calls": 128, "engine": "stock", "round": 1, "server_cpu_pct": 301.0, "vm_cpu_pct": 392.0, "vm_gigacycles_per_s": 12.267, "average_ghz": 3.13, "reply_p99_ms": 4.46},
+{"calls": 128, "engine": "stock", "round": 2, "server_cpu_pct": 303.5, "vm_cpu_pct": 394.2, "vm_gigacycles_per_s": 12.34, "average_ghz": 3.13, "reply_p99_ms": 4.475},
+{"calls": 128, "engine": "stock", "round": 3, "server_cpu_pct": 302.7, "vm_cpu_pct": 393.3, "vm_gigacycles_per_s": 12.305, "average_ghz": 3.13, "reply_p99_ms": 4.449},
+{"calls": 256, "engine": "koetaba", "round": 1, "server_cpu_pct": 186.7, "vm_cpu_pct": 244.2, "vm_gigacycles_per_s": 7.825, "average_ghz": 3.2, "reply_p99_ms": 6.147},
+{"calls": 256, "engine": "koetaba", "round": 2, "server_cpu_pct": 188.5, "vm_cpu_pct": 246.5, "vm_gigacycles_per_s": 7.896, "average_ghz": 3.2, "reply_p99_ms": 6.13},
+{"calls": 256, "engine": "koetaba", "round": 3, "server_cpu_pct": 183.6, "vm_cpu_pct": 240.2, "vm_gigacycles_per_s": 7.724, "average_ghz": 3.22, "reply_p99_ms": 6.026},
+{"calls": 256, "engine": "native", "round": 1, "server_cpu_pct": 145.9, "vm_cpu_pct": 206.5, "vm_gigacycles_per_s": 5.23, "average_ghz": 2.53, "reply_p99_ms": 3.416},
+{"calls": 256, "engine": "native", "round": 2, "server_cpu_pct": 146.2, "vm_cpu_pct": 206.1, "vm_gigacycles_per_s": 5.273, "average_ghz": 2.56, "reply_p99_ms": 3.464},
+{"calls": 256, "engine": "native", "round": 3, "server_cpu_pct": 143.6, "vm_cpu_pct": 203.3, "vm_gigacycles_per_s": 5.285, "average_ghz": 2.6, "reply_p99_ms": 3.697}
+]

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 366" width="640" height="366" role="img">
-<title>Reply time in each minute, 99th percentile. Pipecat’s analyzer, 128 calls: worst minute 4.9 ms. Koetaba, 128 calls: worst minute 7.0 ms. Koetaba, 256 calls: worst minute 6.9 ms.</title>
+<title>Reply time in each minute, 99th percentile. Pipecat’s analyzer, 128 calls: worst minute 26.0 ms. Koetaba, 128 calls: worst minute 7.5 ms. Koetaba, 256 calls: worst minute 6.5 ms.</title>
 <style>
 svg{--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--axis:#c2c2c2;--rest:#a3a3a3;--fill:#f6f6f6;--a:#23805a;--b:#c47a12;--c:#7a62b3}
 @media (prefers-color-scheme:dark){svg{--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--axis:#474747;--rest:#7a7a7a;--fill:#242424;--a:#35a072;--b:#c98a1b;--c:#8f76cf}}
@@ -11,15 +11,13 @@ text{font-family:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans J
 <text x="24" y="59" class="s">Milliseconds, in three one-hour runs with four processes. Lower is better.</text>
 <path d="M56 306H616" stroke="var(--axis)"/>
 <text x="46" y="311" class="s e">0</text>
-<path d="M56 257.5H616" stroke="var(--line)"/>
-<text x="46" y="262.5" class="s e">5</text>
-<path d="M56 209H616" stroke="var(--line)"/>
-<text x="46" y="214" class="s e">10</text>
-<path d="M56 160.5H616" stroke="var(--line)"/>
-<text x="46" y="165.5" class="s e">15</text>
-<path d="M56 112H616" stroke="var(--axis)"/>
-<text x="46" y="117" class="s e">20</text>
-<text x="616" y="130" class="s e">20 ms target</text>
+<path d="M56 241.333H616" stroke="var(--line)"/>
+<text x="46" y="246.333" class="s e">10</text>
+<path d="M56 176.667H616" stroke="var(--axis)"/>
+<text x="46" y="181.667" class="s e">20</text>
+<path d="M56 112H616" stroke="var(--line)"/>
+<text x="46" y="117" class="s e">30</text>
+<text x="616" y="169.667" class="s e">20 ms target</text>
 <text x="56" y="328" class="s m">1</text>
 <text x="188.881" y="328" class="s m">15</text>
 <text x="331.254" y="328" class="s m">30</text>
@@ -28,11 +26,11 @@ text{font-family:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans J
 <text x="336" y="350" class="s m">Minute</text>
 <path d="M24 84h18" fill="none" stroke="var(--rest)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="50" y="89" class="s">Pipecat’s analyzer, 128 calls</text>
-<path d="M56.0 262.8L65.5 262.3L75.0 262.2L84.5 262.2L94.0 261.5L103.5 262.1L112.9 261.4L122.4 261.3L131.9 261.2L141.4 261.6L150.9 260.8L160.4 261.9L169.9 261.4L179.4 261.3L188.9 261.5L198.4 261.2L207.9 261.2L217.4 261.4L226.8 261.4L236.3 261.1L245.8 261.1L255.3 261.3L264.8 261.3L274.3 261.1L283.8 261.2L293.3 261.0L302.8 261.1L312.3 260.9L321.8 259.4L331.3 261.5L340.7 261.1L350.2 261.3L359.7 261.0L369.2 261.3L378.7 261.1L388.2 261.1L397.7 261.0L407.2 261.1L416.7 261.0L426.2 260.9L435.7 260.8L445.2 260.8L454.6 260.7L464.1 261.2L473.6 261.0L483.1 260.7L492.6 261.3L502.1 260.4L511.6 259.5L521.1 258.9L530.6 260.8L540.1 260.6L549.6 261.2L559.1 261.4L568.5 261.3L578.0 260.4L587.5 260.7L597.0 261.2L606.5 261.1L616.0 259.0" fill="none" stroke="var(--rest)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M56.0 277.3L65.5 276.8L75.0 276.8L84.5 276.8L94.0 276.6L103.5 276.5L112.9 276.5L122.4 276.5L131.9 276.3L141.4 276.5L150.9 276.4L160.4 276.7L169.9 276.5L179.4 276.3L188.9 276.4L198.4 276.3L207.9 276.4L217.4 276.3L226.8 274.6L236.3 270.6L245.8 276.3L255.3 276.2L264.8 276.2L274.3 276.2L283.8 276.1L293.3 276.2L302.8 276.0L312.3 276.4L321.8 275.2L331.3 276.4L340.7 272.8L350.2 249.5L359.7 142.5L369.2 138.0L378.7 266.9L388.2 273.7L397.7 275.8L407.2 265.6L416.7 268.9L426.2 260.5L435.7 275.1L445.2 275.8L454.6 275.8L464.1 276.1L473.6 276.1L483.1 276.1L492.6 276.2L502.1 276.2L511.6 275.0L521.1 276.3L530.6 276.3L540.1 276.2L549.6 276.1L559.1 276.3L568.5 276.2L578.0 276.2L587.5 276.2L597.0 276.2L606.5 276.2L616.0 273.4" fill="none" stroke="var(--rest)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M273.2 84h18" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="299.2" y="89" class="s">Koetaba, 128 calls</text>
-<path d="M56.0 243.7L65.5 243.9L75.0 244.2L84.5 245.5L94.0 243.6L103.5 243.2L112.9 239.3L122.4 240.6L131.9 237.7L141.4 239.6L150.9 239.4L160.4 239.5L169.9 240.0L179.4 239.3L188.9 239.1L198.4 239.4L207.9 239.3L217.4 239.5L226.8 239.6L236.3 239.5L245.8 239.4L255.3 239.5L264.8 239.3L274.3 239.3L283.8 239.3L293.3 239.7L302.8 239.4L312.3 239.6L321.8 239.3L331.3 239.2L340.7 238.7L350.2 239.7L359.7 239.1L369.2 239.3L378.7 239.5L388.2 239.2L397.7 239.3L407.2 239.2L416.7 239.3L426.2 239.3L435.7 239.2L445.2 239.3L454.6 239.2L464.1 239.0L473.6 239.2L483.1 239.2L492.6 239.3L502.1 239.3L511.6 239.5L521.1 239.0L530.6 239.2L540.1 238.8L549.6 239.2L559.1 239.2L568.5 239.3L578.0 239.2L587.5 239.0L597.0 239.3L606.5 239.2L616.0 238.9" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M56.0 257.8L65.5 258.3L75.0 259.9L84.5 260.6L94.0 260.3L103.5 260.7L112.9 260.6L122.4 260.6L131.9 260.8L141.4 260.6L150.9 260.9L160.4 260.8L169.9 260.7L179.4 260.7L188.9 260.5L198.4 260.5L207.9 260.3L217.4 260.7L226.8 260.5L236.3 260.7L245.8 260.6L255.3 260.6L264.8 260.3L274.3 260.9L283.8 260.7L293.3 261.0L302.8 260.9L312.3 260.7L321.8 261.0L331.3 260.8L340.7 260.9L350.2 260.9L359.7 261.1L369.2 261.1L378.7 261.0L388.2 261.3L397.7 261.3L407.2 261.3L416.7 261.4L426.2 261.1L435.7 261.5L445.2 261.3L454.6 261.2L464.1 261.0L473.6 261.0L483.1 261.2L492.6 260.9L502.1 261.2L511.6 261.2L521.1 260.4L530.6 261.1L540.1 260.7L549.6 261.4L559.1 261.0L568.5 261.1L578.0 260.9L587.5 261.1L597.0 261.0L606.5 261.1L616.0 261.0" fill="none" stroke="var(--a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M447.59999999999997 84h18" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="473.6" y="89" class="s">Koetaba, 256 calls</text>
-<path d="M56.0 243.8L65.5 242.3L75.0 242.1L84.5 241.7L94.0 241.9L103.5 242.3L112.9 242.1L122.4 242.1L131.9 242.1L141.4 242.0L150.9 242.2L160.4 242.3L169.9 241.8L179.4 239.7L188.9 242.0L198.4 242.0L207.9 242.1L217.4 241.8L226.8 241.9L236.3 242.0L245.8 242.0L255.3 242.1L264.8 241.7L274.3 241.7L283.8 239.0L293.3 241.8L302.8 242.9L312.3 243.0L321.8 243.1L331.3 243.1L340.7 243.2L350.2 243.0L359.7 242.4L369.2 242.8L378.7 241.1L388.2 242.9L397.7 242.6L407.2 245.1L416.7 246.9L426.2 246.8L435.7 246.8L445.2 246.8L454.6 243.5L464.1 243.0L473.6 243.0L483.1 240.3L492.6 243.4L502.1 242.7L511.6 243.2L521.1 243.0L530.6 243.2L540.1 242.9L549.6 243.1L559.1 243.1L568.5 243.2L578.0 240.8L587.5 243.1L597.0 243.0L606.5 243.0L616.0 243.1" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M56.0 266.7L65.5 265.3L75.0 265.2L84.5 264.9L94.0 265.2L103.5 265.1L112.9 265.2L122.4 265.2L131.9 265.2L141.4 265.2L150.9 265.1L160.4 265.3L169.9 265.4L179.4 263.9L188.9 264.7L198.4 265.2L207.9 265.8L217.4 264.8L226.8 265.4L236.3 265.3L245.8 265.2L255.3 265.2L264.8 264.8L274.3 265.0L283.8 264.0L293.3 265.3L302.8 265.2L312.3 265.1L321.8 265.0L331.3 264.9L340.7 265.4L350.2 265.1L359.7 264.6L369.2 265.3L378.7 263.9L388.2 265.2L397.7 265.3L407.2 265.2L416.7 265.2L426.2 265.1L435.7 265.2L445.2 264.9L454.6 265.0L464.1 265.2L473.6 264.8L483.1 263.7L492.6 264.9L502.1 265.0L511.6 265.0L521.1 265.2L530.6 265.1L540.1 265.2L549.6 265.0L559.1 265.1L568.5 265.1L578.0 264.1L587.5 265.3L597.0 265.1L606.5 265.6L616.0 264.1" fill="none" stroke="var(--b)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>

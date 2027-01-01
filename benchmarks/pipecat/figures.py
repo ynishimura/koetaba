@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "docs/assets"
 SOAK = Path(__file__).resolve().parent / "results/soak"
 RUNS = {
-    "stock": SOAK / "v0.1.1/stock-128.jsonl",
-    "koetaba": SOAK / "v0.1.1/koetaba-128.jsonl",
-    "double": SOAK / "v0.1.1/koetaba-256.jsonl",
+    "stock": SOAK / "v0.1.2/stock-128.jsonl",
+    "koetaba": SOAK / "v0.1.2/koetaba-128.jsonl",
+    "double": SOAK / "v0.1.2/koetaba-256.jsonl",
 }
 
 # One file serves light and dark pages. The card keeps its own background, so
@@ -139,7 +139,7 @@ def results(lang):
 
 def minutes(lang):
     t = TEXT[lang]
-    left, right, top, bottom = 56, 616, 112, 306
+    left, right, top, bottom, high = 56, 616, 112, 306, 30
     series = [
         ("stock", "stock", "--rest"),
         ("koetaba", "koetaba", "--a"),
@@ -149,16 +149,16 @@ def minutes(lang):
 
     def at(minute, ms):
         x = left + (right - left) * (minute - 1) / 59
-        return f"{x:.1f} {bottom - (bottom - top) * ms / 20:.1f}"
+        return f"{x:.1f} {bottom - (bottom - top) * ms / high:.1f}"
 
-    for ms in (0, 5, 10, 15, 20):
-        y = bottom - (bottom - top) * ms / 20
+    for ms in (0, 10, 20, 30):
+        y = bottom - (bottom - top) * ms / high
         color = "--axis" if ms in (0, 20) else "--line"
         body += [
             f'<path d="M{left} {y:g}H{right}" stroke="var({color})"/>',
             text(left - 10, y + 5, str(ms), "s e"),
         ]
-    body.append(text(right, top + 18, t["target"], "s e"))
+    body.append(text(right, top + (bottom - top) / 3 - 7, t["target"], "s e"))
     for minute in (1, 15, 30, 45, 60):
         x = left + (right - left) * (minute - 1) / 59
         body.append(text(x, bottom + 22, str(minute), "s m"))
@@ -168,7 +168,7 @@ def minutes(lang):
     for name, label, color in series:
         rows = load(name)
         points = [r["p99_ms"] for r in rows if r["event"] == "interval"]
-        if max(points) > 20:
+        if max(points) > high:
             raise ValueError(f"{name} leaves the chart at {max(points)} ms")
         key = t["calls"].format(t[label], rows[0]["calls"])
         said.append(f"{key}: worst minute {max(points):.1f} ms")

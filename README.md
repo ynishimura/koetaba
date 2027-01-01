@@ -42,13 +42,13 @@ If the CLI says `keep the current analyzer` at your load, keep stock.
 
 ## One hour at 128 concurrent calls
 
-Compared with stock Pipecat, Koetaba used **57.8% less server CPU time** and
-**77.3% less peak sampled RSS** with identical speech decisions. With a batch
-wait of up to 3 ms, **reply p99 rose from 4.6 to 6.8 ms**.
+Compared with stock Pipecat, Koetaba used **58.3% less server CPU time** and
+**78.0% less peak sampled RSS** with identical speech decisions. With a batch
+wait of up to 3 ms, **reply p99 rose from 4.8 to 7.0 ms**.
 This was one run per configuration on Linux ARM64 with four processes on eight
 server vCPUs. The short comparison above uses different settings.
 
-![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](docs/assets/results.svg)
+![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,800 MiB and 616 MiB. Reply time at the 99th percentile: 4.8 ms and 7.0 ms.](docs/assets/results.svg)
 
 [Read the results and their limits](docs/benchmarks.md). Koetaba is alpha
 software. The API can change in minor releases before 1.0.

@@ -13,11 +13,11 @@ its work.
 
 | Calls | Processes | Reply p99 | Length |
 | ---: | ---: | ---: | --- |
-| 128 | 4 | 6.8 ms | one hour |
-| 256 | 4 | 6.5 ms | one hour |
+| 128 | 4 | 7.0 ms | one hour |
+| 256 | 4 | 6.3 ms | one hour |
 
-These are the [trials of version 0.1.1](benchmarks.md#one-hour-at-128-and-256-calls).
-The first reply after a reconnect took 2.9 ms at p99 with 256 calls. In
+These are the [trials of version 0.1.2](benchmarks.md#one-hour-at-128-and-256-calls).
+The first reply after a reconnect took 3.0 ms at p99 with 256 calls. In
 [earlier trials](benchmarks.md#before-the-first-release) it took 48.5 ms, against
 3.3 ms at 128. Another version or a busier host can be slower, so stay near 32
 calls per process if that matters to you.
