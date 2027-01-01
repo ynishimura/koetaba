@@ -112,12 +112,12 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
 
             async def call(name):
                 stream = pool.stream()
-                for _ in range(3):
+                for _ in range(20):
                     await stream.score(bytes(1024))
                     order.append(name)
 
             await asyncio.gather(call("a"), call("b"))
-            self.assertEqual(order, ["a", "b"] * 3)
+            self.assertIn("b", order[:10])
 
     async def test_a_latency_budget_waits_only_for_expected_windows(self):
         with self.assertRaisesRegex(ValueError, "either"):

@@ -343,6 +343,7 @@ class VadStream:
     def __init__(self, pool):
         self._pool = pool
         self._stream = pool._native.open()
+        self._windows = 0
         self._lock = asyncio.Lock()
 
     async def score(self, pcm: bytes) -> float:
@@ -357,8 +358,11 @@ class VadStream:
                 raise StreamClosed("stream closed")
             try:
                 if self._pool._inline:
-                    # Let other calls run between the windows of a backlog.
-                    await asyncio.sleep(0)
+                    self._windows += 1
+                    if self._windows % 8 == 0:
+                        # Let other calls run during a backlog. Doing this for
+                        # each window would cost more than its score.
+                        await asyncio.sleep(0)
                 return await self._pool._score(self._stream, pcm)
             except asyncio.CancelledError:
                 # A submitted window may have advanced the recurrent state.
