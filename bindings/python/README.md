@@ -1,9 +1,14 @@
 # ![Koetaba](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/assets/banner.svg)
 
-Koetaba runs Silero voice activity detection for many concurrent calls on
-one ONNX Runtime CPU session. Each call keeps its own audio history and
-model state. Share a pool across Pipecat pipelines, or score PCM directly
-from asyncio.
+Koetaba batches CPU Silero VAD inference across concurrent Pipecat calls.
+Instead of loading one ONNX Runtime session per `SileroVADAnalyzer`, use a shared
+`VadPool` with independent per-stream state. Create one analyzer for every call.
+You can also score PCM directly from asyncio.
+
+[Compare both pipelines](https://github.com/ynishimura/koetaba/tree/main/examples/pipecat)
+or run `koetaba benchmark --calls 8,32 --json result.json` after installation.
+The [one-hour replay](https://github.com/ynishimura/koetaba/blob/main/docs/benchmarks.md)
+below used four processes and up to 3 ms of batch wait. Check reply latency on your own workload.
 
 ![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/assets/results.svg)
 

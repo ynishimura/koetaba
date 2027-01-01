@@ -2,7 +2,7 @@
 [project]
 site_name = "Koetaba"
 site_url = "https://ynishimura.github.io/koetaba/"
-site_description = "Silero voice activity detection for many concurrent calls on one CPU session"
+site_description = "Batched Silero VAD for concurrent Pipecat calls with a shared ONNX Runtime session and per-stream state"
 repo_url = "https://github.com/ynishimura/koetaba"
 repo_name = "ynishimura/koetaba"
 copyright = "MIT License. Not affiliated with Silero, Pipecat, LiveKit or Microsoft."

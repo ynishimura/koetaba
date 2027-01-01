@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "koetaba"
-description = "Silero voice activity detection for many concurrent calls on one CPU session"
+description = "Batched Silero VAD for concurrent Pipecat calls with a shared ONNX Runtime session and per-stream state"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD-PARTY-LICENSES.txt"]

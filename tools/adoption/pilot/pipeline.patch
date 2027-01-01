@@ -1,0 +1,38 @@
+--- a/app.py
++++ b/app.py
+@@ -1,2 +1 @@
+-"""A Pipecat service that constructs a VAD processor for every call."""
+-
++"""Set VAD_BACKEND=koetaba to share inference within one serving loop."""
+@@ -3,0 +3,2 @@
++from contextlib import nullcontext
++import os
+@@ -10,0 +12,10 @@
++def pool_context():
++    backend = os.getenv("VAD_BACKEND", "stock")
++    if backend == "stock":
++        return nullcontext()
++    if backend == "koetaba":
++        from koetaba import VadPool
++        return VadPool(sample_rate=16000)
++    raise ValueError(f"Unknown VAD_BACKEND {backend!r}")
++
++
+@@ -14,2 +25,9 @@
+-        vad = VADProcessor(vad_analyzer=SileroVADAnalyzer(params=params))
+-        return await run_pipeline(pcm, vad)
++        if pool is None:
++            return await run_pipeline(pcm, VADProcessor(vad_analyzer=SileroVADAnalyzer(params=params)))
++        analyzer = pool.analyzer(params=params)
++        try:
++            return await run_pipeline(pcm, VADProcessor(vad_analyzer=analyzer))
++        finally:
++            # The controller cleans up normally. Cover early failures as well.
++            if not analyzer.closed:
++                await analyzer.cleanup()
+@@ -17,2 +35,3 @@
+-    async with asyncio.TaskGroup() as calls:
+-        tasks = [calls.create_task(handle(pcm)) for pcm in clips]
++    with pool_context() as pool:
++        async with asyncio.TaskGroup() as calls:
++            tasks = [calls.create_task(handle(pcm)) for pcm in clips]

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Koetaba",
+  "description": "Rust and Python library for batched Silero voice activity detection. Pipecat pipelines share an ONNX Runtime CPU session with separate state per call. Includes a benchmark CLI and experimental LiveKit Agents integration.",
+  "folders": ["docs", "examples/pipecat", "examples/livekit-agents", "bindings/python"]
+}

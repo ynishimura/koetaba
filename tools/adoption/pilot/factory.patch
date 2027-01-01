@@ -1,0 +1,34 @@
+--- a/app.py
++++ b/app.py
+@@ -1,0 +2 @@
++from contextlib import AsyncExitStack
+@@ -2,0 +4 @@
++import os
+@@ -8,0 +11,24 @@
++
++async def main(pcm):
++    backend = os.getenv("VAD_BACKEND", "stock")
++    if backend == "stock":
++        return await serve(pcm, SileroVADAnalyzer)
++    if backend != "koetaba":
++        raise ValueError("VAD_BACKEND must be stock or koetaba")
++    from koetaba import VadPool
++
++    with VadPool() as pool:
++        async with AsyncExitStack() as stack:
++            async def finish(analyzer):
++                # Pipecat normally handles cleanup, but startup can fail.
++                if not analyzer.closed:
++                    await analyzer.cleanup()
++
++            def new_analyzer():
++                analyzer = pool.analyzer()
++                stack.push_async_callback(finish, analyzer)
++                return analyzer
++
++            return await serve(pcm, new_analyzer)
++
++
+@@ -11 +37 @@
+-    print(json.dumps(asyncio.run(serve(pcm, SileroVADAnalyzer))))
++    print(json.dumps(asyncio.run(main(pcm))))
