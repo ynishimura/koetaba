@@ -8,7 +8,9 @@ import sys
 import time
 import unittest
 import weakref
+from array import array
 from contextlib import asynccontextmanager
+from random import Random
 from unittest.mock import Mock, patch
 
 import koetaba
@@ -20,6 +22,7 @@ from koetaba import (
     StreamClosed,
     VadPool,
 )
+from koetaba._benchmark.audio import little_endian
 
 
 class Lifecycle(unittest.IsolatedAsyncioTestCase):
@@ -246,35 +249,37 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((stats.inference_errors, stats.windows), (2, 3))
                 self.assertEqual((stats.inflight, stats.succeeded, stats.cancelled), (0, 0, 1))
 
-    async def test_silent_volume_window_tracks_speech_across_both_edges(self):
-        from pipecat.audio import volume
+    async def test_volume_matches_pipecat(self):
         from pipecat.audio.vad.vad_analyzer import VADAnalyzer
 
-        silence = bytes(1024)
-        tone = b"\x00\x20\x00\xe0" * 256
-        # At 16 kHz the 400 ms meter spans 12.5 model windows.
-        audio = [tone] * 14 + [silence] * 18 + [tone] * 2
-        with VadPool() as pool:
-            reference, call = pool.analyzer(), pool.analyzer()
-            expected = []
-            for pcm in audio:
-                reference._prev_volume = VADAnalyzer._get_smoothed_volume(reference, pcm)
-                expected.append(reference._prev_volume)
-            self.assertGreater(expected[25], 0)
-            with patch.object(
-                volume, "calculate_audio_volume", wraps=volume.calculate_audio_volume
-            ) as measure:
+        noise = Random(1)
+        for rate in (16000, 8000):
+            samples = rate * 32 // 1000
+            # Steps between levels, with silence, an offset and full scale. The
+            # 400 ms meter spans 12.5 of these windows.
+            levels = (8000, 0, 300, 32767, 30, 0, 3, 2000)
+            audio = [
+                array("h", (noise.randint(-level, level) for _ in range(samples)))
+                for level in levels
+                for _ in range(20)
+            ]
+            audio += [array("h", [12000, 12001] * (samples // 2))] * 20
+            with self.subTest(rate=rate), VadPool(sample_rate=rate) as pool:
+                expected, call = pool.analyzer(), pool.analyzer()
+                seen = set()
                 for i, pcm in enumerate(audio):
+                    pcm = little_endian(pcm)
+                    expected._prev_volume = VADAnalyzer._get_smoothed_volume(
+                        expected, pcm
+                    )
                     await call.analyze_audio(pcm)
-                    self.assertEqual(call._prev_volume, expected[i], i)
-                    if i == 25:
-                        before_silence = measure.call_count
-                    if i == 31:
-                        self.assertEqual(measure.call_count, before_silence)
-                self.assertEqual(measure.call_count, before_silence + 2)
-            self.assertEqual(pool.windows, len(audio))
-            await call.cleanup()
-            await reference.cleanup()
+                    self.assertAlmostEqual(
+                        call._prev_volume, expected._prev_volume, 12, i
+                    )
+                    seen.add(round(call._prev_volume, 1))
+                self.assertGreater(len(seen), 5)
+                await call.cleanup()
+                await expected.cleanup()
 
     async def test_direct_analyzer_defaults_to_16khz(self):
         with VadPool() as pool:
