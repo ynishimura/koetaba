@@ -3,6 +3,7 @@
 mod inbox;
 #[cfg(unix)]
 use inbox::Inbox;
+mod volume;
 use koetaba::metrics::{BOUNDS_US, BatchTiming, Telemetry, TelemetryMode};
 use koetaba::{Batching, Stream, SubmitError, Worker, WorkerConfig};
 use pyo3::{
@@ -44,6 +45,22 @@ impl NativeStream {
             SubmitError::Closed => PoolClosed::new_err("the inference worker stopped"),
             _ => PyValueError::new_err(error.to_string()),
         })
+    }
+}
+
+/// Pipecat's volume of the latest 400 ms of one call.
+#[pyclass]
+struct Volume(volume::Volume);
+
+#[pymethods]
+impl Volume {
+    #[new]
+    fn new(sample_rate: u32) -> Self {
+        Self(volume::Volume::new(sample_rate))
+    }
+
+    fn update(&mut self, pcm: &[u8]) -> f64 {
+        self.0.update(pcm)
     }
 }
 
@@ -244,5 +261,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("QueueFull", m.py().get_type::<QueueFull>())?;
     m.add("PoolClosed", m.py().get_type::<PoolClosed>())?;
     m.add_class::<NativePool>()?;
-    m.add_class::<NativeStream>()
+    m.add_class::<NativeStream>()?;
+    m.add_class::<Volume>()
 }

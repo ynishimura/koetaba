@@ -56,11 +56,13 @@ others. That trades a little delay for fewer inferences. With
 
 ## Inside Pipecat
 
-`pool.analyzer()` replaces the model call only. Pipecat keeps its volume
-meter, thresholds and speech state machine, and Koetaba follows its reset
-after a quiet period. This relies on analyzer internals, so the `pipecat`
-extra accepts only releases whose scores, states and resets matched the
-stock analyzer. Chunks with several windows run on Pipecat's executor.
+`pool.analyzer()` replaces the model call and the volume meter. Pipecat keeps
+its thresholds and speech state machine, and Koetaba follows its reset after a
+quiet period. Pipecat measures the loudness of the latest 400 ms and filters all
+of it again for every window, which takes about 60 µs on an Apple M2 Max.
+Koetaba filters only the new 32 ms and adds up the same volume in 1.3 µs. This
+relies on analyzer internals, so the `pipecat` extra accepts only releases whose
+scores, states and resets matched the stock analyzer. Chunks with several windows run on Pipecat's executor.
 
 Pipecat's default turn detection loads the Python ONNX Runtime module in
 the same process. On macOS that prints a duplicate Objective-C class

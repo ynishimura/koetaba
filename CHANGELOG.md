@@ -24,6 +24,11 @@ Private modules such as `_native`, exception text, the experimental
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
 
+## Unreleased
+
+- The Pipecat adapter measures volume without filtering the same audio again. The
+  volume and all speech decisions stay the same. Nothing to change in your code.
+
 ## 0.1.1
 
 Processes on one host can now share one detector, and the `koetaba` command
