@@ -22,55 +22,15 @@ same speech. It waited up to 3 ms to fill a batch, and its reply time was
 
 ![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](docs/assets/results.svg)
 
-**LiveKit Agents can keep one process per job.** The
-[parent-loop worker](examples/livekit-agents/EQUAL.md#use-the-shared-worker)
-uses the SDK's Silero model and keeps a separate history for each call.
-Even the first job sends every complete window over a Unix socket.
+**Compare on your machine** · [Decision guide and rollback](docs/adoption.md) · [Coding agent skill](skills/optimize-voice-agent/SKILL.md)
 
-The [Linux comparison with bundled Silero](examples/livekit-agents/STREAMING.md)
-counts the parent, jobs, forkserver and resource tracker. Both sides
-disable model preload for VAD-only use and leave the heap policy alone.
-In a 4.16 s uvloop replay, the shared worker reduced CPU time and peak
-PSS in both orders at 2, 4, 8, 16, 32 and 64 jobs. At 64 jobs the
-median savings were **18.6% CPU time and 143 MiB of peak PSS**.
-These short runs cannot predict long-term capacity.
+No recordings or keys required. Check CPU time, memory, speech decisions and p99 at each load.
+In [real LiveKit rooms](examples/livekit-agents/ROOMS.md) with 4–48 calls, `koetaba serve`
+used 5–17% more CPU time than the bundled detector.
 
-For a [single long turn](examples/livekit-agents/STREAMING.md#one-long-turn-in-one-job)
-on one vCPU with standard asyncio, four 24.96 s replays with no resets
-saved a median of 11.9% CPU time and 0.82 MiB of peak PSS. Both fell in
-three of the four pairs. When both sides kept the completed frame for a
-downstream consumer, both fell in two more pairs.
-
-With [six short utterances in one continuous call](examples/livekit-agents/SHORT.md)
-on one vCPU, the updated worker saved a median **8.0% CPU time and
-123.5 KiB of peak PSS** in four 24.96 s pairs. Peak PSS fell in all four
-and CPU time fell in three. Median event p99 went from 8.57 to 8.37 ms.
-The memory difference is about 0.05% of the 257 MiB process tree.
-In the three-turn uvloop test on eight vCPUs, both fell in only one of
-four pairs. Check your own workload before sizing a deployment.
-
-Earlier comparisons cover [a worker thread](examples/livekit-agents/SMALL.md),
-[explicit resets](examples/livekit-agents/EQUAL.md) and
-[heap trimming](examples/livekit-agents/FIRST.md).
-Use a reset only for a real boundary because it discards speech context.
-
-For fault isolation use a [separate process](examples/livekit-agents/SHARED_SDK.md).
-In four short Linux trials at 64 jobs, both sides used uvloop and
-normal SDK preload. The shared worker used less CPU and memory in all
-four pairs, with median savings of 16.2% CPU time and 1.40% peak
-PSS against bundled Silero. With asyncio, three of four pairs
-saved both. In three 62.4-second pairs with uvloop and normal preload,
-median savings were 12.9% CPU time and 0.35% peak PSS. CPU time
-varied widely and peak PSS rose in one pair. See
-[all pairs and latency](examples/livekit-agents/SHARED_SDK.md#measurement).
-
-For the explicit Silero plugin, one [ONNX worker](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)
-for all jobs used 23.9% less CPU time and 37.0% less peak PSS at 64 jobs, the
-median of six rounds with version 0.1.1 on an Intel iMac. It used less CPU time
-from 8 jobs and more at one and two. Bundled Silero used less CPU time and memory
-than this worker at every load. See also
-[inline scoring](examples/livekit-agents/MATCHED.md) and the
-[macOS results](examples/livekit-agents/JOBS.md).
+```sh
+uv run --isolated --no-project --python 3.13 --with 'koetaba[pipecat]==0.1.1' koetaba benchmark --calls 8,32 --json result.json
+```
 
 [Read the results and their limits](docs/benchmarks.md). Koetaba is alpha
 software. The API can change in minor releases before 1.0.
@@ -272,6 +232,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   For one real-time stream per job,
   [`KoetabaVAD.inline(on_error=failed)`](examples/livekit-agents/README.md#reuse-the-bundled-model)
   needs no separate worker. Check event-loop latency before adopting it.
+
+
+### LiveKit results by deployment
+
+**LiveKit Agents can keep one process per job.** The
+[parent-loop worker](examples/livekit-agents/EQUAL.md#use-the-shared-worker)
+uses the SDK's Silero model and keeps a separate history for each call.
+Even the first job sends every complete window over a Unix socket.
+
+The [Linux comparison with bundled Silero](examples/livekit-agents/STREAMING.md)
+counts the parent, jobs, forkserver and resource tracker. Both sides
+disable model preload for VAD-only use and leave the heap policy alone.
+In a 4.16 s uvloop replay, the shared worker reduced CPU time and peak
+PSS in both orders at 2, 4, 8, 16, 32 and 64 jobs. At 64 jobs the
+median savings were **18.6% CPU time and 143 MiB of peak PSS**.
+These short runs cannot predict long-term capacity.
+
+For a [single long turn](examples/livekit-agents/STREAMING.md#one-long-turn-in-one-job)
+on one vCPU with standard asyncio, four 24.96 s replays with no resets
+saved a median of 11.9% CPU time and 0.82 MiB of peak PSS. Both fell in
+three of the four pairs. When both sides kept the completed frame for a
+downstream consumer, both fell in two more pairs.
+
+With [six short utterances in one continuous call](examples/livekit-agents/SHORT.md)
+on one vCPU, the updated worker saved a median **8.0% CPU time and
+123.5 KiB of peak PSS** in four 24.96 s pairs. Peak PSS fell in all four
+and CPU time fell in three. Median event p99 went from 8.57 to 8.37 ms.
+The memory difference is about 0.05% of the 257 MiB process tree.
+In the three-turn uvloop test on eight vCPUs, both fell in only one of
+four pairs. Check your own workload before sizing a deployment.
+
+Earlier comparisons cover [a worker thread](examples/livekit-agents/SMALL.md),
+[explicit resets](examples/livekit-agents/EQUAL.md) and
+[heap trimming](examples/livekit-agents/FIRST.md).
+Use a reset only for a real boundary because it discards speech context.
+
+For fault isolation use a [separate process](examples/livekit-agents/SHARED_SDK.md).
+In four short Linux trials at 64 jobs, both sides used uvloop and
+normal SDK preload. The shared worker used less CPU and memory in all
+four pairs, with median savings of 16.2% CPU time and 1.40% peak
+PSS against bundled Silero. With asyncio, three of four pairs
+saved both. In three 62.4-second pairs with uvloop and normal preload,
+median savings were 12.9% CPU time and 0.35% peak PSS. CPU time
+varied widely and peak PSS rose in one pair. See
+[all pairs and latency](examples/livekit-agents/SHARED_SDK.md#measurement).
+
+For the explicit Silero plugin, one [ONNX worker](examples/livekit-agents/LINUX.md#six-rounds-with-version-011)
+for all jobs used 23.9% less CPU time and 37.0% less peak PSS at 64 jobs, the
+median of six rounds with version 0.1.1 on an Intel iMac. It used less CPU time
+from 8 jobs and more at one and two. Bundled Silero used less CPU time and memory
+than this worker at every load. See also
+[inline scoring](examples/livekit-agents/MATCHED.md) and the
+[macOS results](examples/livekit-agents/JOBS.md).
 
 ## Compatibility
 

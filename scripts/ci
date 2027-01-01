@@ -24,6 +24,7 @@ step() {
             }
             ;;
         unit)
+            uv run --no-project --python 3.13 python -m unittest discover -s tools/adoption
             uv run --no-project --python 3.13 python -m unittest discover -s "$bench"
             uv run --no-project --python 3.13 python examples/livekit-agents/test_linux_jobs.py
             uv run --no-project --python 3.13 python examples/livekit-agents/test_linux_rooms.py
