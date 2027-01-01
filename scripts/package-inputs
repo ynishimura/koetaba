@@ -8,6 +8,8 @@ src/error.rs
 src/framing.rs
 src/lib.rs
 src/metrics.rs
+src/native.rs
+src/onnx.rs
 src/silero.rs
 src/worker.rs
 tests/stream_parity.rs

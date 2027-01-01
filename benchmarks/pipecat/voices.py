@@ -29,6 +29,8 @@ SPEAKERS = {
     "say": ("Kyoko", "Samantha", "Daniel", "Karen", "Rishi", "Eddy", "Grandma"),
     "espeak-ng": ("ja", "ja+f3", "ja+m7", "en-us", "en-gb", "en-us+f4", "en-us+croak"),
 }
+# Largest difference from stock Pipecat. The native backend rounds differently.
+LIMITS = {"onnxruntime": 1e-5, "native": 1e-4}
 # Pipecat's defaults, then settings that also react to noise and quiet speech.
 SETTINGS = ({}, {"confidence": 0.5, "min_volume": 0.0, "stop_secs": 0.8})
 
@@ -199,15 +201,15 @@ def collect(parts):
     return [results[i % PARTS][i // PARTS] for i in range(sum(map(len, results)))]
 
 
-async def observe():
+async def observe(backend):
     from koetaba import VadPool
 
-    with VadPool(max_wait_us=1000) as pool:
+    with VadPool(max_wait_us=1000, backend=backend) as pool:
         observed = await asyncio.gather(*streams(pool.analyzer))
         return observed, pool.stats()
 
 
-def compare(observed, expectations):
+def compare(observed, expectations, limit):
     rows, different = {}, []
     labels = [
         (name, condition, ("default", "sensitive")[index % 2])
@@ -233,8 +235,8 @@ def compare(observed, expectations):
         print(f"{count:7}{heard:7}{windows:8}{decisions:10}  {gap:.1e}")
     if different:
         raise AssertionError(f"Different decisions in {different}")
-    if max(row[4] for row in rows.values()) > 1e-5:
-        raise AssertionError("Scores differ by more than 0.00001")
+    if max(row[4] for row in rows.values()) > limit:
+        raise AssertionError(f"Scores differ by more than {limit}")
 
 
 def main():
@@ -243,17 +245,20 @@ def main():
         return
     prepare()
     parts = start_reference()
-    observed, stats = asyncio.run(asyncio.wait_for(observe(), 120))
-    compare(observed, collect(parts))
-    print(
-        json.dumps(
-            {
-                "streams": len(observed),
-                "windows": stats.windows,
-                "batches": stats.batches,
-            }
+    expectations = collect(parts)
+    for backend, limit in LIMITS.items():
+        observed, stats = asyncio.run(asyncio.wait_for(observe(backend), 120))
+        compare(observed, expectations, limit)
+        print(
+            json.dumps(
+                {
+                    "backend": backend,
+                    "streams": len(observed),
+                    "windows": stats.windows,
+                    "batches": stats.batches,
+                }
+            )
         )
-    )
 
 
 if __name__ == "__main__":

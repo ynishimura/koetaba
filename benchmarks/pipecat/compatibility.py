@@ -68,8 +68,13 @@ async def reference(rate):
 async def check(baseline, *, model_path=None, rate=16000):
     from koetaba import VadPool
 
-    for wait in ({}, {"max_wait_us": 1000}, {"latency_budget_ms": 10}):
-        with VadPool(**wait, model_path=model_path, sample_rate=rate) as pool:
+    waits = {}, {"max_wait_us": 1000}, {"latency_budget_ms": 10}
+    for backend, wait in itertools.product(("onnxruntime", "native"), waits):
+        if backend == "native" and model_path is not None:
+            continue  # It reads only the original model.
+        with VadPool(
+            **wait, model_path=model_path, sample_rate=rate, backend=backend
+        ) as pool:
             # A fresh analyzer in the second group can reuse an application ID.
             observed = await asyncio.gather(
                 *(stream(pool.analyzer(), chunks(i, rate), rate) for i in range(10))
@@ -85,8 +90,10 @@ async def check(baseline, *, model_path=None, rate=16000):
                     or actual["resets"] != expected["resets"]
                 ):
                     raise AssertionError(f"stream {i}: state or reset mismatch")
+                # Each engine is within 1e-5 of the exact result. Two can add up.
+                atol = 3e-5 if backend == "native" else 1e-5
                 np.testing.assert_allclose(
-                    actual["scores"], expected["scores"], rtol=0, atol=1e-5
+                    actual["scores"], expected["scores"], rtol=0, atol=atol
                 )
                 max_error = max(
                     max_error,
@@ -108,6 +115,7 @@ async def check(baseline, *, model_path=None, rate=16000):
                 json.dumps(
                     {
                         "sample_rate": rate,
+                        "backend": backend,
                         "options": wait,
                         "windows": pool.windows,
                         "batches": pool.batches,

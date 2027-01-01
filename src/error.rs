@@ -14,6 +14,8 @@ pub enum SubmitError {
     WindowSize,
     /// The worker closed or stopped. Its streams accept no more work.
     Closed,
+    /// Only the native backend scores on the calling thread.
+    Unsupported,
 }
 
 impl fmt::Display for SubmitError {
@@ -22,6 +24,7 @@ impl fmt::Display for SubmitError {
             Self::QueueFull => "inference queue full",
             Self::WindowSize => "expected 512 PCM16LE samples, or 256 at 8 kHz",
             Self::Closed => "worker closed",
+            Self::Unsupported => "only the native backend scores on the calling thread",
         })
     }
 }

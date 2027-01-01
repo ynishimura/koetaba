@@ -14,6 +14,7 @@ checks in `QUALITY.md` remain separate. Report only results you can verify.
 | --- | --- | --- |
 | Ready batch selection | `fill_batch` in `src/worker.rs`, `src/adaptive.rs` | `cargo test --locked`. Its tests run the scheduler on a simulated clock |
 | Native queue and ONNX state | `src/worker.rs`, `src/silero.rs` | `cargo test --locked`, then `mise run ci` |
+| Native backend | `src/native.rs`, `src/onnx.rs` | `cargo test --locked` compares it with a double-precision reference, `mise run ci` with ONNX Runtime and stock Pipecat |
 | Completion delivery | `bindings/python/src/inbox.rs`, `bindings/python/python/koetaba` | `mise run ci`, compare callback and reader under load |
 | Python adapter | `bindings/python` | `mise run ci` |
 | Go SDK and its archives | `bindings/go`, `scripts/package-go` | `scripts/package-go`, then `scripts/check-go-sdk`. `.github/workflows/go.yml` repeats both on Linux and macOS |

@@ -134,6 +134,61 @@ session was ready 15.241 ms **before** the deadline, the client sent
 would double-count time.
 Use offsets from this one session to locate delays.
 
+## Native backend
+
+The [native backend](models.md#native-backend) against ONNX Runtime 1.32.0 within
+Koetaba, with Silero v6.2.3. Both ran the same windows in alternating order. All runs
+are short. One machine was a shared Apple M2 Max with macOS 26.7, the other a Linux
+VM with six vCPUs on an Intel Core i7-7700K.
+
+One thread at 16 kHz:
+
+| | M2 Max, ONNX Runtime | M2 Max, native | i7-7700K, ONNX Runtime | i7-7700K, native |
+| --- | ---: | ---: | ---: | ---: |
+| One window, alone | 101 µs | 12 to 14 µs | 106 µs | 13 to 15 µs |
+| One window, in a batch of eight | 68 µs | 11 µs | 52 µs | 11 µs |
+| Load the model | 39 ms | 1.0 ms | 59 ms | 3.0 ms |
+| Memory added by loading | 50 MB | 4.2 MB | 47 MB | 4.2 MB |
+
+The native time depends on the audio, as it skips inputs that are zero. Silence takes
+longest.
+
+Real Pipecat pipelines with `koetaba benchmark --policies ready,native`, 10 seconds
+per call. Savings are against Pipecat's own analyzer. Each row is the median of four
+rounds on the M2 Max and of six on the i7-7700K.
+
+| Machine | Calls | Processes | CPU saved, ONNX Runtime | CPU saved, native | Peak memory, stock / ONNX Runtime / native | Reply p99, stock / ONNX Runtime / native |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| i7-7700K | 1 | 1 | 24.0% | 54.6% | 119 / 119 / 80 MiB | 4.07 / 3.88 / 3.28 ms |
+| | 16 | 1 | 34.7% | 57.6% | 271 / 118 / 80 MiB | 3.34 / 2.69 / 2.22 ms |
+| | 64 | 1 | 60.9% | 69.7% | 767 / 121 / 85 MiB | 10,660 / 3.06 / 2.24 ms |
+| | 64 | 4 | 33.0% | 62.2% | 1085 / 474 / 319 MiB | 22.85 / 3.72 / 1.56 ms |
+| M2 Max | 1 | 1 | 19.0% | 46.5% | 117 / 117 / 84 MiB | 7.12 / 6.25 / 4.96 ms |
+| | 16 | 1 | 4.0% | 13.3% | 272 / 119 / 86 MiB | 1.33 / 2.39 / 2.80 ms |
+| | 64 | 1 | 38.3% | 61.2% | 768 / 129 / 97 MiB | 1.29 / 0.51 / 0.33 ms |
+| | 128 | 1 | 36.7% | 60.9% | 1427 / 144 / 112 MiB | 1,638 / 0.77 / 0.49 ms |
+| | 128 | 4 | 43.2% | 64.0% | 1754 / 496 / 361 MiB | 0.88 / 0.60 / 0.42 ms |
+| | 256 | 8 | 40.8% | 66.2% | 3532 / 998 / 727 MiB | 6.98 / 0.92 / 0.56 ms |
+
+Where the reply p99 of stock Pipecat exceeds a second, one process could not keep up
+with the calls. With 16 calls on the M2 Max the lighter process got a lower clock and
+partly ran on efficiency cores, which takes longer for the same work. Its p99 was
+higher there.
+
+One `koetaba serve` process on the M2 Max for clients in four other processes, median
+of three runs of 10 seconds:
+
+| Calls | Server CPU, ONNX Runtime / native | Peak memory | Score p99 |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.51 / 0.24 s | 71 / 37 MiB | 2.2 / 1.3 ms |
+| 16 | 3.72 / 1.27 s | 72 / 37 MiB | 3.0 / 1.4 ms |
+| 128 | 8.63 / 4.82 s | 73 / 38 MiB | 1.4 / 1.2 ms |
+| 256 | 10.47 / 5.53 s | 74 / 39 MiB | 1.0 / 0.5 ms |
+
+All 3,242,000 speech decisions in the Pipecat runs were the same as Pipecat's own.
+So were all decisions on 84 streams of synthetic voices with noise, echo and packet
+loss. Human calls have not been tested.
+
 ## Matrix model on eight streams
 
 We compared two models **within Koetaba** on a shared Apple M2 Max with
@@ -281,7 +336,7 @@ changes from round to round.
 | --- | --- | --- |
 | `--calls` | `1,8,16,32` | Simultaneous calls |
 | `--processes` | `1` | Server processes that share the calls |
-| `--policies` | `ready` | `ready` scores the windows that are waiting, up to eight at once. `single` scores one at a time. `wait1000us` waits up to 1,000 us for more, as [`max_wait_us=1000`](tuning.md#batch-wait) does. `budget10ms` stands for [`latency_budget_ms=10`](tuning.md#let-the-pool-choose). |
+| `--policies` | `ready` | `ready` scores the windows that are waiting, up to eight at once. `single` scores one at a time. `wait1000us` waits up to 1,000 us for more, as [`max_wait_us=1000`](tuning.md#batch-wait) does. `budget10ms` stands for [`latency_budget_ms=10`](tuning.md#let-the-pool-choose). `native` is `ready` with the experimental [native backend](models.md#native-backend). |
 | `--seconds` | `5` | Audio per call in a trial |
 | `--rounds` | `3` | Trials of each configuration |
 | `--sample-rate` | `16000` | Rate at which both engines hear the calls. With `8000`, Pipecat does not convert them to 16 kHz. |

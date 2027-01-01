@@ -589,20 +589,25 @@ class Pipecat(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(call.closed)
             return states
 
-        async with asyncio.timeout(60):
-            with VadPool() as pool, VadPool() as local:
-                async with serve(self.socket, pool):
-                    remote = RemotePool(self.socket)
-                    calls = [replay(p, i) for p in (remote, local) for i in range(4)]
-                    states = await asyncio.gather(*calls)
-                for i in range(4):
-                    self.assertEqual(states[i], states[i + 4])
-                    names = {state.name for state in states[i]}
-                    self.assertEqual("SPEAKING" in names, i > 0)
-                stats = local.stats()
-                self.assertGreater(stats.resets, 0)
-                self.assertEqual(pool.stats().succeeded, stats.succeeded)
-                self.assertEqual(pool.stats().active_streams, 0)
+        for backend in ("onnxruntime", "native"):
+            with self.subTest(backend=backend), VadPool(backend=backend) as pool:
+                async with asyncio.timeout(60):
+                    await self.compare(pool, replay)
+
+    async def compare(self, pool, replay):
+        with VadPool() as local:
+            async with serve(self.socket, pool):
+                remote = RemotePool(self.socket)
+                calls = [replay(p, i) for p in (remote, local) for i in range(4)]
+                states = await asyncio.gather(*calls)
+            for i in range(4):
+                self.assertEqual(states[i], states[i + 4])
+                names = {state.name for state in states[i]}
+                self.assertEqual("SPEAKING" in names, i > 0)
+            stats = local.stats()
+            self.assertGreater(stats.resets, 0)
+            self.assertEqual(pool.stats().succeeded, stats.succeeded)
+            self.assertEqual(pool.stats().active_streams, 0)
 
     async def test_the_documented_client(self):
         page = Path(__file__).resolve().parents[2] / "docs/shared-worker.md"
@@ -651,7 +656,8 @@ class Command(unittest.IsolatedAsyncioTestCase):
             ("--runtime", ASSETS["runtime_path"]),
             ("--model", ASSETS["model_path"]),
         ):
-            options += (option, value) if value else ()
+            if value and not (option == "--runtime" and "native" in options):
+                options += (option, value)
         process = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "koetaba", "serve", path, *options,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -708,6 +714,15 @@ class Command(unittest.IsolatedAsyncioTestCase):
                 output, _ = await worker.communicate()
                 self.assertEqual((worker.returncode, output), (0, b"Stopped\n"))
                 self.assertFalse(path.exists())
+
+    async def test_serve_with_the_native_backend(self):
+        with TemporaryDirectory(dir="/tmp") as folder:
+            path = Path(folder) / "vad.sock"
+            async with asyncio.timeout(30):
+                worker = await self.start(path, "--backend", "native")
+                self.assertIn(b"Listening", await worker.stdout.readline())
+                async with aclosing(RemotePool(path).stream()) as stream:
+                    self.assertLess(await stream.score(SILENCE), 0.5)
 
     async def test_status_tells_whether_the_worker_is_ready(self):
         async def status(path, *options):

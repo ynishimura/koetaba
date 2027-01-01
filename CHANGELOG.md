@@ -26,6 +26,10 @@ when changing its dependency range.
 
 ## Unreleased
 
+- Add an experimental [backend without ONNX Runtime](docs/models.md#native-backend).
+  Select it with `VadPool(backend="native")`, `koetaba serve --backend native` or
+  `WorkerConfig::native`. It scores on the calling thread, in Rust with
+  `Stream::score`. ONNX Runtime stays the default.
 - The Pipecat adapter measures volume without filtering the same audio again. The
   volume and all speech decisions stay the same. Nothing to change in your code.
 

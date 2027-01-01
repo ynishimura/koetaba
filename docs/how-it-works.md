@@ -54,6 +54,17 @@ others. That trades a little delay for fewer inferences. With
 [how long to wait](tuning.md#let-the-pool-choose). See
 [choose settings](tuning.md) for measured values.
 
+## Without ONNX Runtime
+
+The experimental [native backend](models.md#native-backend) needs about 13 µs for a
+window. Handing it to another thread and waking the event loop again costs more
+than that. So a pool without a wait scores each window at once on the thread of the
+event loop, and steps 1 to 5 do not apply. Nothing queues up, and an event loop that
+falls behind shows up in its own timers.
+
+With `max_wait_us` or `latency_budget_ms`, and with `Stream::submit` in Rust, this
+backend uses the queue and the worker thread as well. A score is the same either way.
+
 ## Inside Pipecat
 
 `pool.analyzer()` replaces the model call and the volume meter. Pipecat keeps
@@ -62,7 +73,8 @@ quiet period. Pipecat measures the loudness of the latest 400 ms and filters all
 of it again for every window, which takes about 60 µs on an Apple M2 Max.
 Koetaba filters only the new 32 ms and adds up the same volume in 1.3 µs. This
 relies on analyzer internals, so the `pipecat` extra accepts only releases whose
-scores, states and resets matched the stock analyzer. Chunks with several windows run on Pipecat's executor.
+scores, states and resets matched the stock analyzer. Chunks with several
+windows run on Pipecat's executor.
 
 Pipecat's default turn detection loads the Python ONNX Runtime module in
 the same process. On macOS that prints a duplicate Objective-C class

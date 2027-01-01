@@ -161,6 +161,7 @@ async def play(seed, calls, counts):
         max_batch_size=int(random.integers(1, 9)),
         **waits[random.integers(len(waits))],
         use_reader=bool(random.integers(2)),
+        backend=("onnxruntime", "native")[seed % 2],
     )
     closes = seed % 3 == 0
     observed = [[] for _ in calls]
@@ -207,7 +208,7 @@ async def play(seed, calls, counts):
     return observed
 
 
-def compare(calls, observed, expected):
+def compare(calls, observed, expected, atol):
     """Compare each connection up to the last chunk that completed."""
     windows = 0
     for index, results in enumerate(observed):
@@ -218,7 +219,7 @@ def compare(calls, observed, expected):
             if states != reference["states"][: len(states)]:
                 raise AssertionError(f"{where}: different states")
             if len(scores) < count or not np.allclose(
-                scores[:count], reference["scores"][:count], rtol=0, atol=1e-5
+                scores[:count], reference["scores"][:count], rtol=0, atol=atol
             ):
                 raise AssertionError(f"{where}: different scores")
             windows += count
@@ -253,7 +254,13 @@ def main():
     windows = 0
     for i, seed in enumerate(seeds):
         try:
-            windows += compare(plan(seed), played[i], expected[i % PARTS][i // PARTS])
+            windows += compare(
+                plan(seed),
+                played[i],
+                expected[i % PARTS][i // PARTS],
+                # The native backend rounds differently from ONNX Runtime.
+                atol=(1e-5, 3e-5)[seed % 2],
+            )
         except AssertionError as error:
             raise AssertionError(f"seed {seed}") from error
     print(json.dumps({"rounds": rounds, "windows compared": windows, **counts}))

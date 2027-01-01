@@ -114,6 +114,55 @@ before you change the rate of a service, and check your thresholds.
 `benchmarks/pipecat/telephone.py --compare` and `--voices` repeat both
 comparisons in a development checkout.
 
+## Native backend
+
+Experimental and not in a release yet. Koetaba can run Silero with its own Rust
+code. It reads the weights from the same `silero_vad.onnx`, needs no ONNX Runtime
+and supports both sample rates. ONNX Runtime stays the default.
+
+```python
+import asyncio
+
+from koetaba import VadPool
+
+
+async def main():
+    with VadPool(backend="native") as pool:
+        call = pool.stream()
+        print(await call.score(bytes(1024)))
+
+
+asyncio.run(main())
+```
+
+| API | How to select it |
+| --- | --- |
+| `VadPool`, Pipecat, LiveKit Agents | `VadPool(backend="native")`, with `model_path` if Pipecat is not installed |
+| Shared worker | `koetaba serve --backend native`. Clients need no change. |
+| Rust | `WorkerConfig::native(model)` |
+| Go SDK, LiveKit Go adapter | Not supported. |
+
+Leave `max_wait_us` and `latency_budget_ms` unset. The pool then scores each window
+[on the thread of the event loop](how-it-works.md#without-onnx-runtime), which costs
+less than a batch. `max_batch_size` has no effect there, and nothing waits, so
+`queued`, `inflight` and the queue and delivery histograms stay at zero. In Rust,
+call `Stream::score` instead of `submit`.
+
+It is tested with the four releases above. The pool raises `ValueError` when it
+starts if the file does not hold Silero's own network for the chosen rate, for
+example with the matrix model at 16 kHz. It cannot tell whether a future
+release changed more than the weights, so compare that with ONNX Runtime first.
+
+Scores are close to those of ONNX Runtime but not identical. Over 127,840
+windows of speech, noise, silence and test tones, no window fell on the other
+side of a threshold of 0.35, 0.5 or 0.7. The largest difference was 0.00003 with
+v6.2.3 and 0.0002 with v6.3. Speech decisions were the same as those of stock Pipecat
+in all our [checks](benchmarks.md#native-backend). These use generated speech, so
+replay your own calls before you switch.
+
+A call's score does not depend on the batch. It can differ in the last digits
+between a processor with AVX2 and FMA, one without, and ARM64.
+
 ## Optional matrix model
 
 For Silero v6.2.3, the [offline converter](../tools/matrix/convert.py) can

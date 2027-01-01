@@ -39,12 +39,21 @@ struct NativeStream(Stream);
 #[pymethods]
 impl NativeStream {
     fn submit(&self, token: u64, pcm: &[u8]) -> PyResult<()> {
-        self.0.submit(token, pcm).map_err(|error| match error {
-            SubmitError::QueueFull => QueueFull::new_err(error.to_string()),
-            // Python checks for a closed pool before it submits.
-            SubmitError::Closed => PoolClosed::new_err("the inference worker stopped"),
-            _ => PyValueError::new_err(error.to_string()),
-        })
+        self.0.submit(token, pcm).map_err(rejected)
+    }
+
+    /// Keeps the GIL. Releasing it costs more than it gives for some 10 us.
+    fn score(&self, pcm: &[u8]) -> PyResult<f32> {
+        self.0.score(pcm).map_err(rejected)
+    }
+}
+
+fn rejected(error: SubmitError) -> PyErr {
+    match error {
+        SubmitError::QueueFull => QueueFull::new_err(error.to_string()),
+        // Python checks for a closed pool before it submits.
+        SubmitError::Closed => PoolClosed::new_err("the inference worker stopped"),
+        _ => PyValueError::new_err(error.to_string()),
     }
 }
 
@@ -89,7 +98,7 @@ impl NativePool {
     #[new]
     fn new(
         py: Python<'_>,
-        config: (PathBuf, PathBuf, u32, usize, u64, Option<u64>),
+        config: (Option<PathBuf>, PathBuf, u32, usize, u64, Option<u64>),
         callback: Option<Py<PyAny>>,
         telemetry: bool,
     ) -> PyResult<Self> {
@@ -108,7 +117,10 @@ impl NativePool {
             ));
         }
         let (runtime, model, sample_rate, limit, wait_us, budget_us) = config;
-        let mut config = WorkerConfig::new(runtime, model);
+        let mut config = match runtime {
+            Some(runtime) => WorkerConfig::new(runtime, model),
+            None => WorkerConfig::native(model),
+        };
         if telemetry {
             config.telemetry = TelemetryMode::Deferred;
         }

@@ -359,7 +359,7 @@ class RemotePool:
 class _AnalyzerPool:
     """The part of VadPool that SharedVADAnalyzer uses, over a connection."""
 
-    _closed = _failure = False
+    _closed = _failure = _inline = False
     _check_loop = koetaba._check_loop
 
     def __init__(self, pool):
@@ -599,6 +599,7 @@ async def _run(
     max_batch_size,
     max_wait_us,
     latency_budget_ms=None,
+    backend="onnxruntime",
     **limits,
 ):
     stop = asyncio.Event()
@@ -611,6 +612,7 @@ async def _run(
         max_batch_size=max_batch_size,
         max_wait_us=max_wait_us,
         latency_budget_ms=latency_budget_ms,
+        backend=backend,
     ) as pool:
         # Do not listen before a window has gone through the model.
         await pool.stream().score(bytes(pool._window))

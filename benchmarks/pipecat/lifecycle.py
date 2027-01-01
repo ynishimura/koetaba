@@ -14,6 +14,7 @@ from random import Random
 from unittest.mock import Mock, patch
 
 import koetaba
+import numpy as np
 from koetaba import (
     BatchReason,
     InferenceError,
@@ -27,15 +28,25 @@ from koetaba._benchmark.audio import little_endian
 
 class Lifecycle(unittest.IsolatedAsyncioTestCase):
     async def test_metrics_isolate_recorder_errors_and_track_pipecat_resets(self):
-        for reader in (True, False):
-            with self.subTest(reader=reader), VadPool(
-                use_reader=reader, telemetry=True
-            ) as pool:
+        for options in (
+            {"use_reader": True},
+            {"use_reader": False},
+            {"backend": "native"},
+        ):
+            with (
+                self.subTest(**options),
+                VadPool(telemetry=True, **options) as pool,
+            ):
                 call = pool.analyzer()
                 self.assertEqual(pool.stats().active_streams, 1)
                 errors = []
                 previous = pool.loop.get_exception_handler()
-                pool.loop.set_exception_handler(lambda loop, context, events=errors: events.append(context))
+
+                def handle(loop, context, errors=errors):
+                    # A traceback would keep the first stream alive.
+                    errors.append(type(context["exception"]))
+
+                pool.loop.set_exception_handler(handle)
 
                 def fail(*samples):
                     raise RuntimeError("exporter failed")
@@ -49,8 +60,7 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(stats.resets, 1)
                     self.assertEqual(stats.succeeded, 64)
                     self.assertEqual(stats.accepted, stats.succeeded)
-                    self.assertEqual(len(errors), 1)
-                    self.assertIsInstance(errors[0]["exception"], RuntimeError)
+                    self.assertEqual(errors, [RuntimeError])
                 finally:
                     pool.loop.set_exception_handler(previous)
                     await call.cleanup()
@@ -61,6 +71,7 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
             ("max_batch_size", (-1, 0, 9, 2**64)),
             ("max_wait_us", (-1, 2**64)),
             ("latency_budget_ms", (-1, 0, 33, float("nan"))),
+            ("backend", ("ort", None)),
         ):
             for value in values:
                 with (
@@ -68,6 +79,48 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                     self.assertRaises(ValueError),
                 ):
                     VadPool(**{option: value})
+
+    async def test_the_native_backend_needs_no_runtime(self):
+        with self.assertRaisesRegex(ValueError, "runtime_path"):
+            VadPool(backend="native", runtime_path="libonnxruntime.so")
+        with (
+            patch("koetaba._pool._runtime", side_effect=AssertionError),
+            VadPool(backend="native") as pool,
+        ):
+            self.assertTrue(0 <= await pool.stream().score(bytes(1024)) <= 1)
+
+    async def test_the_native_backend_scores_on_the_calling_thread(self):
+        audio = [os.urandom(1024) for _ in range(20)]
+        # A wait for other calls needs the worker thread.
+        with VadPool(backend="native", max_wait_us=1) as pool:
+            stream = pool.stream()
+            expected = [await stream.score(pcm) for pcm in audio]
+        with (
+            VadPool(backend="native") as pool,
+            patch.object(pool, "_deliver", side_effect=AssertionError),
+        ):
+            stream, call = pool.stream(), pool.analyzer()
+            self.assertEqual([await stream.score(pcm) for pcm in audio], expected)
+            # Blocking the event loop is no risk without a worker to wait for.
+            scores = [call.voice_confidence(pcm) for pcm in audio]
+            self.assertEqual(scores, [np.float32(score) for score in expected])
+            stats = pool.stats()
+            self.assertEqual((stats.accepted, stats.succeeded), (40, 40))
+            self.assertEqual((stats.batches, stats.windows, stats.inflight), (40, 40, 0))
+            await call.cleanup()
+
+    async def test_a_native_backlog_lets_other_calls_run(self):
+        with VadPool(backend="native") as pool:
+            order = []
+
+            async def call(name):
+                stream = pool.stream()
+                for _ in range(20):
+                    await stream.score(bytes(1024))
+                    order.append(name)
+
+            await asyncio.gather(call("a"), call("b"))
+            self.assertIn("b", order[:10])
 
     async def test_a_latency_budget_waits_only_for_expected_windows(self):
         with self.assertRaisesRegex(ValueError, "either"):

@@ -84,6 +84,8 @@ class SharedVADAnalyzer(VADAnalyzer):
         self._pool._check_loop()
         async with self._lock:
             self._check_open()
+            if self._pool._inline:
+                return self._run_analyzer(buffer)
             n = self._vad_frames_num_bytes
             total = len(self._vad_buffer) + len(buffer)
             if total >= 2 * n:
@@ -132,11 +134,14 @@ class SharedVADAnalyzer(VADAnalyzer):
         if score is None:
             self._check_open()
             pool = self._pool
-            if threading.get_ident() == pool._loop_thread:
+            if pool._inline:
+                score = pool._score_now(self._stream, buffer)
+            elif threading.get_ident() == pool._loop_thread:
                 raise RuntimeError("Use await analyze_audio() on the event loop")
-            score = asyncio.run_coroutine_threadsafe(
-                pool._score(self._stream, buffer), pool.loop
-            ).result()
+            else:
+                score = asyncio.run_coroutine_threadsafe(
+                    pool._score(self._stream, buffer), pool.loop
+                ).result()
         self._maybe_reset_model(score)
         return np.float32(score)
 

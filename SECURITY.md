@@ -23,7 +23,9 @@ ask us not to.
 
 - Configure the ONNX Runtime library and Silero model from trusted local
   paths. The native library runs in the application process. Do not let
-  callers choose either path. Use one runtime per process.
+  callers choose either path. Use one runtime per process. The
+  [native backend](docs/models.md#native-backend) loads no library, but
+  still needs a trusted model.
 - Allocate a fresh stream or analyzer per call. Never pass state across
   tenants or reuse a stream after hangup. Keep queue limits in mind when
   accepting new calls. The host controls admission and request timeouts.
