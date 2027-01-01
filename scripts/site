@@ -9,6 +9,7 @@ import posixpath
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,15 +23,19 @@ PAGES = {
 PAGES |= {f"docs/{p.name}": p.name for p in (ROOT / "docs").glob("*.md")}
 
 
-def relink(source, text):
+def relink(source, text, *, absolute=False):
     def replace(match):
         target, hash_, anchor = match[1].partition("#")
+        if absolute and not target and hash_:
+            return f"]({GITHUB}{source}#{anchor})"
         if not target or ":" in target:
             return match[0]
         path = posixpath.normpath(posixpath.join(posixpath.dirname(source), target))
         if not (ROOT / path).exists():
             raise SystemExit(f"{source} links to {target}, which does not exist")
-        if path in PAGES:
+        if absolute:
+            path = GITHUB + path
+        elif path in PAGES:
             path = PAGES[path]
         elif path.startswith("docs/assets/"):
             path = path.removeprefix("docs/")
@@ -50,4 +55,26 @@ for source, page in PAGES.items():
     text = (ROOT / source).read_text(encoding="utf-8")
     (BUILD / "docs" / page).write_text(relink(source, text), encoding="utf-8")
 subprocess.run(["zensical", "build", "--strict"], cwd=BUILD, check=True)
-print(BUILD / "site")
+# Link to paths within the deployed site, and to GitHub for source.
+output = BUILD / "site"
+base = tomllib.loads((BUILD / "zensical.toml").read_text())["project"]["site_url"]
+intro = (
+    "# Koetaba\n\n> Share CPU Silero VAD inference across concurrent voice calls. "
+    "Alpha software. Check release compatibility before using examples from main. "
+    "LiveKit integration is experimental.\n\n"
+)
+index = [intro, "## Documentation\n"]
+full = [intro]
+for source in ["docs/adoption.md", *sorted(set(PAGES) - {"docs/adoption.md"})]:
+    page = PAGES[source]
+    route = "" if page == "index.md" else Path(page).stem + "/"
+    if not (output / route / "index.html").is_file():
+        raise SystemExit(f"Missing rendered page for {source}")
+    title = {"README.md": "Overview", "README.ja.md": "日本語"}.get(source)
+    body = (ROOT / source).read_text(encoding="utf-8")
+    title = title or re.search(r"^# (.+)$", body, re.MULTILINE)[1]
+    index.append(f"- [{title}]({base}{route})")
+    full.append(f"Source: {GITHUB}{source}\n\n{relink(source, body, absolute=True)}")
+(output / "llms.txt").write_text("\n".join(index) + "\n", encoding="utf-8")
+(output / "llms-full.txt").write_text("\n\n".join(full), encoding="utf-8")
+print(output)

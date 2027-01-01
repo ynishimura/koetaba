@@ -6,6 +6,33 @@ analyzer construction, then wraps the task group in one `VadPool` per
 event loop. The group finishes before the pool closes, including when
 one call fails. Each call keeps its own speech history and `VADParams`.
 
+## Try released wheels without recordings
+
+From the repository root on Linux with uv and FFmpeg built with flite,
+generate synthetic speech and a second silent call. Run in a subshell
+so a failed command stops the comparison. Inspect both output files.
+Expect a start and stop for speech and no events for silence.
+
+```sh
+(
+  set -eu
+  tmp=$(mktemp -d)
+  echo "$tmp"
+  ffmpeg -v error -f lavfi -i 'flite=text=Please check the next available appointment' \
+    -af apad=pad_dur=1 -ar 16000 -ac 1 -f s16le "$tmp/voice.raw"
+  dd if=/dev/zero of="$tmp/silence.raw" bs=32000 count=3 status=none
+  for app in before after; do
+    uv run --isolated --no-project --python 3.13 --with 'koetaba[pipecat]==0.1.1' \
+      --with 'pipecat-ai==1.19.0' python "examples/pipecat/$app.py" \
+      "$tmp/voice.raw" "$tmp/silence.raw" > "$tmp/$app.json"
+  done
+  cat "$tmp/before.json"
+  diff -u "$tmp/before.json" "$tmp/after.json"
+)
+```
+
+## Run the checkout
+
 From the repository root, try any short 16 kHz mono PCM16LE files without
 headers. Each file becomes one concurrent call. Include trailing silence
 to observe a stop event. Run each app in its own process.

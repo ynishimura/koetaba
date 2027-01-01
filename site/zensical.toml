@@ -17,6 +17,17 @@ nav = [
     { "Runtime and model" = "models.md" },
     { "Questions and answers" = "faq.md" },
   ] },
+  { "Optimize voice agents" = [
+    { "Decision guide" = "adoption.md" },
+    { "Reduce Pipecat CPU time" = "pipecat-cpu.md" },
+    { "Scale Silero VAD to 100+ concurrent calls" = "concurrent-calls.md" },
+    { "Measure Silero VAD memory per call" = "silero-memory.md" },
+    { "Share an ONNX Runtime session across voice agent processes" = "onnx-sharing.md" },
+    { "Reduce LiveKit Agents job memory" = "livekit-memory.md" },
+    { "Compare Pipecat SileroVADAnalyzer alternatives" = "analyzer-options.md" },
+    { "Batch Silero voice activity detection in Rust" = "rust-batching.md" },
+    { "Estimate voice AI infrastructure cost" = "voice-cost.md" },
+  ] },
   { "Reference" = [
     { "Python API" = "api.md" },
     { "Rust API" = "https://github.com/ynishimura/koetaba/blob/main/src/lib.rs" },
