@@ -117,8 +117,8 @@ jobs:
         env:
           OPTIONS: >-
             ${{ matrix.waits
-            && '--calls 1 8 16 32 64 --frames 300 --rounds 5 --modes stock ready wait1 wait3 budget5 budget10'
-            || '--calls 1 16 32 --frames 240 --rounds 4 --modes stock ready' }}
+            && '--calls 1 8 16 32 64 --frames 300 --rounds 5 --modes stock ready native wait1 wait3 budget5 budget10'
+            || '--calls 1 16 32 --frames 240 --rounds 4 --modes stock ready native' }}
         run: |
           export PYTHONPATH="$PWD/bindings/python/python"
           mkdir results

@@ -16,8 +16,9 @@ Owner-authored pull requests from this repository that edit the workflow
 also run a preview. Check the event and commit in the run before comparing
 a preview with a result on the default branch.
 The job uses a single standard Ubuntu runner, generated speech and the
-original model. It alternates stock Pipecat and the default ready worker
-over four pairs at each of 1, 16 and 32 calls, with 240 frames per call.
+original model. It alternates stock Pipecat, the default ready worker and the
+[native backend](../../docs/models.md#native-backend) over four rounds at each
+of 1, 16 and 32 calls, with 240 frames per call.
 
 Look at the job summary for paired CPU savings, pipeline and reply p99,
 and trials over 20 ms. Download the JSONL, summary JSON and environment
