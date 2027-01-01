@@ -6,7 +6,6 @@ import threading
 try:
     from pipecat.audio.utils import exp_smoothing
     from pipecat.audio.vad.vad_analyzer import VADAnalyzer, VADState
-    from pipecat.audio.volume import VOLUME_WINDOW_SECS
 except ModuleNotFoundError as exc:
     if exc.name != "pipecat":
         raise
@@ -17,6 +16,7 @@ except ModuleNotFoundError as exc:
 import numpy as np
 
 from . import InferenceError, PoolClosed, QueueFull, StreamClosed
+from ._native import Volume
 
 
 class SharedVADAnalyzer(VADAnalyzer):
@@ -27,9 +27,7 @@ class SharedVADAnalyzer(VADAnalyzer):
         self._pool = pool
         self._stream = pool._open()
         self._windows_since_reset = self._low_confidence_windows = 0
-        self._silent_window = bytes(pool._window)
-        self._meter_bytes = VOLUME_WINDOW_SECS * pool.sample_rate * 2
-        self._silent_bytes = 0
+        self._volume = Volume(pool.sample_rate)
         self._lock = asyncio.Lock()
         self._score = None
         self.set_sample_rate(pool.sample_rate)
@@ -43,15 +41,10 @@ class SharedVADAnalyzer(VADAnalyzer):
         return bool(self._stream is None or self._pool._closed or self._pool._failure)
 
     def _get_smoothed_volume(self, audio):
-        # Only a full meter of digital silence has known loudness. Keep
-        # updating the rolling buffer and smoothing on every model window.
-        self._silent_bytes = (
-            self._silent_bytes + len(audio) if audio == self._silent_window else 0
-        )
-        if self._silent_bytes < self._meter_bytes:
-            return super()._get_smoothed_volume(audio)
-        self._volume_tracker.update(audio, self.sample_rate)
-        return exp_smoothing(0.0, self._prev_volume, self._smoothing_factor)
+        # Pipecat filters the latest 400 ms again for every window, which costs
+        # about as much as the model. This gives the same volume at once.
+        volume = self._volume.update(audio)
+        return exp_smoothing(volume, self._prev_volume, self._smoothing_factor)
 
     def _maybe_reset_model(self, score):
         # Pipecat 1.19 resets only after two seconds of 32 ms windows and five

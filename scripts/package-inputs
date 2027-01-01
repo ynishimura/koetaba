@@ -19,6 +19,7 @@ bindings/python/THIRD-PARTY-LICENSES.txt
 bindings/python/pyproject.toml
 bindings/python/src/inbox.rs
 bindings/python/src/lib.rs
+bindings/python/src/volume.rs
 bindings/python/python/koetaba/__init__.py
 bindings/python/python/koetaba/__init__.pyi
 bindings/python/python/koetaba/__main__.py
