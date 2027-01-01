@@ -197,3 +197,55 @@ fn check_streams<const WINDOW: usize>(
         );
     }
 }
+
+#[test]
+#[ignore = "requires ORT_LIBRARY and SILERO_MODEL"]
+fn the_calling_thread_gets_the_score_of_a_batch() {
+    check_calling_thread::<1024>(16000);
+    check_calling_thread::<512>(8000);
+
+    let worker = open(Backend::OnnxRuntime, 16000, 1, |_| {});
+    let refused = worker.open().score(&[0; 1024]);
+    assert_eq!(refused, Err(SubmitError::Unsupported));
+    worker.close().unwrap();
+}
+
+fn check_calling_thread<const WINDOW: usize>(rate: u32) {
+    let calls = [audio(593, 24), audio(821, 10), audio(1073, 14)];
+    let batched = run(Backend::Native, rate, MAX_BATCH, |worker| {
+        let streams = calls.each_ref().map(|_| worker.open());
+        for index in 0..24 * 1024 / WINDOW {
+            for (id, pcm) in calls.iter().enumerate() {
+                if let Some(window) = pcm.as_chunks::<WINDOW>().0.get(index) {
+                    let token = ((id as u64) << 32) | index as u64;
+                    streams[id].submit(token, window).unwrap();
+                }
+            }
+        }
+    });
+
+    let worker = open(Backend::Native, rate, 1, |_| {
+        panic!("used the worker thread")
+    });
+    let score = |pcm: &[u8]| {
+        let stream = worker.open();
+        assert_eq!(stream.score(&pcm[1..]), Err(SubmitError::WindowSize));
+        let windows = pcm.as_chunks::<WINDOW>().0.iter();
+        windows
+            .map(|window| stream.score(window).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let direct: Vec<_> = thread::scope(|scope| {
+        let calls = calls.each_ref().map(|pcm| scope.spawn(|| score(pcm)));
+        let scores = calls.into_iter().flat_map(|call| call.join().unwrap());
+        scores.collect()
+    });
+    assert_eq!(
+        direct,
+        batched.iter().map(|(_, score)| *score).collect::<Vec<_>>()
+    );
+
+    let stream = worker.open();
+    worker.close().unwrap();
+    assert_eq!(stream.score(&[0; WINDOW]), Err(SubmitError::Closed));
+}

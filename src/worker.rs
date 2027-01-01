@@ -96,29 +96,6 @@ impl WorkerConfig {
     }
 }
 
-enum Engine {
-    OnnxRuntime(Silero),
-    Native(Box<Native>),
-}
-
-impl Engine {
-    fn load(config: &WorkerConfig, rate: Rate) -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(match config.backend {
-            Backend::OnnxRuntime => {
-                Self::OnnxRuntime(Silero::load(&config.runtime, &config.model, rate)?)
-            }
-            Backend::Native => Self::Native(Box::new(Native::load(&config.model, rate)?)),
-        })
-    }
-
-    fn predict(&mut self, batch: &[Job]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
-        match self {
-            Self::OnnxRuntime(engine) => engine.predict(batch),
-            Self::Native(engine) => Ok(engine.predict(batch)),
-        }
-    }
-}
-
 /// A nonblocking snapshot of one worker. Counters are per window.
 /// The fields can change independently during concurrent submissions.
 #[derive(Clone, Copy, Debug)]
@@ -195,6 +172,7 @@ pub(crate) struct Job {
 pub struct Stream {
     sender: Weak<Queue>,
     state: Arc<Mutex<State>>,
+    native: Option<Arc<Native>>,
 }
 
 // Keep call audio and model state out of application logs.
@@ -253,13 +231,58 @@ impl Stream {
                 }
             })
     }
+
+    /// Score 32 ms on the calling thread, without the queue.
+    ///
+    /// The native backend needs less time for a window than it takes to hand it
+    /// to the worker thread and back. Any number of threads can score different
+    /// streams at the same time. This does not wait for windows of this stream
+    /// that are still in the queue.
+    ///
+    /// # Errors
+    ///
+    /// Like [`submit`](Self::submit), and [`SubmitError::Unsupported`] with ONNX
+    /// Runtime, which has one session on the worker thread.
+    pub fn score(&self, pcm: &[u8]) -> Result<f32, SubmitError> {
+        let sender = self.sender.upgrade().ok_or(SubmitError::Closed)?;
+        let native = self.native.as_ref().ok_or(SubmitError::Unsupported)?;
+        if pcm.len() != sender.window_bytes {
+            return Err(SubmitError::WindowSize);
+        }
+        let mut state = self.state.lock().unwrap();
+        let Some(telemetry) = &sender.telemetry else {
+            return Ok(native.score(&mut state, pcm));
+        };
+        telemetry.accept();
+        let start = Instant::now();
+        let score = native.score(&mut state, pcm);
+        let finished = Instant::now();
+        telemetry.inferred(&BatchTiming {
+            queue: vec![Duration::ZERO],
+            inference: finished.duration_since(start),
+            finished,
+        });
+        telemetry.delivered(Duration::ZERO, 1);
+        Ok(score)
+    }
 }
 
+type Infer = dyn FnMut(&[Job]) -> Result<Vec<f32>, Error> + Send;
+
 /// Runs a single CPU session. Completion callbacks run on the worker thread.
-#[derive(Debug)]
 pub struct Worker {
     sender: Arc<Queue>,
     thread: JoinHandle<()>,
+    native: Option<Arc<Native>>,
+}
+
+impl fmt::Debug for Worker {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Worker")
+            .field("sender", &self.sender)
+            .field("thread", &self.thread)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Worker {
@@ -291,16 +314,29 @@ impl Worker {
         let rate = Rate::new(config.sample_rate)
             .ok_or_else(|| Error::new("sample rate must be 8000 or 16000"))?;
         let window_bytes = rate.window * 2;
-        let mut engine = Engine::load(&config, rate).map_err(Error::new)?;
-        Self::start_with_metrics(
+        let mut native = None;
+        let infer: Box<Infer> = match config.backend {
+            Backend::OnnxRuntime => {
+                let silero = Silero::load(&config.runtime, &config.model, rate);
+                let mut silero = silero.map_err(Error::new)?;
+                Box::new(move |batch| silero.predict(batch).map_err(Error::new))
+            }
+            Backend::Native => {
+                let engine = Arc::new(Native::load(&config.model, rate).map_err(Error::new)?);
+                native = Some(engine.clone());
+                Box::new(move |batch| Ok(engine.predict(batch)))
+            }
+        };
+        let worker = Self::start_with_metrics(
             window_bytes,
             config.telemetry,
             config.max_batch_size,
             config.max_wait,
             config.latency_budget,
-            move |batch| engine.predict(batch).map_err(Error::new),
+            infer,
             complete,
-        )
+        )?;
+        Ok(Self { native, ..worker })
     }
 
     #[cfg(test)]
@@ -413,7 +449,11 @@ impl Worker {
                 }
             })
             .map_err(Error::new)?;
-        Ok(Self { sender, thread })
+        Ok(Self {
+            sender,
+            thread,
+            native: None,
+        })
     }
 
     /// Inspect this worker without waiting for a completion.
@@ -458,6 +498,7 @@ impl Worker {
         Stream {
             sender: Arc::downgrade(&self.sender),
             state: Arc::new(Mutex::new(State::default())),
+            native: self.native.clone(),
         }
     }
 

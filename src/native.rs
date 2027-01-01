@@ -1,9 +1,11 @@
 //! Silero without ONNX Runtime. Reads the weights from the same model file and
 //! runs the same network: spectrum, four convolutions, LSTM cell and output.
 //!
-//! Every layer is a sum of matrix products. A batch multiplies several columns
-//! (time steps and calls) with each block of weights while it is in the cache.
-//! No sum depends on the other columns, so a score never depends on the batch.
+//! Reading the weights takes longer than the arithmetic, as they do not fit the
+//! fastest cache. So each layer reads its weights once, in order, and skips those
+//! of inputs that are zero. After a ReLU about half of the inputs are zero, and
+//! three quarters of those of the LSTM cell. Calls in a batch share each block of
+//! weights while it is in the cache. A score never depends on the batch.
 //!
 //! Computing the spectrum with an FFT instead of the table in the model, and
 //! leaving out products with padding, follows silero.blood by Heman10x-NGU:
@@ -11,16 +13,14 @@
 use crate::{
     MAX_BATCH,
     onnx::{self, Tensor},
-    silero::{HIDDEN, MAX_HISTORY, Rate},
+    silero::{HIDDEN, MAX_HISTORY, Rate, State},
     worker::Job,
 };
-use std::{array, error::Error, f64::consts::TAU, fs, path::Path};
+use std::{array, error::Error, f64::consts::TAU, fs, path::Path, slice};
 
 const WIDTH: usize = 16;
 /// Spectra per window.
 const STEPS: usize = 4;
-/// Columns multiplied at the same time. More would not fit the registers.
-const COLUMNS: usize = 4;
 
 type Block = [f32; WIDTH];
 
@@ -28,9 +28,7 @@ type Block = [f32; WIDTH];
 #[repr(align(64))]
 struct Row(Block);
 
-/// A matrix in groups of four panels of `WIDTH` outputs. A group holds the rows
-/// of its panels next to each other for each input, in the order of a single
-/// window, which reads every weight from a slower cache.
+/// A matrix in groups of 64 outputs, four blocks for each input.
 struct Matrix {
     inputs: usize,
     rows: Vec<[Row; 4]>,
@@ -40,80 +38,71 @@ impl Matrix {
     fn new(outputs: usize, inputs: usize, weight: impl Fn(usize, usize) -> f32) -> Self {
         let rows = |at: usize| {
             let (group, input) = (at / inputs, at % inputs);
-            let output = |p, i| (group * 4 + p) * WIDTH + i;
-            array::from_fn(|p| Row(array::from_fn(|i| weight(output(p, i), input))))
+            let output = |block, i| (group * 4 + block) * WIDTH + i;
+            array::from_fn(|block| Row(array::from_fn(|i| weight(output(block, i), input))))
         };
         let rows = (0..outputs / (4 * WIDTH) * inputs).map(rows).collect();
         Self { inputs, rows }
     }
 
-    fn panels(&self) -> usize {
-        self.rows.len() / self.inputs * 4
-    }
-
-    /// Add this matrix times column `from` of `x` to column `to` of `y`.
+    /// Add one group of this matrix times `x` to `y`, using only some inputs.
     #[inline(always)]
-    fn add<const FMA: bool>(&self, columns: &[(usize, usize)], x: &[f32], y: &mut [Block]) {
-        let panels = self.panels();
-        match columns {
-            // Too few columns to keep the processor busy. Add more panels.
-            [_] => {
-                for panel in (0..panels).step_by(4) {
-                    self.block::<FMA, 1, 4>(panel, columns, x, y);
-                }
-            }
-            [_, _] => {
-                for panel in (0..panels).step_by(2) {
-                    self.block::<FMA, 2, 2>(panel, columns, x, y);
-                }
-            }
-            _ => {
-                for panel in 0..panels {
-                    for group in columns.chunks(COLUMNS) {
-                        match group.len() {
-                            4 => self.block::<FMA, 4, 1>(panel, group, x, y),
-                            3 => self.block::<FMA, 3, 1>(panel, group, x, y),
-                            2 => self.block::<FMA, 2, 1>(panel, group, x, y),
-                            _ => self.block::<FMA, 1, 1>(panel, group, x, y),
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[inline(always)]
-    fn block<const FMA: bool, const C: usize, const P: usize>(
+    fn add<const FMA: bool>(
         &self,
-        panel: usize,
-        columns: &[(usize, usize)],
+        group: usize,
         x: &[f32],
-        y: &mut [Block],
+        inputs: impl Iterator<Item = usize>,
+        y: &mut [Block; 4],
     ) {
-        let panels = self.panels();
-        let rows = &self.rows[panel / 4 * self.inputs..][..self.inputs];
-        let first = panel % 4;
-        let x: [&[f32]; C] = array::from_fn(|c| &x[columns[c].0 * self.inputs..][..self.inputs]);
+        let rows = &self.rows[group * self.inputs..][..self.inputs];
         // Local sums stay in registers. Starting from zero keeps the low bits.
-        let mut sums = [[[0.; WIDTH]; P]; C];
-        for (input, rows) in rows.iter().enumerate() {
-            let rows: &[Row; P] = rows[first..].first_chunk().unwrap();
-            for c in 0..C {
-                for p in 0..P {
-                    for (sum, weight) in sums[c][p].iter_mut().zip(&rows[p].0) {
-                        *sum = madd::<FMA>(*weight, x[c][input], *sum);
-                    }
-                }
+        let (mut a, mut b) = ([0.; WIDTH], [0.; WIDTH]);
+        let (mut c, mut d) = ([0.; WIDTH], [0.; WIDTH]);
+        for input in inputs {
+            let (rows, x) = (&rows[input], x[input]);
+            add_row::<FMA>(&mut a, &rows[0], x);
+            add_row::<FMA>(&mut b, &rows[1], x);
+            add_row::<FMA>(&mut c, &rows[2], x);
+            add_row::<FMA>(&mut d, &rows[3], x);
+        }
+        for (y, sums) in y.iter_mut().zip([a, b, c, d]) {
+            for (y, sum) in y.iter_mut().zip(sums) {
+                *y += sum;
             }
         }
-        for c in 0..C {
-            for p in 0..P {
-                let y = &mut y[columns[c].1 * panels + panel + p];
-                for (y, sum) in y.iter_mut().zip(&sums[c][p]) {
-                    *y += sum;
-                }
-            }
+    }
+}
+
+#[inline(always)]
+fn add_row<const FMA: bool>(sums: &mut Block, weights: &Row, x: f32) {
+    for (sum, weight) in sums.iter_mut().zip(&weights.0) {
+        *sum = madd::<FMA>(*weight, x, *sum);
+    }
+}
+
+/// The inputs of a layer that are not zero.
+struct Active {
+    inputs: [u8; HIDDEN],
+    count: usize,
+}
+
+impl Active {
+    #[inline(always)]
+    fn new(x: &[f32]) -> Self {
+        let (mut inputs, mut count) = ([0; HIDDEN], 0);
+        for (input, x) in x.iter().enumerate() {
+            inputs[count] = input as u8;
+            // Without a branch, which would be hard to predict.
+            count += usize::from(*x != 0.);
         }
+        Self { inputs, count }
+    }
+
+    #[inline(always)]
+    fn iter(&self) -> impl Iterator<Item = usize> {
+        self.inputs[..self.count]
+            .iter()
+            .map(|input| usize::from(*input))
     }
 }
 
@@ -123,17 +112,46 @@ fn madd<const FMA: bool>(a: f32, b: f32, c: f32) -> f32 {
     if FMA { a.mul_add(b, c) } else { a * b + c }
 }
 
-/// Comes after the products. A sum that starts from the bias, often its largest
-/// term, would lose the low bits of all others.
+/// Ends a layer with a ReLU. The bias comes last: a sum that starts from it,
+/// often its largest term, would lose the low bits of all others.
 #[inline(always)]
-fn add_bias(y: &mut [Block], bias: &[Block]) {
-    for column in y.chunks_exact_mut(bias.len()) {
-        for (value, bias) in column
-            .as_flattened_mut()
-            .iter_mut()
-            .zip(bias.as_flattened())
-        {
-            *value += bias;
+fn activate(y: &mut [Block], bias: &[Block]) {
+    for (y, bias) in y.iter_mut().zip(bias) {
+        for (y, bias) in y.iter_mut().zip(bias) {
+            *y = (*y + bias).max(0.);
+        }
+    }
+}
+
+/// The first convolution. Few of its inputs are zero. The weights of its three
+/// taps alternate, so that one pass over them computes all steps.
+struct First {
+    rows: Vec<[Row; 3]>,
+    bias: [Block; HIDDEN / WIDTH],
+}
+
+impl First {
+    /// Compute one block of the outputs of each step.
+    #[inline(always)]
+    fn run<const FMA: bool>(&self, block: usize, x: &[Lanes], y: &mut [[Block; 8]; STEPS]) {
+        let rows = &self.rows[block * x.len()..][..x.len()];
+        let (mut a, mut b) = ([0.; WIDTH], [0.; WIDTH]);
+        let (mut c, mut d) = ([0.; WIDTH], [0.; WIDTH]);
+        for (x, [before, same, after]) in x.iter().zip(rows) {
+            add_row::<FMA>(&mut b, before, x[0]);
+            add_row::<FMA>(&mut c, before, x[1]);
+            add_row::<FMA>(&mut d, before, x[2]);
+            add_row::<FMA>(&mut a, same, x[0]);
+            add_row::<FMA>(&mut b, same, x[1]);
+            add_row::<FMA>(&mut c, same, x[2]);
+            add_row::<FMA>(&mut d, same, x[3]);
+            add_row::<FMA>(&mut a, after, x[1]);
+            add_row::<FMA>(&mut b, after, x[2]);
+            add_row::<FMA>(&mut c, after, x[3]);
+        }
+        for (y, sums) in y.iter_mut().zip([a, b, c, d]) {
+            y[block] = sums;
+            activate(&mut y[block..=block], &self.bias[block..=block]);
         }
     }
 }
@@ -146,45 +164,38 @@ struct Conv {
 }
 
 impl Conv {
-    /// Returns the number of output steps per call.
     #[inline(always)]
-    fn run<const FMA: bool>(
-        &self,
-        calls: usize,
-        steps: usize,
-        x: &[f32],
-        y: &mut [Block],
-    ) -> usize {
-        let outputs = (steps - 1) / self.stride + 1;
-        let y = &mut y[..calls * outputs * self.bias.len()];
-        y.fill([0.; WIDTH]);
-        for (tap, matrix) in self.taps.iter().enumerate() {
-            // Skip the padding, which is always zero.
-            let mut columns = [(0, 0); MAX_BATCH * STEPS];
-            let mut count = 0;
-            for call in 0..calls {
-                for output in 0..outputs {
-                    let step = output * self.stride + tap;
-                    if (1..=steps).contains(&step) {
-                        columns[count] = (call * steps + step - 1, call * outputs + output);
-                        count += 1;
-                    }
+    fn run<const FMA: bool>(&self, x: &[&[f32]], y: &mut [&mut [Block]]) {
+        for y in y.iter_mut() {
+            y.fill([0.; WIDTH]);
+        }
+        for (step, x) in x.iter().enumerate() {
+            let active = Active::new(x);
+            for (tap, matrix) in self.taps.iter().enumerate() {
+                // An input meets each tap in another output, if there is one.
+                let Some(at) = (step + 1).checked_sub(tap) else {
+                    continue;
+                };
+                if at % self.stride != 0 || at / self.stride >= y.len() {
+                    continue;
+                }
+                let y = y[at / self.stride].as_chunks_mut::<4>().0;
+                for (group, y) in y.iter_mut().enumerate() {
+                    matrix.add::<FMA>(group, x, active.iter(), y);
                 }
             }
-            if count > 0 {
-                matrix.add::<FMA>(&columns[..count], x, y);
-            }
         }
-        add_bias(y, &self.bias);
-        for value in y.as_flattened_mut() {
-            *value = value.max(0.);
+        for y in y.iter_mut() {
+            activate(y, &self.bias);
         }
-        outputs
     }
 }
 
-/// Real and imaginary parts of the same bin in all `STEPS` spectra.
-type Bin = [[f32; STEPS]; 2];
+/// The same value for all `STEPS` spectra of a window.
+type Lanes = [f32; STEPS];
+
+/// Real and imaginary parts.
+type Bin = [Lanes; 2];
 
 /// Magnitudes of a real Fourier transform, `STEPS` at a time.
 struct Spectrum {
@@ -218,7 +229,7 @@ impl Spectrum {
 
     /// Transform half as many complex points, then separate the bins.
     #[inline(always)]
-    fn run(&self, audio: &[f32], out: &mut [f32]) {
+    fn run(&self, audio: &[f32], out: &mut [Lanes]) {
         let size = self.window.len();
         let half = size / 2;
         let bins = half + 1;
@@ -255,14 +266,14 @@ impl Spectrum {
         }
         let _ = y;
         for k in 0..bins {
-            let ([zr, zi], [mr, mi]) = (x[k % half], x[(half - k) % half]);
+            let ([zr, zi], [mr, mi]) = (x[k & (half - 1)], x[(half - k) & (half - 1)]);
             let [tr, ti] = self.turns[k];
             for i in 0..STEPS {
                 let (er, ei) = (zr[i] + mr[i], zi[i] - mi[i]);
                 let (or, oi) = (zi[i] + mi[i], mr[i] - zr[i]);
                 let re = er + or * tr - oi * ti;
                 let im = ei + or * ti + oi * tr;
-                out[i * bins + k] = 0.5 * (re * re + im * im).sqrt();
+                out[k][i] = 0.5 * (re * re + im * im).sqrt();
             }
         }
     }
@@ -302,13 +313,14 @@ fn turn(re: f32, im: f32, [c, s]: [f32; 2]) -> (f32, f32) {
 
 /// Cephes expf without its special cases. Relative error below 2e-7.
 #[inline(always)]
-fn exp(x: f32) -> f32 {
+fn exp<const FMA: bool>(x: f32) -> f32 {
     // Adding 1.5 * 2^23 leaves the rounded integer in the low bits.
     const ROUND: f32 = 12_582_912.;
     let x = x.clamp(-87., 88.);
-    let shifted = x * std::f32::consts::LOG2_E + ROUND;
+    let shifted = madd::<FMA>(x, std::f32::consts::LOG2_E, ROUND);
     let n = shifted - ROUND;
-    let r = x - n * 0.693_359_4 + n * 2.121_944_4e-4;
+    let r = madd::<FMA>(n, -0.693_359_4, x);
+    let r = madd::<FMA>(n, 2.121_944_4e-4, r);
     let mut y = 1.987_569_1e-4;
     for c in [
         1.398_2e-3,
@@ -319,7 +331,7 @@ fn exp(x: f32) -> f32 {
         1.,
         1.,
     ] {
-        y = y * r + c;
+        y = madd::<FMA>(y, r, c);
     }
     let exponent = shifted
         .to_bits()
@@ -329,52 +341,56 @@ fn exp(x: f32) -> f32 {
 }
 
 #[inline(always)]
-fn sigmoid(x: f32) -> f32 {
-    1. / (1. + exp(-x))
+fn sigmoid<const FMA: bool>(x: f32) -> f32 {
+    1. / (1. + exp::<FMA>(-x))
 }
 
 #[inline(always)]
-fn tanh(x: f32) -> f32 {
-    let e = exp(2. * x.clamp(-20., 20.));
+fn tanh<const FMA: bool>(x: f32) -> f32 {
+    let e = exp::<FMA>(2. * x.clamp(-20., 20.));
     (e - 1.) / (e + 1.)
 }
 
 struct Network {
     spectrum: Spectrum,
-    encoder: [Conv; 4],
+    first: First,
+    second: Conv,
+    third: Conv,
+    fourth: Conv,
     // Gates in PyTorch's order: input, forget, candidate, output.
     input: Matrix,
     recurrent: Matrix,
-    bias: Vec<Block>,
+    bias: Vec<f32>,
     output: Vec<f32>,
     output_bias: f32,
 }
 
+/// The network for one sample rate. Any number of threads can use it at once.
 pub(crate) struct Native {
     rate: Rate,
     network: Network,
-    buffers: Buffers,
 }
 
-/// Everything a batch writes. Calls follow each other in each buffer.
-struct Buffers {
-    spectra: [f32; MAX_BATCH * STEPS * 129],
-    layers: [[Block; MAX_BATCH * STEPS * 8]; 2],
-    gates: [Block; MAX_BATCH * 4 * HIDDEN / WIDTH],
-    hidden: [[f32; HIDDEN]; MAX_BATCH],
-    cells: [[f32; HIDDEN]; MAX_BATCH],
-    scores: [f32; MAX_BATCH],
+/// What the layers hand over for one window.
+#[derive(Clone)]
+struct Work {
+    spectra: [Lanes; 129],
+    first: [[Block; HIDDEN / WIDTH]; STEPS],
+    encoded: [Block; HIDDEN / WIDTH],
+    gates: [[Block; 4]; 4 * HIDDEN / 64],
+    layers: [[f32; HIDDEN]; 2],
+    score: f32,
 }
 
-impl Buffers {
+impl Work {
     fn new() -> Self {
         Self {
-            spectra: [0.; _],
-            layers: [[[0.; WIDTH]; _]; 2],
-            gates: [[0.; WIDTH]; _],
-            hidden: [[0.; HIDDEN]; _],
-            cells: [[0.; HIDDEN]; _],
-            scores: [0.; _],
+            spectra: [[0.; STEPS]; _],
+            first: [[[0.; WIDTH]; _]; _],
+            encoded: [[0.; WIDTH]; _],
+            gates: [[[0.; WIDTH]; 4]; _],
+            layers: [[0.; HIDDEN]; 2],
+            score: 0.,
         }
     }
 }
@@ -394,42 +410,49 @@ impl Native {
                     rate.hz
                 )
             })?;
-        Ok(Self {
-            rate,
-            network,
-            buffers: Buffers::new(),
-        })
+        Ok(Self { rate, network })
     }
 
-    pub fn predict(&mut self, batch: &[Job]) -> Vec<f32> {
+    /// Score one window on the calling thread.
+    pub fn score(&self, state: &mut State, pcm: &[u8]) -> f32 {
+        let mut work = Work::new();
+        self.start(state, pcm, &mut work);
+        self.network.run(slice::from_mut(&mut work));
+        state.layers = work.layers;
+        work.score
+    }
+
+    /// Score a window of each of several calls.
+    pub fn predict(&self, batch: &[Job]) -> Vec<f32> {
+        let mut works = vec![Work::new(); batch.len()];
+        for (job, work) in batch.iter().zip(&mut works) {
+            self.start(&mut job.state.lock().unwrap(), &job.pcm, work);
+        }
+        self.network.run(&mut works);
+        for (job, work) in batch.iter().zip(&works) {
+            job.state.lock().unwrap().layers = work.layers;
+        }
+        works.iter().map(|work| work.score).collect()
+    }
+
+    fn start(&self, state: &mut State, pcm: &[u8], work: &mut Work) {
         let Rate {
             history, window, ..
         } = self.rate;
-        let bins = window / 4 + 1;
-        let buffers = &mut self.buffers;
-        for (i, job) in batch.iter().enumerate() {
-            let mut state = job.state.lock().unwrap();
-            let mut audio = [0.; 2 * MAX_HISTORY + 512];
-            let audio = &mut audio[..2 * history + window];
-            audio[..history].copy_from_slice(&state.tail[..history]);
-            for (out, sample) in audio[history..].iter_mut().zip(job.pcm.as_chunks::<2>().0) {
-                *out = i16::from_le_bytes(*sample) as f32 / 32768.;
-            }
-            let end = history + window;
-            // Mirror the end, without repeating the last sample.
-            for k in 0..history {
-                audio[end + k] = audio[end - 2 - k];
-            }
-            state.tail[..history].copy_from_slice(&audio[window..end]);
-            let spectra = &mut buffers.spectra[i * STEPS * bins..][..STEPS * bins];
-            self.network.spectrum.run(audio, spectra);
-            [buffers.hidden[i], buffers.cells[i]] = state.layers;
+        let mut audio = [0.; 2 * MAX_HISTORY + 512];
+        let audio = &mut audio[..2 * history + window];
+        audio[..history].copy_from_slice(&state.tail[..history]);
+        for (out, sample) in audio[history..].iter_mut().zip(pcm.as_chunks::<2>().0) {
+            *out = i16::from_le_bytes(*sample) as f32 / 32768.;
         }
-        self.network.run(batch.len(), buffers);
-        for (i, job) in batch.iter().enumerate() {
-            job.state.lock().unwrap().layers = [buffers.hidden[i], buffers.cells[i]];
+        let end = history + window;
+        // Mirror the end, without repeating the last sample.
+        for k in 0..history {
+            audio[end + k] = audio[end - 2 - k];
         }
-        buffers.scores[..batch.len()].to_vec()
+        state.tail[..history].copy_from_slice(&audio[window..end]);
+        self.network.spectrum.run(audio, &mut work.spectra);
+        work.layers = state.layers;
     }
 }
 
@@ -455,104 +478,118 @@ impl Network {
         if !spectrum.matches(&find(suffix, &table)?) {
             return None;
         }
-        let conv = |index: usize, inputs: usize, outputs: usize, stride| {
+        let conv = |index: usize, inputs: usize, outputs: usize| {
             let name = format!("encoder.{index}.reparam_conv");
-            let weights = find(
-                &format!("{name}.weight"),
-                &[outputs as u64, inputs as u64, 3],
-            )?;
-            let bias = find(&format!("{name}.bias"), &[outputs as u64])?;
-            Some(Conv {
-                taps: array::from_fn(|tap| {
-                    Matrix::new(outputs, inputs, |o, i| weights[(o * inputs + i) * 3 + tap])
-                }),
-                bias: bias.as_chunks().0.to_vec(),
-                stride,
-            })
+            let shape = [outputs as u64, inputs as u64, 3];
+            let weights = find(&format!("{name}.weight"), &shape)?;
+            let bias = find(&format!("{name}.bias"), &shape[..1])?;
+            let weight = move |tap, output, input| weights[(output * inputs + input) * 3 + tap];
+            Some((weight, bias.as_chunks().0.to_vec()))
+        };
+        let strided = |index, inputs, outputs, stride| {
+            let (weight, bias) = conv(index, inputs, outputs)?;
+            let taps = array::from_fn(|tap| Matrix::new(outputs, inputs, |o, i| weight(tap, o, i)));
+            Some(Conv { taps, bias, stride })
+        };
+        let (weight, bias) = conv(0, bins, HIDDEN)?;
+        let row = |at: usize, tap| {
+            let (block, bin) = (at / bins, at % bins);
+            Row(array::from_fn(|i| weight(tap, block * WIDTH + i, bin)))
+        };
+        let first = First {
+            rows: (0..HIDDEN / WIDTH * bins)
+                .map(|at| array::from_fn(|tap| row(at, tap)))
+                .collect(),
+            bias: bias.try_into().ok()?,
         };
         let recurrent = |name: &str| {
             let weights = find(name, &[4 * HIDDEN as u64, HIDDEN as u64])?;
-            Some(Matrix::new(4 * HIDDEN, HIDDEN, |o, i| {
-                weights[o * HIDDEN + i]
-            }))
+            let weight = |output, input| weights[output * HIDDEN + input];
+            Some(Matrix::new(4 * HIDDEN, HIDDEN, weight))
         };
         let [a, b] = ["decoder.rnn.bias_ih", "decoder.rnn.bias_hh"]
             .map(|name| find(name, &[4 * HIDDEN as u64]));
-        let bias: Vec<_> = a?.iter().zip(b?).map(|(a, b)| a + b).collect();
         Some(Self {
-            spectrum,
-            encoder: [
-                conv(0, bins, 128, 1)?,
-                conv(1, 128, 64, 2)?,
-                conv(2, 64, 64, 2)?,
-                conv(3, 64, 128, 1)?,
-            ],
+            first,
+            second: strided(1, 128, 64, 2)?,
+            third: strided(2, 64, 64, 2)?,
+            fourth: strided(3, 64, 128, 1)?,
             input: recurrent("decoder.rnn.weight_ih")?,
             recurrent: recurrent("decoder.rnn.weight_hh")?,
-            bias: bias.as_chunks().0.to_vec(),
+            bias: a?.iter().zip(b?).map(|(a, b)| a + b).collect(),
             output: find("decoder.decoder.2.weight", &[1, HIDDEN as u64, 1])?,
             output_bias: find("decoder.decoder.2.bias", &[1])?[0],
+            spectrum,
         })
     }
 
-    fn run(&self, calls: usize, buffers: &mut Buffers) {
+    fn run(&self, works: &mut [Work]) {
         #[cfg(target_arch = "x86_64")]
         {
             #[target_feature(enable = "avx2,fma")]
-            fn fused(network: &Network, calls: usize, buffers: &mut Buffers) {
-                network.forward::<true>(calls, buffers);
+            fn fused(network: &Network, works: &mut [Work]) {
+                network.forward::<true>(works);
             }
             if is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") {
                 // SAFETY: this processor has both features.
                 #[allow(unsafe_code)]
-                return unsafe { fused(self, calls, buffers) };
+                return unsafe { fused(self, works) };
             }
         }
-        self.forward::<{ cfg!(target_arch = "aarch64") }>(calls, buffers);
+        self.forward::<{ cfg!(target_arch = "aarch64") }>(works);
     }
 
     #[inline(always)]
-    fn forward<const FMA: bool>(&self, calls: usize, buffers: &mut Buffers) {
-        let Buffers {
-            spectra,
-            layers: [odd, even],
-            gates,
-            hidden,
-            cells,
-            scores,
-        } = buffers;
-        let [first, second, third, fourth] = &self.encoder;
-        let steps = first.run::<FMA>(calls, STEPS, spectra, odd);
-        let steps = second.run::<FMA>(calls, steps, odd.as_flattened(), even);
-        let steps = third.run::<FMA>(calls, steps, even.as_flattened(), odd);
-        fourth.run::<FMA>(calls, steps, odd.as_flattened(), even);
-
-        let gates = &mut gates[..calls * self.bias.len()];
-        gates.fill([0.; WIDTH]);
-        let columns: [_; MAX_BATCH] = array::from_fn(|call| (call, call));
-        self.input
-            .add::<FMA>(&columns[..calls], even.as_flattened(), gates);
-        self.recurrent
-            .add::<FMA>(&columns[..calls], hidden.as_flattened(), gates);
-        add_bias(gates, &self.bias);
-
-        let gates = gates
-            .as_flattened()
-            .as_chunks::<HIDDEN>()
-            .0
-            .as_chunks::<4>()
-            .0;
-        for (call, [input, forget, candidate, output]) in gates.iter().enumerate() {
-            let (hidden, cell) = (&mut hidden[call], &mut cells[call]);
+    fn forward<const FMA: bool>(&self, works: &mut [Work]) {
+        let bins = self.spectrum.window.len() / 2 + 1;
+        for block in 0..HIDDEN / WIDTH {
+            for work in &mut *works {
+                let Work { spectra, first, .. } = work;
+                self.first.run::<FMA>(block, &spectra[..bins], first);
+            }
+        }
+        for work in &mut *works {
+            let [mut a, mut b, mut c] = [[[0.; WIDTH]; 4]; 3];
+            let first = work.first.each_ref().map(|step| step.as_flattened());
+            self.second.run::<FMA>(&first, &mut [&mut a, &mut b]);
+            self.third
+                .run::<FMA>(&[a.as_flattened(), b.as_flattened()], &mut [&mut c]);
+            self.fourth
+                .run::<FMA>(&[c.as_flattened()], &mut [&mut work.encoded]);
+            work.gates.as_flattened_mut().fill([0.; WIDTH]);
+        }
+        let active: [_; MAX_BATCH] = array::from_fn(|call| {
+            works
+                .get(call)
+                .map(|work| Active::new(work.encoded.as_flattened()))
+        });
+        for group in 0..4 * HIDDEN / 64 {
+            for (work, active) in works.iter_mut().zip(active.iter().flatten()) {
+                let (encoded, gates) = (work.encoded.as_flattened(), &mut work.gates[group]);
+                self.input.add::<FMA>(group, encoded, active.iter(), gates);
+                self.recurrent
+                    .add::<FMA>(group, &work.layers[0], 0..HIDDEN, gates);
+            }
+        }
+        for work in works {
+            let gates = work.gates.as_flattened_mut().as_flattened_mut();
+            for (gate, bias) in gates.iter_mut().zip(&self.bias) {
+                *gate += bias;
+            }
+            let [input, forget, candidate, output] = gates.as_chunks::<HIDDEN>().0 else {
+                unreachable!()
+            };
+            let [hidden, cell] = &mut work.layers;
             for i in 0..HIDDEN {
-                cell[i] = sigmoid(forget[i]) * cell[i] + sigmoid(input[i]) * tanh(candidate[i]);
-                hidden[i] = sigmoid(output[i]) * tanh(cell[i]);
+                cell[i] = sigmoid::<FMA>(forget[i]) * cell[i]
+                    + sigmoid::<FMA>(input[i]) * tanh::<FMA>(candidate[i]);
+                hidden[i] = sigmoid::<FMA>(output[i]) * tanh::<FMA>(cell[i]);
             }
             let mut sum = self.output_bias;
             for (value, weight) in hidden.iter().zip(&self.output) {
                 sum += value.max(0.) * weight;
             }
-            scores[call] = sigmoid(sum);
+            work.score = sigmoid::<FMA>(sum);
         }
     }
 }
@@ -694,7 +731,7 @@ mod tests {
                 })
                 .collect();
             let mut random = crate::random(7);
-            let mut buffers = Buffers::new();
+            let mut works = vec![Work::new(); MAX_BATCH];
             for count in (1..=MAX_BATCH).chain([3, 1, 8]) {
                 let mut expected = [0.; MAX_BATCH];
                 for (call, expected) in expected[..count].iter_mut().enumerate() {
@@ -703,14 +740,12 @@ mod tests {
                     let audio: Vec<f32> = (0..samples)
                         .map(|_| (random(65536) as f32 / 32768. - 1.) * level)
                         .collect();
-                    let spectra = STEPS * (size / 2 + 1);
-                    let out = &mut buffers.spectra[call * spectra..][..spectra];
-                    network.spectrum.run(&audio, out);
+                    network.spectrum.run(&audio, &mut works[call].spectra);
                     *expected = calls[call].score(&audio);
                 }
-                network.run(count, &mut buffers);
+                network.run(&mut works[..count]);
                 for (call, expected) in expected[..count].iter().enumerate() {
-                    let gap = (f64::from(buffers.scores[call]) - expected).abs();
+                    let gap = (f64::from(works[call].score) - expected).abs();
                     assert!(
                         gap < 1e-6,
                         "{size}: call {call} of {count} is off by {gap:e}"
@@ -742,18 +777,24 @@ mod tests {
         assert!(load(&other, 256).is_none());
     }
 
-    #[test]
-    fn activations_stay_close_to_the_exact_functions() {
+    fn check_activations<const FMA: bool>() {
         for i in -4000..=4000 {
             let x = i as f32 / 40.;
             let exact = f64::from(x);
             let gap = |y: f32, exact: f64| (f64::from(y) - exact).abs();
-            assert!(gap(sigmoid(x), 1. / (1. + (-exact).exp())) < 2e-7, "{x}");
-            assert!(gap(tanh(x), exact.tanh()) < 2e-7, "{x}");
+            let logistic = 1. / (1. + (-exact).exp());
+            assert!(gap(sigmoid::<FMA>(x), logistic) < 2e-7, "{x}");
+            assert!(gap(tanh::<FMA>(x), exact.tanh()) < 2e-7, "{x}");
         }
         for x in [f32::MAX, f32::INFINITY] {
-            assert!(sigmoid(x) == 1. && sigmoid(-x) < 1e-37);
-            assert!(tanh(x) == 1. && tanh(-x) == -1.);
+            assert!(sigmoid::<FMA>(x) == 1. && sigmoid::<FMA>(-x) < 1e-37);
+            assert!(tanh::<FMA>(x) == 1. && tanh::<FMA>(-x) == -1.);
         }
+    }
+
+    #[test]
+    fn activations_stay_close_to_the_exact_functions() {
+        check_activations::<false>();
+        check_activations::<true>();
     }
 }

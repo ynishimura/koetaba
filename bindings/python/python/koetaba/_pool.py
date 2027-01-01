@@ -8,7 +8,7 @@ from functools import partial
 from importlib.resources import files
 from importlib.util import find_spec
 from pathlib import Path
-from time import time_ns
+from time import perf_counter, time_ns
 from typing import NamedTuple
 
 import koetaba
@@ -108,6 +108,9 @@ class VadPool:
             raise ValueError('backend must be "onnxruntime" or "native"')
         if backend == "native" and runtime_path is not None:
             raise ValueError("The native backend does not use runtime_path")
+        # Native code scores a window faster than a worker thread could take it
+        # over and answer. Only a wait for other calls needs that thread.
+        self._inline = backend == "native" and not max_wait_us and budget_us is None
         self._loop_thread = threading.get_ident()
         self._tokens = itertools.count()
         self._accepted = self._resets = 0
@@ -153,20 +156,24 @@ class VadPool:
 
     def _deliver(self, tokens, scores, error, timing):
         if timing is not None and not self._closed and not self._failure:
-            record = self._latency_recorder
-            samples = self._native.delivered(timing, record is not None)
+            samples = self._native.delivered(
+                timing, self._latency_recorder is not None
+            )
         else:
             samples = None
         self._complete(tokens, scores, error)
         if samples is not None:
-            try:
-                record(*samples)
-            except Exception as exc:  # noqa: BLE001 - isolate third-party SDK failures
-                # A broken SDK must never strand a score or the rest of a drain.
-                self._latency_recorder = None
-                self.loop.call_exception_handler(
-                    {"message": "Disabled Koetaba latency recorder", "exception": exc}
-                )
+            self._record(*samples)
+
+    def _record(self, *samples):
+        try:
+            self._latency_recorder(*samples)
+        except Exception as exc:  # noqa: BLE001 - isolate third-party SDK failures
+            # A broken SDK must never strand a score or the rest of a drain.
+            self._latency_recorder = None
+            self.loop.call_exception_handler(
+                {"message": "Disabled Koetaba latency recorder", "exception": exc}
+            )
 
     def _histograms(self):
         self._check_loop()
@@ -243,8 +250,21 @@ class VadPool:
     def _discard(self, stream):
         pass  # The last reference frees it.
 
+    def _score_now(self, stream, pcm):
+        started = perf_counter()
+        score = stream.score(pcm)
+        if self._latency_recorder is not None:
+            self._record([0.0], perf_counter() - started, 0.0)
+        self._accepted += 1
+        self.batches += 1
+        self.windows += 1
+        self._succeeded += 1
+        return score
+
     async def _score(self, stream, pcm):
         self._check_open()
+        if self._inline:
+            return self._score_now(stream, pcm)
         token = next(self._tokens)
         future = self.loop.create_future()
         stream.submit(token, pcm)
@@ -336,6 +356,9 @@ class VadStream:
             if self._stream is None:
                 raise StreamClosed("stream closed")
             try:
+                if self._pool._inline:
+                    # Let other calls run between the windows of a backlog.
+                    await asyncio.sleep(0)
                 return await self._pool._score(self._stream, pcm)
             except asyncio.CancelledError:
                 # A submitted window may have advanced the recurrent state.

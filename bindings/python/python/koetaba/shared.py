@@ -359,7 +359,7 @@ class RemotePool:
 class _AnalyzerPool:
     """The part of VadPool that SharedVADAnalyzer uses, over a connection."""
 
-    _closed = _failure = False
+    _closed = _failure = _inline = False
     _check_loop = koetaba._check_loop
 
     def __init__(self, pool):
