@@ -36,6 +36,8 @@ def policy(name):
     """Turn a policy name into the VadPool options that it stands for."""
     if name == "ready":
         return {"max_batch_size": 8, "max_wait_us": 0}
+    if name == "native":
+        return {"max_batch_size": 8, "max_wait_us": 0, "backend": "native"}
     if name == "single":
         return {"max_batch_size": 1, "max_wait_us": 0}
     if wait := re.fullmatch(r"wait([1-9]\d{0,5})us", name):
@@ -43,7 +45,7 @@ def policy(name):
     if (budget := re.fullmatch(r"budget([1-9]\d?)ms", name)) and int(budget[1]) <= 32:
         return {"max_batch_size": 8, "latency_budget_ms": int(budget[1])}
     raise argparse.ArgumentTypeError(
-        f"{name} is not a policy. Use ready, single, a wait such as wait1000us "
+        f"{name} is not a policy. Use ready, native, single, a wait such as wait1000us "
         "or a latency budget such as budget10ms"
     )
 
@@ -192,8 +194,9 @@ def add_arguments(parser):
     )  # fmt: skip
     parser.add_argument(
         "--policies", type=policies, default=["ready"],
-        help="ready scores what is waiting, single one window at a time, and "
-        "wait1000us waits up to 1000 us for more (default: ready)",
+        help="ready scores what is waiting, native does so without ONNX Runtime, "
+        "single takes one window at a time, and wait1000us waits up to 1000 us "
+        "for more (default: ready)",
     )  # fmt: skip
     parser.add_argument(
         "--seconds", type=positive(float), default=5.0,

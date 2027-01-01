@@ -72,7 +72,7 @@ impl NativePool {
     #[new]
     fn new(
         py: Python<'_>,
-        config: (PathBuf, PathBuf, u32, usize, u64, Option<u64>),
+        config: (Option<PathBuf>, PathBuf, u32, usize, u64, Option<u64>),
         callback: Option<Py<PyAny>>,
         telemetry: bool,
     ) -> PyResult<Self> {
@@ -91,7 +91,10 @@ impl NativePool {
             ));
         }
         let (runtime, model, sample_rate, limit, wait_us, budget_us) = config;
-        let mut config = WorkerConfig::new(runtime, model);
+        let mut config = match runtime {
+            Some(runtime) => WorkerConfig::new(runtime, model),
+            None => WorkerConfig::native(model),
+        };
         if telemetry {
             config.telemetry = TelemetryMode::Deferred;
         }

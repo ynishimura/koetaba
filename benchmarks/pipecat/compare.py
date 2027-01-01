@@ -26,7 +26,7 @@ async def stock(n, frames, burst_us, *, direct_vad=False, turn_tracking=True):
 
 async def native(
     n, frames, burst_us, limit, wait, use_reader=True, budget_ms=None,
-    *, offset=0, port_pipe=None,
+    backend="onnxruntime", *, offset=0, port_pipe=None,
 ):
     from koetaba import SharedVADAnalyzer, VadPool
 
@@ -35,7 +35,7 @@ async def native(
 
     with VadPool(
         max_batch_size=limit, max_wait_us=wait, latency_budget_ms=budget_ms,
-        use_reader=use_reader,
+        use_reader=use_reader, backend=backend,
     ) as pool:
 
         def factory():
@@ -75,6 +75,8 @@ async def run(args):
         "budget5": (8, 0, True, 5),
         "budget10": (8, 0, True, 10),
         "callback": (8, 1000, False),
+        "native": (8, 0, True, None, "native"),
+        "native-wait1": (8, 1000, True, None, "native"),
     }
     with args.out.open("x") as out:
         for rep in range(args.rounds):

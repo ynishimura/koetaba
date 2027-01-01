@@ -2,7 +2,7 @@ from asyncio import AbstractEventLoop
 from enum import IntEnum
 from os import PathLike
 from types import TracebackType
-from typing import NamedTuple, Self
+from typing import Literal, NamedTuple, Self
 
 from pipecat.audio.vad.vad_analyzer import VADParams
 
@@ -70,6 +70,7 @@ class VadPool:
         latency_budget_ms: float | None = None,
         use_reader: bool = True,
         telemetry: bool = False,
+        backend: Literal["onnxruntime", "native"] = "onnxruntime",
     ) -> None: ...
     def analyzer(self, *, params: VADParams | None = None) -> SharedVADAnalyzer: ...
     def stream(self) -> VadStream: ...

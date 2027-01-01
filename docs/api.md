@@ -19,7 +19,7 @@ see [metrics](metrics.md).
 ## VadPool
 
 ```text
-VadPool(*, model_path=None, runtime_path=None, sample_rate=16000, max_batch_size=8, max_wait_us=0, latency_budget_ms=None, use_reader=True, telemetry=False)
+VadPool(*, model_path=None, runtime_path=None, sample_rate=16000, max_batch_size=8, max_wait_us=0, latency_budget_ms=None, use_reader=True, telemetry=False, backend="onnxruntime")
 ```
 
 One model session and one worker thread, shared by any number of calls.
@@ -35,6 +35,7 @@ a context manager that closes the pool on exit.
 | `max_wait_us` | Longest time in microseconds that a window waits for others. |
 | `latency_budget_ms` | From version 0.1.1. Up to 32. The pool [chooses the wait](tuning.md#let-the-pool-choose) from the recent load, so that waiting and inference usually stay within this time. Not together with `max_wait_us`. |
 | `telemetry` | Enable per-window queue, inference and delivery histograms. Disabled by default. |
+| `backend` | Unreleased, experimental. `"native"` computes the scores [without ONNX Runtime](models.md#native-backend) and does not accept `runtime_path`. |
 | `use_reader` | Receive scores through a file descriptor where the loop supports it. `False` always uses a callback. |
 
 | Member | Meaning |

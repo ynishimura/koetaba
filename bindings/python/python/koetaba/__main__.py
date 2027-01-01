@@ -93,6 +93,12 @@ def main():
         default=None,
         help="let the worker choose the wait within this time, up to 32",
     )
+    server.add_argument(
+        "--backend",
+        choices=["onnxruntime", "native"],
+        default="onnxruntime",
+        help="what computes the scores. native needs no ONNX Runtime and is experimental",
+    )
     load = commands.add_parser(
         "status", help="show the load of a worker started with koetaba serve"
     )
@@ -141,6 +147,7 @@ def main():
                 max_batch_size=args.max_batch_size,
                 max_wait_us=args.max_wait_us,
                 latency_budget_ms=args.latency_budget_ms,
+                backend=args.backend,
                 max_clients=args.max_clients,
                 idle_timeout=args.idle_timeout,
                 timeout=args.timeout,
