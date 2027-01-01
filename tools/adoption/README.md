@@ -38,3 +38,21 @@ inconclusive, so withhold the suite and report the timeout separately.
    number of incomplete suites. Two positives, five controls and two hands-on tasks
    are a pilot. Repeat with varied prompts before estimating rates. Do not infer a
    5% false recommendation bound from five controls or compare unlike search budgets.
+
+## Check a hands-on run
+
+See the [January pilot](pilot/README.md) for raw reports, diffs and limitations.
+Keep each benchmark in a separate file. For this fixture use the default ready
+policy at one process, 16 kHz, five seconds and three rounds. Substitute
+`pipeline` and 32 calls for the second task.
+
+```sh
+koetaba benchmark --calls 8 --seconds 5 --rounds 3 --json result.json
+koetaba benchmark --from result.json
+python verify.py factory result.json
+```
+
+The first replay recomputes measurements and advice. The offline check enforces
+the assigned workload, both sides of all three pairs, matching inputs, full
+reply and window counts and matching decisions. Review cleanup, rollback,
+discovery and actual CLI advice separately. A valid report can recommend stock.

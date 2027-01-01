@@ -2,7 +2,7 @@
 
 # ![Koetaba（声束・こえたば）](docs/assets/banner.svg)
 
-**多数の通話の発話検出（Silero VAD）を、1 つの CPU セッションにまとめて処理します。**<br>
+**Pipecat の同時通話で Silero VAD の CPU 時間とメモリを節約する**<br>
 Rust、Python（asyncio）、[Pipecat](https://github.com/pipecat-ai/pipecat) から使えます。[Go と LiveKit](#go-と-livekit) の連携は実験段階です。
 
 [![PyPI](https://img.shields.io/pypi/v/koetaba?color=23805a)](https://pypi.org/project/koetaba/) [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-23805a)](#対応環境)
@@ -12,60 +12,41 @@ Rust、Python（asyncio）、[Pipecat](https://github.com/pipecat-ai/pipecat) �
 
 </div>
 
-Koetaba は、同時に進む複数の通話の音声をまとめて 1 つの ONNX Runtime セッションで推論します。
-標準の Silero モデルで 128 通話を 1 時間再生した試験では、Pipecat 標準の Silero アナライザーと比べてサーバーの CPU 時間が 57.8%、ピークメモリが 77.3% 減り、発話状態の判定は一致しました。バッチをまとめるために最大 3 ms 待つ設定で、応答時間の 99 パーセンタイルは 6.8 ms（標準は 4.6 ms）でした。
+Koetaba（こえたば）は、複数の通話の音声を Rust でまとめて推論します。
+Pipecat の `SileroVADAnalyzer` を通話ごとに作ると、通話数に応じてモデルのメモリ使用量が増えます。
+Koetaba は **ONNX Runtime のセッションを共有し、音声の履歴と判定状態は通話ごとに分けます**。
+
+## まずは標準版と比較する
+
+[uv](https://docs.astral.sh/uv/) で公開版を一時環境に入れ、合成音声で 8 通話と 32 通話を比較します。
+録音や API キーは不要です。レポートを保存するため、空のディレクトリで実行してください。
+
+```sh
+uv run --isolated --no-project --python 3.13 --with 'koetaba[pipecat]==0.1.1' \
+  koetaba benchmark --calls 8,32 --json result.json --html report.html
+```
+
+`report.html` で負荷ごとの CPU 時間、ピークメモリ、応答 p99、発話判定の一致を確認します。
+`keep the current analyzer` と出た負荷では標準版を維持してください。[推奨条件](docs/benchmarks.md#what-it-suggests)
+
+| 構成 | 最初に試すこと |
+| --- | --- |
+| 1 つのイベントループに複数の通話 | [プールを共有し、通話ごとにアナライザーを作る](#pipecat) |
+| 同じホストで通話ごとに別プロセス | [ワーカー共有](docs/shared-worker.md)とプロセス間通信の負荷を比較する |
+| LiveKit Agents の内蔵 VAD | まず内蔵版を使う。[実ルームの 4〜48 通話](examples/livekit-agents/ROOMS.md)で `koetaba serve` は CPU 時間が 5〜17% 増加 |
+
+[移行前後の動作を比較](examples/pipecat/README.md) · [導入判断と戻し方](docs/adoption.md) · [AI エージェント向け手順](skills/optimize-voice-agent/SKILL.md)
+
+## 128 通話を 1 時間再生した結果
+
+Pipecat 標準版に比べて **サーバー CPU 時間は 57.8%、ピーク RSS は 77.3% 減少**し、発話判定は一致しました。
+バッチを最大 3 ms 待ったため、応答 p99 は **4.6 ms から 6.8 ms** に延びました。
+Linux ARM64 の 8 vCPU、4 プロセスで各構成 1 回の測定です。上の短時間の比較とは条件が異なります。
 
 ![128 通話を 1 時間処理したときのサーバー負荷。平均 CPU 使用量は Pipecat 標準が 3.2 コア、Koetaba が 1.3 コア。ピークメモリは 2,726 MiB と 618 MiB。応答時間の 99 パーセンタイルは 4.6 ms と 6.8 ms](docs/assets/results-ja.svg)
 
-**自分の環境で比較する**　[導入判断と戻し方](docs/adoption.md) · [AI エージェント向け手順](skills/optimize-voice-agent/SKILL.md)
-
-録音や API キーは不要です。負荷ごとに CPU 時間、メモリ、発話判定、p99 を確認してください。
-LiveKit 内蔵版との[実ルーム比較](examples/livekit-agents/ROOMS.md)では、4〜48 通話で `koetaba serve` の CPU 時間が 5〜17% 増えました。
-
-```sh
-uv run --isolated --no-project --python 3.13 --with 'koetaba[pipecat]==0.1.1' koetaba benchmark --calls 8,32 --json result.json
-```
-
 [結果と制約](docs/benchmarks.md)（英語）も確認してください。Koetaba はアルファ版です。1.0 までは、マイナーバージョンの更新で API が変わることがあります。
 内容に差がある場合は[英語版](README.md)を優先してください。
-
-## 仕組み
-
-![Pipecat 標準は通話ごとにセッションを作る。Koetaba は 1 つのセッションを共有し、状態は通話ごとに持つ](docs/assets/overview-ja.svg)
-
-音声の履歴とモデルの内部状態は通話ごとに分けて持つため、スコアは 1 通話だけで処理した場合と一致します。
-Rust のスレッドが、待っている音声を最大 8 通話ぶん集めて 1 回で推論します。[バッチの作り方](docs/how-it-works.md)（英語）で詳しく説明しています。
-手元で動きを見られる[デモ](examples/demo/README.md#日本語)もあります（0.1.1 以降）。
-
-### 行列演算モデルを試す
-
-推論にかかる CPU 時間が大きい場合は、[Silero v6.2.3 を事前に変換・検証](docs/models.md#optional-matrix-model)し、`VadPool(model_path="matrix.onnx")` で指定できます。既定では標準モデルを使います。
-
-Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/benchmarks.md#matrix-model-on-eight-streams)では、バッチ待ちなしで Koetaba のモデルだけを切り替えて比較しました。8 組中 7 組でプロセスの CPU 時間が減り、削減率の中央値は 11.7% でした。導入前に利用環境でスコアと処理時間を確認してください。
-
-## 向いている用途
-
-1 プロセスで数十以上の通話の Silero 推論を行う場合や、同じホストで複数のエージェントがプロセスごとにモデルを読み込む場合に向いています。
-
-次の場合は、ほかの方法を検討してください。
-
-- 同時通話が数件だけの場合。削減できる処理が少なく、バッチを待つ設定では遅延が増えることがあります。
-- LiveKit Agents のジョブで内蔵の検出器を使っている場合。[実際のルームでの試験](examples/livekit-agents/ROOMS.md)では、4〜48 通話で `koetaba serve` の CPU 時間が 5〜17% 多くなりました。
-- 音声を 16 kHz、モノラルの PCM16LE に変換できない場合。0.1.1 からは [8 kHz](docs/models.md#8-khz-audio) にも対応します。
-- GPU で推論したい場合。Koetaba は CPU だけを使います。
-- 話者交代の判定、話者分離、文字起こしが必要な場合。Koetaba が返すのは発話確率か、Pipecat の発話状態です。
-
-| ほかの選択肢 | 違い |
-| --- | --- |
-| [silero-vad](https://github.com/snakers4/silero-vad) | モデル公式の Python パッケージ。ファイルや少数の音声なら最も手軽。PyTorch が必要で、状態の管理とバッチ処理は自分で行う |
-| Pipecat の `SileroVADAnalyzer` | Pipecat に組み込み済み。通話ごとに ONNX Runtime のセッションを作る |
-| [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | ニューラルネットワークを使わない軽量な検出器。8〜48 kHz の音声を 10、20、30 ms ごとに有無だけ判定する |
-
-手元のマシンで確かめるには、`koetaba[pipecat]` 0.1.1 以降を入れて比較を実行します。録音や API キーは不要で、[今の検出器を使い続けるほうがよい場合](docs/benchmarks.md#what-it-suggests)も分かります。
-
-```sh
-koetaba benchmark --calls 8,32 --html report.html
-```
 
 ## インストール
 
@@ -102,6 +83,8 @@ cargo add koetaba --git https://github.com/ynishimura/koetaba.git
 
 ### Pipecat
 
+[既存の SileroVADAnalyzer からの移行差分](docs/silero-memory.md) · [AI 向け資料一覧](llms.txt)
+
 プールを 1 つ共有し、通話ごとにアナライザーを作ります。
 
 ```python
@@ -111,9 +94,11 @@ from koetaba import VadPool
 async def main():
     with VadPool() as pool:
         calls = [pool.analyzer() for _ in range(2)]
-        states = await asyncio.gather(*(c.analyze_audio(bytes(1024)) for c in calls))
-        print([state.name for state in states])  # ['QUIET', 'QUIET']
-        await asyncio.gather(*(c.cleanup() for c in calls))
+        try:
+            states = await asyncio.gather(*(c.analyze_audio(bytes(1024)) for c in calls))
+            print([state.name for state in states])  # ['QUIET', 'QUIET']
+        finally:
+            await asyncio.gather(*(c.cleanup() for c in calls))
 
 asyncio.run(main())
 ```
@@ -139,6 +124,38 @@ asyncio.run(main())
 ### Rust
 
 [英語版のサンプル](README.md#rust)と [examples/pcm.rs](examples/pcm.rs) を参照してください。10 ms や 20 ms のパケットは、通話ごとに用意した [`PcmFramer`](src/framing.rs) で 32 ms にまとめられます。
+
+## 向いている用途
+
+1 プロセスで数十以上の通話の Silero 推論を行う場合や、同じホストで複数のエージェントがプロセスごとにモデルを読み込む場合に向いています。
+
+次の場合は、ほかの方法を検討してください。
+
+- 同時通話が数件だけの場合。削減できる処理が少なく、バッチを待つ設定では遅延が増えることがあります。
+- LiveKit Agents のジョブで内蔵の検出器を使っている場合。[実際のルームでの試験](examples/livekit-agents/ROOMS.md)では、4〜48 通話で `koetaba serve` の CPU 時間が 5〜17% 多くなりました。
+- 音声を 16 kHz または [8 kHz](docs/models.md#8-khz-audio) のモノラル PCM16LE に変換できない場合。
+- GPU で推論したい場合。Koetaba は CPU だけを使います。
+- 話者交代の判定、話者分離、文字起こしが必要な場合。Koetaba が返すのは発話確率か、Pipecat の発話状態です。
+
+| ほかの選択肢 | 違い |
+| --- | --- |
+| [silero-vad](https://github.com/snakers4/silero-vad) | モデル公式の Python パッケージ。ファイルや少数の音声なら最も手軽。PyTorch が必要で、状態の管理とバッチ処理は自分で行う |
+| Pipecat の `SileroVADAnalyzer` | Pipecat に組み込み済み。通話ごとに ONNX Runtime のセッションを作る |
+| [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | ニューラルネットワークを使わない軽量な検出器。8〜48 kHz の音声を 10、20、30 ms ごとに有無だけ判定する |
+
+## 仕組み
+
+![Pipecat 標準は通話ごとにセッションを作る。Koetaba は 1 つのセッションを共有し、状態は通話ごとに持つ](docs/assets/overview-ja.svg)
+
+音声の履歴とモデルの内部状態は通話ごとに分けて持つため、スコアは 1 通話だけで処理した場合と一致します。
+Rust のスレッドが、待っている音声を最大 8 通話ぶん集めて 1 回で推論します。[バッチの作り方](docs/how-it-works.md)（英語）で詳しく説明しています。
+手元で動きを見られる[デモ](examples/demo/README.md#日本語)もあります（0.1.1 以降）。
+
+### 行列演算モデルを試す
+
+推論にかかる CPU 時間が大きい場合は、[Silero v6.2.3 を事前に変換・検証](docs/models.md#optional-matrix-model)し、`VadPool(model_path="matrix.onnx")` で指定できます。既定では標準モデルを使います。
+
+Apple M2 Max で [Pipecat の 8 ストリームを処理した試験](docs/benchmarks.md#matrix-model-on-eight-streams)では、バッチ待ちなしで Koetaba のモデルだけを切り替えて比較しました。8 組中 7 組でプロセスの CPU 時間が減り、削減率の中央値は 11.7% でした。導入前に利用環境でスコアと処理時間を確認してください。
 
 ## Go と LiveKit
 

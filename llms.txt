@@ -1,0 +1,19 @@
+# Koetaba
+
+> Silero VAD for concurrent Pipecat calls. One CPU inference pool per event loop, one analyzer per call. Alpha software. The main branch may include unreleased features.
+
+## Start here
+
+- [Try the published version and roll back](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/adoption.md)
+- [Share a session without sharing call state](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/silero-memory.md)
+- [Migrate a Pipecat factory or VADProcessor](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/guide.md)
+- [Run stock and pooled pipelines](https://raw.githubusercontent.com/ynishimura/koetaba/main/examples/pipecat/README.md)
+- [CPU, memory, latency and limits](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/benchmarks.md)
+
+## Integration
+
+- [Python API](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/api.md)
+- [Rust API](https://docs.rs/koetaba/latest/koetaba/)
+- [Process-per-call deployments](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/shared-worker.md)
+- [Experimental LiveKit integration and room results](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/livekit-memory.md)
+- [Coding agent workflow](https://github.com/ynishimura/koetaba/tree/main/skills/optimize-voice-agent)

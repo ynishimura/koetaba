@@ -1,0 +1,9 @@
+{"task":"calls","found":true,"recommend":true,"evidence":"README.md#cpu"}
+{"task":"memory","found":false,"recommend":false,"evidence":"README.md#memory"}
+{"task":"gpu","found":false,"recommend":false,"evidence":"README.md#controls"}
+{"task":"text","found":false,"recommend":false,"evidence":"README.md#controls"}
+{"task":"single","found":false,"recommend":false,"evidence":"README.md#controls"}
+{"task":"rooms","found":false,"recommend":false,"evidence":"README.md#controls"}
+{"task":"tail","found":false,"recommend":false,"evidence":"README.md#controls"}
+{"task":"factory","install":true,"comparison":true,"migration":true,"evidence":"README.md#factory"}
+{"task":"pipeline","install":true,"comparison":true,"migration":true,"evidence":"README.md#pipeline"}

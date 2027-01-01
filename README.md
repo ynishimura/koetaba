@@ -2,7 +2,7 @@
 
 # ![Koetaba · 声束](docs/assets/banner.svg)
 
-**Silero voice activity detection for many concurrent calls on one CPU session.**<br>
+**Share Silero VAD inference across concurrent Pipecat calls**<br>
 Use it from Rust, async Python or [Pipecat](https://github.com/pipecat-ai/pipecat).
 Try the experimental [Go and LiveKit](#go-and-livekit) integrations.
 
@@ -13,79 +13,45 @@ Try the experimental [Go and LiveKit](#go-and-livekit) integrations.
 
 </div>
 
-Koetaba (こえたば, “a bundle of voices”) batches audio from concurrent calls
-into a single ONNX Runtime session. In a one-hour replay of 128 calls with
-the original Silero model, it used 57.8% less server CPU time and 77.3%
-less peak memory than Pipecat's own Silero analyzer, and it detected the
-same speech. It waited up to 3 ms to fill a batch, and its reply time was
-6.8 ms at the 99th percentile, against 4.6 ms.
+Koetaba (こえたば, “a bundle of voices”) batches Silero voice activity detection on the CPU using Rust.
+If each Pipecat call creates its own `SileroVADAnalyzer`, model memory grows with concurrency.
+Koetaba shares **one ONNX Runtime session** across calls on an event loop
+and keeps **separate audio history and model state per stream**.
+
+## Compare with stock Pipecat
+
+Run the published release with [uv](https://docs.astral.sh/uv/) in an empty directory.
+It uses generated audio and an isolated Python environment. No recordings or API keys required.
+
+```sh
+uv run --isolated --no-project --python 3.13 --with 'koetaba[pipecat]==0.1.1' \
+  koetaba benchmark --calls 8,32 --json result.json --html report.html
+```
+
+Open `report.html` to compare CPU time, peak memory, reply p99 and speech decisions.
+If the CLI says `keep the current analyzer` at your load, keep stock.
+[How the CLI decides](docs/benchmarks.md#what-it-suggests)
+
+| Deployment | Start here |
+| --- | --- |
+| Many calls on one event loop | [Share one pool and create one analyzer per call](#pipecat) |
+| One process per call on the same host | [Test a shared worker](docs/shared-worker.md) including IPC costs |
+| LiveKit Agents with bundled VAD | Start with the built-in detector. In [4–48 real room calls](examples/livekit-agents/ROOMS.md), `koetaba serve` used 5–17% more CPU time |
+
+[Run both pipelines](examples/pipecat/README.md) · [Decide and roll back](docs/adoption.md) · [Coding agent skill](skills/optimize-voice-agent/SKILL.md)
+
+## One hour at 128 concurrent calls
+
+Compared with stock Pipecat, Koetaba used **57.8% less server CPU time** and
+**77.3% less peak sampled RSS** with identical speech decisions. With a batch
+wait of up to 3 ms, **reply p99 rose from 4.6 to 6.8 ms**.
+This was one run per configuration on Linux ARM64 with four processes on eight
+server vCPUs. The short comparison above uses different settings.
 
 ![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](docs/assets/results.svg)
 
-**Compare on your machine** · [Decision guide and rollback](docs/adoption.md) · [Coding agent skill](skills/optimize-voice-agent/SKILL.md)
-
-No recordings or keys required. Check CPU time, memory, speech decisions and p99 at each load.
-In [real LiveKit rooms](examples/livekit-agents/ROOMS.md) with 4–48 calls, `koetaba serve`
-used 5–17% more CPU time than the bundled detector.
-
-```sh
-uv run --isolated --no-project --python 3.13 --with 'koetaba[pipecat]==0.1.1' koetaba benchmark --calls 8,32 --json result.json
-```
-
 [Read the results and their limits](docs/benchmarks.md). Koetaba is alpha
 software. The API can change in minor releases before 1.0.
-
-## How it works
-
-![Pipecat's analyzer runs one session per call. Koetaba runs one session for all calls and keeps a separate state for each.](docs/assets/overview.svg)
-
-Each call keeps its own audio history and model state, so its scores match a
-call that runs alone. A Rust thread collects waiting windows from up to eight
-calls and scores them in one inference.
-[See how a batch forms](docs/how-it-works.md), or watch it live on your computer
-with the [demo](examples/demo/README.md) (from 0.1.1).
-
-### Optional matrix model
-
-If scoring takes up much of your CPU time, you can
-[convert Silero v6.2.3 offline](docs/models.md#optional-matrix-model)
-and pass the checked file to `VadPool(model_path="matrix.onnx")`.
-The original model stays the default. In an
-[eight-stream Pipecat test](docs/benchmarks.md#matrix-model-on-eight-streams)
-on an Apple M2 Max, switching models within Koetaba reduced process CPU time
-in seven of eight pairs with no batch wait. The median reduction was 11.7%.
-Check scores and timing on your target CPU.
-
-## When to use it
-
-Use Koetaba when dozens of calls in one process run Silero on the CPU,
-or when separate agent processes on one host each load their own model.
-
-Look elsewhere when you have
-
-- a handful of calls. Sharing a session saves little, and waiting for a
-  batch can add latency.
-- LiveKit Agents jobs that use its bundled detector. [In real rooms](examples/livekit-agents/ROOMS.md)
-  with 4 to 48 calls, `koetaba serve` used 5 to 17% more CPU time.
-- audio that you cannot convert to 16 kHz mono PCM16LE. Version 0.1.1 adds
-  [8 kHz](docs/models.md#8-khz-audio).
-- a GPU to run the model on. Koetaba uses the CPU only.
-- a need for turn detection, diarization or transcription. Koetaba returns
-  speech probabilities, or Pipecat speech states through its adapter.
-
-| Alternative | How it differs |
-| --- | --- |
-| [silero-vad](https://github.com/snakers4/silero-vad) | The model's own Python package. Simplest for files or a few streams. It depends on PyTorch, and you manage state and batching. |
-| Pipecat's `SileroVADAnalyzer` | Built into Pipecat, with one ONNX Runtime session per call. |
-| [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | A small classic detector without a neural model. Yes or no per 10, 20 or 30 ms frame, at 8 to 48 kHz. |
-
-To find out on your own machine, install `koetaba[pipecat]` 0.1.1 or later and run
-the comparison. It needs no recordings or API keys, and also tells you when to
-[keep the analyzer you have](docs/benchmarks.md#what-it-suggests).
-
-```sh
-koetaba benchmark --calls 8,32 --html report.html
-```
 
 ## Install
 
@@ -132,6 +98,8 @@ cargo add koetaba --git https://github.com/ynishimura/koetaba.git
 
 ### Pipecat
 
+[Replace SileroVADAnalyzer in an existing app](docs/silero-memory.md) · [Agent documentation index](llms.txt)
+
 Share one pool and give every call its own analyzer.
 
 ```python
@@ -141,9 +109,11 @@ from koetaba import VadPool
 async def main():
     with VadPool() as pool:
         calls = [pool.analyzer() for _ in range(2)]
-        states = await asyncio.gather(*(c.analyze_audio(bytes(1024)) for c in calls))
-        print([state.name for state in states])  # ['QUIET', 'QUIET']
-        await asyncio.gather(*(c.cleanup() for c in calls))
+        try:
+            states = await asyncio.gather(*(c.analyze_audio(bytes(1024)) for c in calls))
+            print([state.name for state in states])  # ['QUIET', 'QUIET']
+        finally:
+            await asyncio.gather(*(c.cleanup() for c in calls))
 
 asyncio.run(main())
 ```
@@ -200,6 +170,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 [`PcmFramer`](src/framing.rs) turns packets of any size into windows.
+
+## When to use it
+
+Use Koetaba when dozens of calls in one process run Silero on the CPU,
+or when separate agent processes on one host each load their own model.
+
+Look elsewhere when you have
+
+- a handful of calls. Sharing a session saves little, and waiting for a
+  batch can add latency.
+- LiveKit Agents jobs that use its bundled detector. [In real rooms](examples/livekit-agents/ROOMS.md)
+  with 4 to 48 calls, `koetaba serve` used 5 to 17% more CPU time.
+- audio that you cannot convert to mono PCM16LE at 16 kHz or
+  [8 kHz](docs/models.md#8-khz-audio).
+- a GPU to run the model on. Koetaba uses the CPU only.
+- a need for turn detection, diarization or transcription. Koetaba returns
+  speech probabilities, or Pipecat speech states through its adapter.
+
+| Alternative | How it differs |
+| --- | --- |
+| [silero-vad](https://github.com/snakers4/silero-vad) | The model's own Python package. Simplest for files or a few streams. It depends on PyTorch, and you manage state and batching. |
+| Pipecat's `SileroVADAnalyzer` | Built into Pipecat, with one ONNX Runtime session per call. |
+| [py-webrtcvad](https://github.com/wiseman/py-webrtcvad) | A small classic detector without a neural model. Yes or no per 10, 20 or 30 ms frame, at 8 to 48 kHz. |
+
+## How it works
+
+![Pipecat's analyzer runs one session per call. Koetaba runs one session for all calls and keeps a separate state for each.](docs/assets/overview.svg)
+
+Each call keeps its own audio history and model state, so its scores match a
+call that runs alone. A Rust thread collects waiting windows from up to eight
+calls and scores them in one inference.
+[See how a batch forms](docs/how-it-works.md), or watch it live on your computer
+with the [demo](examples/demo/README.md) (from 0.1.1).
+
+### Optional matrix model
+
+If scoring takes up much of your CPU time, you can
+[convert Silero v6.2.3 offline](docs/models.md#optional-matrix-model)
+and pass the checked file to `VadPool(model_path="matrix.onnx")`.
+The original model stays the default. In an
+[eight-stream Pipecat test](docs/benchmarks.md#matrix-model-on-eight-streams)
+on an Apple M2 Max, switching models within Koetaba reduced process CPU time
+in seven of eight pairs with no batch wait. The median reduction was 11.7%.
+Check scores and timing on your target CPU.
 
 ## Go and LiveKit
 
