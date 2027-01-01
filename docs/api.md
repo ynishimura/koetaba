@@ -31,11 +31,11 @@ a context manager that closes the pool on exit.
 | `model_path` | Silero ONNX file. By default, the model inside the installed Pipecat package. |
 | `runtime_path` | ONNX Runtime shared library. By default, the library inside the installed `onnxruntime` wheel. |
 | `sample_rate` | Rate of every call in this pool, 16000 or, from version 0.1.1, 8000. See [8 kHz](models.md#8-khz-audio). |
-| `max_batch_size` | Calls per inference, from 1 to 8. |
+| `max_batch_size` | Calls per inference, from 1 to 8. Without effect in a native pool that does not wait. |
 | `max_wait_us` | Longest time in microseconds that a window waits for others. |
 | `latency_budget_ms` | From version 0.1.1. Up to 32. The pool [chooses the wait](tuning.md#let-the-pool-choose) from the recent load, so that waiting and inference usually stay within this time. Not together with `max_wait_us`. |
 | `telemetry` | Enable per-window queue, inference and delivery histograms. Disabled by default. |
-| `backend` | Unreleased, experimental. `"native"` computes the scores [without ONNX Runtime](models.md#native-backend) and does not accept `runtime_path`. |
+| `backend` | Unreleased, experimental. `"native"` computes the scores [without ONNX Runtime](models.md#native-backend), on the thread of the event loop unless the pool waits for other calls. It does not accept `runtime_path`. |
 | `use_reader` | Receive scores through a file descriptor where the loop supports it. `False` always uses a callback. |
 
 | Member | Meaning |

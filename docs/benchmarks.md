@@ -137,49 +137,57 @@ Use offsets from this one session to locate delays.
 ## Native backend
 
 The [native backend](models.md#native-backend) against ONNX Runtime 1.32.0 within
-Koetaba, on a shared Apple M2 Max with macOS 26.7 and Silero v6.2.3. Both ran the
-same windows in alternating order. These are short runs on a busy laptop, and
-x86_64 has not been measured yet.
+Koetaba, with Silero v6.2.3. Both ran the same windows in alternating order. All runs
+are short. One machine was a shared Apple M2 Max with macOS 26.7, the other a Linux
+VM with six vCPUs on an Intel Core i7-7700K.
 
-One thread, no waiting:
+One thread at 16 kHz:
 
-| | ONNX Runtime | Native |
-| --- | ---: | ---: |
-| One window at 16 kHz, alone | 103 µs | 20 µs |
-| One window at 16 kHz, in a batch of eight | 68 µs | 11 µs |
-| Load the model | 40 ms | 1.1 ms |
-| Memory added by loading | 50 MB | 4.4 MB |
+| | M2 Max, ONNX Runtime | M2 Max, native | i7-7700K, ONNX Runtime | i7-7700K, native |
+| --- | ---: | ---: | ---: | ---: |
+| One window, alone | 101 µs | 12 to 14 µs | 106 µs | 13 to 15 µs |
+| One window, in a batch of eight | 68 µs | 11 µs | 52 µs | 11 µs |
+| Load the model | 39 ms | 1.0 ms | 59 ms | 3.0 ms |
+| Memory added by loading | 50 MB | 4.2 MB | 47 MB | 4.2 MB |
+
+The native time depends on the audio, as it skips inputs that are zero. Silence takes
+longest.
 
 Real Pipecat pipelines with `koetaba benchmark --policies ready,native`, 10 seconds
-per call. Savings are against Pipecat's own analyzer. Each row is the median of
-eight rounds, or four from 128 calls.
+per call. Savings are against Pipecat's own analyzer. Each row is the median of four
+rounds on the M2 Max and of six on the i7-7700K.
 
-| Calls | Processes | CPU saved, ONNX Runtime | CPU saved, native | Peak memory, stock / ONNX Runtime / native | Reply p99, stock / ONNX Runtime / native |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 1 | 17.5% | 35.6% | 117 / 117 / 85 MiB | 6.44 / 6.37 / 5.68 ms |
-| 16 | 1 | 8.5% | 9.3% | 270 / 120 / 88 MiB | 1.46 / 1.39 / 2.61 ms |
-| 32 | 1 | 20.5% | 29.2% | 435 / 125 / 93 MiB | 0.67 / 0.59 / 0.57 ms |
-| 128 | 4 | 33.2% | 49.4% | 1759 / 509 / 375 MiB | 0.94 / 0.68 / 0.55 ms |
-| 256 | 8 | 30.9% | 49.2% | 3524 / 1020 / 750 MiB | 6.63 / 1.61 / 0.77 ms |
+| Machine | Calls | Processes | CPU saved, ONNX Runtime | CPU saved, native | Peak memory, stock / ONNX Runtime / native | Reply p99, stock / ONNX Runtime / native |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| i7-7700K | 1 | 1 | 24.0% | 54.6% | 119 / 119 / 80 MiB | 4.07 / 3.88 / 3.28 ms |
+| | 16 | 1 | 34.7% | 57.6% | 271 / 118 / 80 MiB | 3.34 / 2.69 / 2.22 ms |
+| | 64 | 1 | 60.9% | 69.7% | 767 / 121 / 85 MiB | 10,660 / 3.06 / 2.24 ms |
+| | 64 | 4 | 33.0% | 62.2% | 1085 / 474 / 319 MiB | 22.85 / 3.72 / 1.56 ms |
+| M2 Max | 1 | 1 | 19.0% | 46.5% | 117 / 117 / 84 MiB | 7.12 / 6.25 / 4.96 ms |
+| | 16 | 1 | 4.0% | 13.3% | 272 / 119 / 86 MiB | 1.33 / 2.39 / 2.80 ms |
+| | 64 | 1 | 38.3% | 61.2% | 768 / 129 / 97 MiB | 1.29 / 0.51 / 0.33 ms |
+| | 128 | 1 | 36.7% | 60.9% | 1427 / 144 / 112 MiB | 1,638 / 0.77 / 0.49 ms |
+| | 128 | 4 | 43.2% | 64.0% | 1754 / 496 / 361 MiB | 0.88 / 0.60 / 0.42 ms |
+| | 256 | 8 | 40.8% | 66.2% | 3532 / 998 / 727 MiB | 6.98 / 0.92 / 0.56 ms |
 
-With 16 calls the native backend saved no CPU time over ONNX Runtime, and its p99 was
-higher. It did run 30% fewer instructions in 19% fewer cycles and used 30% less
-energy. macOS gave the lighter process a lower clock and moved part of it to
-efficiency cores, which takes longer for the same work.
+Where the reply p99 of stock Pipecat exceeds a second, one process could not keep up
+with the calls. With 16 calls on the M2 Max the lighter process got a lower clock and
+partly ran on efficiency cores, which takes longer for the same work. Its p99 was
+higher there.
 
-One `koetaba serve` process for clients in four other processes, median of three runs
-of 10 seconds:
+One `koetaba serve` process on the M2 Max for clients in four other processes, median
+of three runs of 10 seconds:
 
 | Calls | Server CPU, ONNX Runtime / native | Peak memory | Score p99 |
 | ---: | ---: | ---: | ---: |
-| 1 | 0.48 / 0.27 s | 71 / 37 MiB | 2.7 / 1.9 ms |
-| 16 | 3.80 / 1.92 s | 72 / 37 MiB | 3.8 / 2.1 ms |
-| 128 | 8.00 / 6.48 s | 73 / 38 MiB | 1.6 / 1.7 ms |
-| 256 | 10.99 / 5.99 s | 74 / 39 MiB | 1.3 / 0.9 ms |
+| 1 | 0.51 / 0.24 s | 71 / 37 MiB | 2.2 / 1.3 ms |
+| 16 | 3.72 / 1.27 s | 72 / 37 MiB | 3.0 / 1.4 ms |
+| 128 | 8.63 / 4.82 s | 73 / 38 MiB | 1.4 / 1.2 ms |
+| 256 | 10.47 / 5.53 s | 74 / 39 MiB | 1.0 / 0.5 ms |
 
-All 1,928,000 speech decisions in the Pipecat runs were the same as Pipecat's own.
-So were all 32,755 decisions on 84 streams of synthetic voices with noise, echo and
-packet loss.
+All 3,242,000 speech decisions in the Pipecat runs were the same as Pipecat's own.
+So were all decisions on 84 streams of synthetic voices with noise, echo and packet
+loss. Human calls have not been tested.
 
 ## Matrix model on eight streams
 
