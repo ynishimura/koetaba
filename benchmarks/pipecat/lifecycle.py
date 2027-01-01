@@ -58,6 +58,7 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
             ("max_batch_size", (-1, 0, 9, 2**64)),
             ("max_wait_us", (-1, 2**64)),
             ("latency_budget_ms", (-1, 0, 33, float("nan"))),
+            ("backend", ("ort", None)),
         ):
             for value in values:
                 with (
@@ -65,6 +66,15 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                     self.assertRaises(ValueError),
                 ):
                     VadPool(**{option: value})
+
+    async def test_the_native_backend_needs_no_runtime(self):
+        with self.assertRaisesRegex(ValueError, "runtime_path"):
+            VadPool(backend="native", runtime_path="libonnxruntime.so")
+        with (
+            patch("koetaba._pool._runtime", side_effect=AssertionError),
+            VadPool(backend="native") as pool,
+        ):
+            self.assertTrue(0 <= await pool.stream().score(bytes(1024)) <= 1)
 
     async def test_a_latency_budget_waits_only_for_expected_windows(self):
         with self.assertRaisesRegex(ValueError, "either"):

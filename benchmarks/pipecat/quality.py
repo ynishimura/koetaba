@@ -12,6 +12,7 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from itertools import product
 from pathlib import Path
 
 from capacity import evaluate, fingerprint
@@ -166,10 +167,14 @@ def check_agents(wheel, runtime, model):
             "env",
             f"ORT_LIBRARY={runtime.absolute()}",
             f"SILERO_MODEL={model.absolute()}",
+            f"KOETABA_TEST_BACKEND={backend}",
             python,
             script,
         )
-        for script in (BENCH / "shared_worker.py", AGENTS / "check.py", AGENTS / "check_shared.py")
+        for script, backend in (
+            (BENCH / "shared_worker.py", ""),  # Covers both backends in one run.
+            *product((AGENTS / "check.py", AGENTS / "check_shared.py"), ("onnxruntime", "native")),
+        )
     )
 
 

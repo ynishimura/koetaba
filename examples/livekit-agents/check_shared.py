@@ -7,8 +7,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from check import replay_session
-from koetaba import PoolClosed, StreamClosed, VadPool
+from check import open_pool, replay_session
+from koetaba import PoolClosed, StreamClosed
 from koetaba.shared import RemotePool, serve
 from livekit import rtc
 from livekit.agents.vad import VADEventType as Event
@@ -115,10 +115,7 @@ async def restart(socket, pool):
 async def check_shared():
     with (
         TemporaryDirectory(dir="/tmp") as tmp,
-        VadPool(
-            runtime_path=os.environ["ORT_LIBRARY"],
-            model_path=os.environ["SILERO_MODEL"],
-        ) as pool,
+        open_pool() as pool,
     ):
         socket = Path(tmp) / "vad.sock"
         silence = await pool.stream().score(bytes(1024))

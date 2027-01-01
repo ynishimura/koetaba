@@ -17,6 +17,15 @@ from livekit.plugins.koetaba import KoetabaVAD
 FIXTURE = Path(__file__).resolve().parents[2] / "benchmarks/pipecat/.audio/out.raw"
 
 
+def open_pool():
+    """Set KOETABA_TEST_BACKEND=native to run these checks without ONNX Runtime."""
+    if os.environ.get("KOETABA_TEST_BACKEND") == "native":
+        engine = {"backend": "native"}
+    else:
+        engine = {"runtime_path": os.environ["ORT_LIBRARY"]}
+    return VadPool(model_path=os.environ["SILERO_MODEL"], **engine)
+
+
 def frames(rate):
     data = FIXTURE.read_bytes()
     src = rtc.AudioFrame(data, 24000, 1, len(data) // 2)
@@ -721,10 +730,7 @@ class Settings(unittest.IsolatedAsyncioTestCase):
 
 class Agents(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.pool = VadPool(
-            runtime_path=os.environ["ORT_LIBRARY"],
-            model_path=os.environ["SILERO_MODEL"],
-        )
+        self.pool = open_pool()
         self.vad = KoetabaVAD(self.pool)
 
     async def asyncTearDown(self):
