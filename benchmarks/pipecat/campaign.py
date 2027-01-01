@@ -100,14 +100,17 @@ def leaks(change):
 
 
 def sample_children(pid):
-    total = {"fds": 0, "threads": 0, "anon_kb": 0}
+    total = {"fds": 0, "threads": 0, "anon_kb": 0, "processes": {}}
     for child in Path(f"/proc/{pid}/task/{pid}/children").read_text().split():
         status = dict(
             line.split(":", 1)
             for line in Path(f"/proc/{child}/status").read_text().splitlines()
         )
         total["threads"] += int(status["Threads"])
-        total["anon_kb"] += int(status["RssAnon"].split()[0])
+        anon_kb = int(status["RssAnon"].split()[0])
+        total["anon_kb"] += anon_kb
+        # The CPUs tell servers and traffic apart.
+        total["processes"][child] = [status["Cpus_allowed_list"].strip(), anon_kb]
         total["fds"] += len(os.listdir(f"/proc/{child}/fd"))
     return total
 
@@ -139,6 +142,13 @@ class Campaign:
             + ["--vad-dispatch", "direct", "--turn-tracking", "off"],
             stderr=(self.directory / f"{name}.err").open("w"),
         )
+        watchers = [
+            subprocess.Popen(
+                ["taskset", "-c", str(cpu), sys.executable, HERE / "pauses.py"],
+                stdout=(self.directory / f"{name}.pauses-{cpu}.jsonl").open("w"),
+            )
+            for cpu in mask
+        ]
         samples, done = [], threading.Event()
 
         def sampler():
@@ -153,7 +163,8 @@ class Campaign:
         try:
             process.wait(seconds + 600)
         finally:
-            process.kill()
+            for started in (process, *watchers):
+                started.kill()
             done.set()
             thread.join()
         (self.directory / f"{name}.procs.json").write_text(json.dumps(samples))

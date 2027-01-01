@@ -68,6 +68,57 @@ call, about 25 MB a day at 64 calls.
 Both engines must produce identical VAD states wherever both completed the
 same replay. Otherwise the phase fails.
 
+## A day with version 0.1.1
+
+These conditions were written on 31 December 2026, before the run.
+
+An earlier day on this machine used the optional
+[matrix model](../../docs/models.md#optional-matrix-model) with 64 calls and an
+older revision. It failed. In 5 of 1,440 minutes the reply p99 was over 20 ms,
+up to 1,145 ms, and private memory grew by 11.8% with a limit of 10%. In those
+minutes all four servers and both traffic processes were late by similar
+amounts. That points to a pause of the whole guest, but nothing had recorded one.
+
+The new run uses the source of version 0.1.1 and Pipecat's own Silero model,
+which is the default. It skips `limits` and `qualify` and holds the cap of 64
+calls for 24 hours. It therefore says nothing about the call limit of this
+version. **The pass rules above stay as they are. A slow minute counts, whatever
+caused it.**
+
+Two records are new. They explain a failure and never excuse one.
+
+- `pauses-CPU.jsonl` comes from [`pauses.py`](pauses.py), one small process per
+  vCPU that sleeps 20 ms at a time and notes when it woke more than 10 ms late.
+  A slow minute is put down to the machine only if all six were late in it.
+- `procs.json` has the private memory of each process, once a minute. Growth in
+  a server is compared with what the replay itself keeps for a finished call.
+
+### Result: failed
+
+The run ended on 1 January 2027 with all 276,480,000 frames answered and the
+expected number of VAD states. It missed two of the rules.
+
+| | Result | Limit |
+| --- | ---: | ---: |
+| Minutes with a reply p99 over 20 ms | 8 of 1,440, worst 580.7 ms | 0 |
+| Growth of private memory | 11.1% | 10% |
+| Growth of open files and threads | 0% | 2% |
+| Reply p99 over the whole day | 7.86 ms | |
+
+**Slow minutes.** The guest's monotonic clock ran 0.3% fast, so the two records
+were first aligned by that rate. All six watchers were late in six of the eight
+minutes, by up to 315 ms, and only in 9% of all minutes. Those six are put down
+to the machine. In the other two, with a p99 of 65 and 38 ms, no more than three
+watchers were late, so their cause is open.
+
+**Memory.** Each server grew by 6.5 to 7.1 MB between the second and the last
+hour, while it finished 21,120 calls. That is 334 bytes per call. The replay
+keeps a record of about 344 bytes for each of them, which leaves no growth for
+Koetaba. The two traffic processes grew by 9.4 MB each.
+
+This machine also runs a desktop. An endurance result needs one without other
+work.
+
 ## Run it
 
 The machine needs SSH access, Colima, Docker's command line, Git and `jq`.
@@ -82,6 +133,7 @@ From this checkout, with a [fixture](README.md) in `benchmarks/pipecat/.audio`:
 
 ```sh
 ./scripts/dedicated start HOST      # sends the committed HEAD and returns
+CALLS=64 ./scripts/dedicated start HOST  # only the 24-hour replay
 ./scripts/dedicated status HOST
 ./scripts/dedicated fetch HOST      # copies everything to target/dedicated
 ./scripts/dedicated stop HOST
