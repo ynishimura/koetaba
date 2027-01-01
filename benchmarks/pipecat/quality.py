@@ -395,7 +395,7 @@ def check_load(path, calls):
         raise ValueError("missing or stale recording")
     start = rows[0]
     if start.get("engine", "koetaba") != "koetaba":
-        raise ValueError("Capacity scores require a Koetaba recording")
+        raise ValueError("Capacity scores require the default Koetaba engine")
     if start["calls"] != calls or start["seconds"] < 3600 or start["turnover"] != 60:
         raise ValueError("Need one hour with a 60-second turnover interval")
     outcome = evaluate(rows)

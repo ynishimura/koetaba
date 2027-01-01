@@ -155,7 +155,11 @@ async def server(pipe, args):
         from koetaba import SharedVADAnalyzer as Analyzer
         from koetaba import VadPool
 
-        context = VadPool(max_batch_size=8, max_wait_us=args.max_wait_us)
+        context = VadPool(
+            max_batch_size=8,
+            max_wait_us=args.max_wait_us,
+            backend="native" if args.engine == "native" else "onnxruntime",
+        )
 
     class Meter(Trace, Analyzer):
         pass
@@ -478,7 +482,7 @@ def run(args, output):
             routing="rotate",
             server_loop=args.server_loop,
             client_loop=args.client_loop,
-            max_wait_us=args.max_wait_us if args.engine == "koetaba" else None,
+            max_wait_us=None if args.engine == "stock" else args.max_wait_us,
             vad_dispatch=args.vad_dispatch,
             turn_tracking=args.turn_tracking,
             started_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -628,7 +632,9 @@ if __name__ == "__main__":
     ]:
         parser.add_argument("--" + key, type=int, default=default)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--engine", choices=["koetaba", "stock"], default="koetaba")
+    parser.add_argument(
+        "--engine", choices=["koetaba", "native", "stock"], default="koetaba"
+    )
     parser.add_argument(
         "--server-loop", choices=["asyncio", "uvloop"], default="asyncio"
     )

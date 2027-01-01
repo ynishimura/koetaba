@@ -83,6 +83,10 @@ class SoakReport(unittest.TestCase):
         self.assertEqual(
             paired_savings([native, stock]), {"cpu_pct": 25, "peak_rss_pct": 70}
         )
+        other = dict(native, start=dict(treatment, engine="native", max_wait_us=0))
+        self.assertEqual(paired_savings([stock, other])["cpu_pct"], 25)
+        with self.assertRaises(ValueError):
+            paired_savings([native, other])
         for field, value in (
             ("calls", 4),
             ("server_cpus", [0, 2]),
