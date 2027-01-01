@@ -93,6 +93,32 @@ Two records are new. They explain a failure and never excuse one.
 - `procs.json` has the private memory of each process, once a minute. Growth in
   a server is compared with what the replay itself keeps for a finished call.
 
+### Result: failed
+
+The run ended on 1 January 2027 with all 276,480,000 frames answered and the
+expected number of VAD states. It missed two of the rules.
+
+| | Result | Limit |
+| --- | ---: | ---: |
+| Minutes with a reply p99 over 20 ms | 8 of 1,440, worst 580.7 ms | 0 |
+| Growth of private memory | 11.1% | 10% |
+| Growth of open files and threads | 0% | 2% |
+| Reply p99 over the whole day | 7.86 ms | |
+
+**Slow minutes.** The guest's monotonic clock ran 0.3% fast, so the two records
+were first aligned by that rate. All six watchers were late in six of the eight
+minutes, by up to 315 ms, and only in 9% of all minutes. Those six are put down
+to the machine. In the other two, with a p99 of 65 and 38 ms, no more than three
+watchers were late, so their cause is open.
+
+**Memory.** Each server grew by 6.5 to 7.1 MB between the second and the last
+hour, while it finished 21,120 calls. That is 334 bytes per call. The replay
+keeps a record of about 344 bytes for each of them, which leaves no growth for
+Koetaba. The two traffic processes grew by 9.4 MB each.
+
+This machine also runs a desktop. An endurance result needs one without other
+work.
+
 ## Run it
 
 The machine needs SSH access, Colima, Docker's command line, Git and `jq`.
