@@ -39,38 +39,71 @@ names a fingerprint of the source it measured.
 
 ## One hour at 128 and 256 calls
 
-Three trials of the source of version 0.1.1 on 30 December 2026. Both engines
-used the original Silero model with four processes sharing eight server vCPUs on
-Linux ARM64, with two more vCPUs for traffic. Calls reconnected every minute.
-“Stock” is Pipecat's own Silero analyzer.
+Trials of the source of version 0.1.2 on 2 January 2027. Both engines used the
+original Silero model with four processes sharing eight server vCPUs on Linux ARM64,
+with two more vCPUs for traffic. Calls reconnected every minute. “Stock” is
+Pipecat's own Silero analyzer.
 
 ![Server cost of 128 calls for one hour, as in the table below.](assets/results.svg)
 
 | | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls |
 | --- | ---: | ---: | ---: |
 | Replies | 23,040,000 | 23,040,000 | 46,080,000 |
+| Server CPU time | 11,385.3 s | 4,747.2 s | 6,824.5 s |
+| Average cores | 3.2 | 1.3 | 1.9 |
+| Peak sampled server RSS | 2,800.1 MiB | 615.8 MiB | 733.4 MiB |
+| Reply p99 | 4.763 ms | 6.990 ms | 6.332 ms |
+| Worst minute p99 | 25.979 ms | 7.451 ms | 6.541 ms |
+| First reply after a reconnect, p99 | 28.363 ms | 2.848 ms | 2.987 ms |
+
+![Reply p99 in each of the 60 minutes. Both Koetaba runs stay below the 20 ms target. Stock exceeds it in two minutes.](assets/minutes.svg)
+
+Koetaba met [every limit](../QUALITY.md) at both loads: 20 ms at p99 overall, in
+every minute and for the first reply after a reconnect. At 128 calls both engines
+produced identical VAD states. Koetaba used 58.3% less server CPU time and 78.0%
+less peak server memory, and stock had the lower reply p99. Koetaba waits up to
+3 ms for a batch in these trials. At 256 calls Koetaba used 40% less CPU time than
+stock at 128.
+
+The experimental [native backend](#native-backend) met the same limits without a
+batch wait:
+
+| | Native, 128 calls | Native, 256 calls |
+| --- | ---: | ---: |
+| Server CPU time | 5,085.6 s | 5,145.6 s |
+| Peak sampled server RSS | 465.0 MiB | 586.1 MiB |
+| Reply p99 | 3.421 ms | 3.759 ms |
+| Worst minute p99 | 3.510 ms | 4.675 ms |
+| First reply after a reconnect, p99 | 3.188 ms | 3.348 ms |
+
+At 128 calls it used 7% more CPU time than ONNX Runtime but needed
+[30% fewer processor cycles](../benchmarks/pipecat/CAPACITY.md#cpu-time-is-not-work-on-this-host)
+in a shorter test, because macOS lowers the clock for a lighter load.
+
+These runs have limits.
+
+- There is one run per engine and load, on a Mac shared with other work. Other programs
+  became active around the two slow minutes of stock.
+- They do not establish the maximum capacity of either engine.
+- With [eight processes](../benchmarks/pipecat/CAPACITY.md#matched-hour-after-fixing-analyzer-lifetime)
+  Koetaba had worse latency than stock.
+
+[Full report and raw data](../benchmarks/pipecat/CAPACITY.md#version-012-at-128-and-256-calls)
+
+### Version 0.1.1
+
+The same three trials with the source of version 0.1.1, on 30 December 2026.
+
+| | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls |
+| --- | ---: | ---: | ---: |
 | Server CPU time | 11,374.0 s | 4,796.8 s | 8,345.2 s |
-| Average cores | 3.2 | 1.3 | 2.3 |
 | Peak sampled server RSS | 2,725.8 MiB | 618.4 MiB | 739.3 MiB |
 | Reply p99 | 4.627 ms | 6.848 ms | 6.524 ms |
 | Worst minute p99 | 4.855 ms | 7.041 ms | 6.909 ms |
 | First reply after a reconnect, p99 | 20.659 ms | 2.763 ms | 2.892 ms |
 
-![Reply p99 in each of the 60 minutes. All three runs stay below the 20 ms target.](assets/minutes.svg)
-
-Koetaba met [every limit](../QUALITY.md) at both loads: 20 ms at p99 overall, in
-every minute and for the first reply after a reconnect. At 128 calls both engines
-produced identical VAD states. Koetaba used 57.8% less server CPU time and 77.3%
-less peak server memory, and stock had the lower reply p99. Koetaba waits up to
-3 ms for a batch in these trials. At 256 calls Koetaba used 27% less CPU time than
-stock at 128.
-
-These runs have limits.
-
-- There is one run per engine and load, on a Mac shared with other work.
-- They do not establish the maximum capacity of either engine.
-- With [eight processes](../benchmarks/pipecat/CAPACITY.md#matched-hour-after-fixing-analyzer-lifetime)
-  Koetaba had worse latency than stock.
+Koetaba met every limit at both loads. VAD states were identical at 128 calls, with
+57.8% less server CPU time and 77.3% less peak memory than stock.
 
 [Full report and raw data](../benchmarks/pipecat/CAPACITY.md#version-011-at-128-and-256-calls)
 
@@ -88,7 +121,7 @@ The same three trials with the released code of version 0.1.0.
 
 Koetaba at 256 calls met every limit. Koetaba at 128 calls did not. One minute
 of 60 had a p99 of 104.6 ms, and we do not know why. It did not happen again with
-version 0.1.1. VAD states were identical at 128 calls. Koetaba used 58.9% less
+versions 0.1.1 and 0.1.2. VAD states were identical at 128 calls. Koetaba used 58.9% less
 server CPU time and 77.3% less peak memory there, and stock had the lower reply p99.
 
 [Full report and raw data](../benchmarks/pipecat/CAPACITY.md#version-010-at-128-and-256-calls)

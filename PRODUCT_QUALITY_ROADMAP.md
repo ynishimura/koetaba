@@ -29,15 +29,16 @@ speech recognition and media transport stay in the host application.
 
 ## Before a stable release
 
-Version 0.1.1 is an alpha. Its [one-hour trials](docs/benchmarks.md#one-hour-at-128-and-256-calls)
-met the latency target at 128 and 256 calls. [Version 0.1.0](docs/benchmarks.md#version-010)
+Version 0.1.2 is an alpha. Its [one-hour trials](docs/benchmarks.md#one-hour-at-128-and-256-calls)
+met the latency target at 128 and 256 calls, as did
+[version 0.1.1](docs/benchmarks.md#version-011). [Version 0.1.0](docs/benchmarks.md#version-010)
 missed it in one minute at 128.
 
 | Area | What we need to demonstrate |
 | --- | --- |
 | Speech and stream isolation | Compare each stream to an independent analyzer. Check pauses, resets, cancellation, overload and failure during callback delivery. A new call must never inherit the previous call's state. |
 | Process-per-job deployments | Run concurrent AgentServer jobs on Linux through room turnover and worker restarts. Compare per-job events, completed windows, CPU, memory and p99 against LiveKit Silero with the same prewarm policy. Record the concurrency at which sharing helps. |
-| Latency | Measure the first reply after a reconnect separately. At 256 calls, the [p99 of version 0.1.1](docs/benchmarks.md#one-hour-at-128-and-256-calls) was 2.892 ms against a 20 ms target. Repeat the full replay on every release candidate. |
+| Latency | Measure the first reply after a reconnect separately. At 256 calls, the [p99 of version 0.1.2](docs/benchmarks.md#one-hour-at-128-and-256-calls) was 2.987 ms against a 20 ms target. Repeat the full replay on every release candidate. |
 | Capacity and recovery | Report completed work, tail latency, peak memory and CPU under the same load. Check slow consumers, saturation, worker failure, restarts and recovery during an extended run. |
 | Distribution | Test a clean source build and every advertised wheel on native platforms. Check dependency notices, registry ownership and model/runtime setup. See [platform coverage](QUALITY.md#platform-checks). |
 | Operations | Validate alert thresholds and the cost of exporting both metrics formats on representative hosts. Document a tested rollback procedure. |

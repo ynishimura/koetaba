@@ -252,9 +252,11 @@ worker on any server vCPU. Both modes reserve the last two for clients.
 The parent checks every mask before warmup and records `server_masks`.
 
 Use `VAD_ENGINE=stock` for the Pipecat control. Each call gets its own
-Silero analyzer and ONNX session, constructed off the event loop. Use
-separate output directories for each engine. Only `koetaba` (the default)
-is eligible for quality points. The replay samples the sum of all server
+Silero analyzer and ONNX session, constructed off the event loop.
+`VAD_ENGINE=native` measures the [native backend](docs/models.md#native-backend).
+Set `MAX_WAIT_US=0` with it, because a pool with a wait scores in batches on
+its worker thread. Use separate output directories for each engine. Only
+`koetaba` (the default) is eligible for quality points. The replay samples the sum of all server
 processes' RSS once per second, excluding the traffic generators. This
 counts shared pages in each process and can miss sub-second peaks.
 Compare `peak_sampled_rss_bytes` only after matching the source, fixture,

@@ -10,7 +10,7 @@ or run `koetaba benchmark --calls 8,32 --json result.json` after installation.
 The [one-hour replay](https://github.com/ynishimura/koetaba/blob/main/docs/benchmarks.md)
 below used four processes and up to 3 ms of batch wait. Check reply latency on your own workload.
 
-![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,726 MiB and 618 MiB. Reply time at the 99th percentile: 4.6 ms and 6.8 ms.](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/assets/results.svg)
+![Server cost of 128 calls for one hour. Average CPU use: Pipecat's analyzer 3.2 cores, Koetaba 1.3. Peak memory: 2,800 MiB and 616 MiB. Reply time at the 99th percentile: 4.8 ms and 7.0 ms.](https://raw.githubusercontent.com/ynishimura/koetaba/main/docs/assets/results.svg)
 
 ## Install
 

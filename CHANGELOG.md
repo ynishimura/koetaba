@@ -24,7 +24,14 @@ Private modules such as `_native`, exception text, the experimental
 supports 1.13 to 1.19. Run the [migration comparison](examples/pipecat/README.md)
 when changing its dependency range.
 
-## Unreleased
+## 0.1.2
+
+Code written for 0.1.1 needs no change. This is still an alpha.
+
+In [one-hour trials of this version](docs/benchmarks.md#one-hour-at-128-and-256-calls)
+Koetaba met the 20 ms target in every minute with 128 and 256 Pipecat calls. At 128
+calls it used 58.3% less CPU time and 78.0% less peak memory than Pipecat's own
+analyzer. Its replies took 7.0 ms at p99, against 4.8 ms.
 
 - Add an experimental [backend without ONNX Runtime](docs/models.md#native-backend).
   Select it with `VadPool(backend="native")`, `koetaba serve --backend native` or
@@ -40,7 +47,7 @@ explains an installation and compares it with your current one. Code written for
 0.1.0 needs no change, and new options are off until you set them. This is still
 an alpha.
 
-In [one-hour trials of this version](docs/benchmarks.md#one-hour-at-128-and-256-calls)
+In [one-hour trials of this version](docs/benchmarks.md#version-011)
 the first reply after a reconnect took 2.9 ms at p99 with 256 Pipecat calls, and no
 minute missed the 20 ms target with 128 or 256. At 128 calls Koetaba used 57.8% less
 CPU time and 77.3% less peak memory than Pipecat's own analyzer. Its replies took

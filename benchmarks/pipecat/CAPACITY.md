@@ -12,8 +12,9 @@ Revision `8e1ff9c` adds a 20 ms p99 requirement across all first replies
 after replacement. It also rotates slot assignments to spread simultaneous
 replacements across processes while keeping the original frame deadlines.
 At 256 slots, the historical four-worker result below fails the new check.
-Versions [0.1.0](#version-010-at-128-and-256-calls) and
-[0.1.1](#version-011-at-128-and-256-calls) pass it.
+Versions [0.1.0](#version-010-at-128-and-256-calls),
+[0.1.1](#version-011-at-128-and-256-calls) and
+[0.1.2](#version-012-at-128-and-256-calls) pass it.
 
 These [one-minute diagnostics](results/soak/8e1ff9c-loaded) ran on a busy
 host using the same four-worker settings for both engines. Both completed
@@ -32,6 +33,59 @@ Sender p99 alone exceeded 20 ms in two runs. Neither engine has a
 passing point in this series. The [capacity comparison](SOAK_REPORT.md#compare-call-limits)
 returns `ratio: null`. There is no measured maximum or evidence of a
 twofold increase in maximum call count from these trials.
+
+## Version 0.1.2 at 128 and 256 calls
+
+Five consecutive one-hour trials of the source of version 0.1.2 on 2 January 2027,
+with the settings of version 0.1.1 below. The [native backend](../../docs/models.md#native-backend)
+ran without a batch wait, as it then scores on the calling thread. The host was a
+shared Mac. Each trial started right after the one before.
+
+| | Stock, 128 calls | Koetaba, 128 calls | Koetaba, 256 calls | Native, 128 calls | Native, 256 calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Replies | 23,040,000 | 23,040,000 | 46,080,000 | 23,040,000 | 46,080,000 |
+| Replacements | 7,677 | 7,677 | 15,355 | 7,677 | 15,355 |
+| Server CPU seconds | 11,385.3 | 4,747.2 | 6,824.5 | 5,085.6 | 5,145.6 |
+| Peak sampled RSS, MiB | 2,800.1 | 615.8 | 733.4 | 465.0 | 586.1 |
+| Reply p99, ms | 4.763 | 6.990 | 6.332 | 3.421 | 3.759 |
+| Reply p99.9, ms | 15.351 | 8.181 | 7.349 | 4.077 | 6.822 |
+| Worst minute p99, ms | 25.979 | 7.451 | 6.541 | 3.510 | 4.675 |
+| Worst second p99, ms | 141.696 | 73.487 | 171.792 | 61.075 | 113.954 |
+| Replies over 20 ms | 17,780 | 1,276 | 10,922 | 1,438 | 9,202 |
+| First reply p99, ms | 28.363 | 2.848 | 2.987 | 3.188 | 3.348 |
+| First replies over 20 ms | 201 | 11 | 27 | 12 | 29 |
+| Data | [raw](results/soak/v0.1.2/stock-128.jsonl) | [raw](results/soak/v0.1.2/koetaba-128.jsonl) | [raw](results/soak/v0.1.2/koetaba-256.jsonl) | [raw](results/soak/v0.1.2/native-128.jsonl) | [raw](results/soak/v0.1.2/native-256.jsonl) |
+
+Koetaba meets every limit at both loads, with either backend. Single seconds were
+still slow, between 8 and 20 in each run. At each load all engines returned the same
+VAD states. At 128 calls Koetaba used 58.3% less server CPU time and 78.0% less peak
+sampled RSS than stock. Stock had the lower p99 over all replies.
+
+Stock missed 20 ms in minutes 33 and 34. Other programs became active on the Mac
+around that time, which may be the reason. Its first reply p99 was above 20 ms, as in
+the earlier trials.
+
+### CPU time is not work on this host
+
+The native backend used 7% more CPU time than ONNX Runtime at 128 calls, and about as
+much at 128 as at 256. We repeated each setting three times for one minute, in
+alternating order, while macOS counted the cycles of the whole VM:
+
+| | Calls | Server CPU time | VM cycles per second | Average clock |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 128 | 3.03 cores | 12.31 billion | 3.13 GHz |
+| Koetaba | 128 | 1.36 cores | 4.52 billion | 2.49 GHz |
+| Native | 128 | 1.44 cores | 3.18 billion | 1.51 GHz |
+| Koetaba | 256 | 1.87 cores | 7.82 billion | 3.20 GHz |
+| Native | 256 | 1.46 cores | 5.27 billion | 2.56 GHz |
+
+macOS lowers the clock for a lighter load, so the same work takes more CPU time. In
+cycles the native backend needed 30% less than ONNX Runtime at 128 calls and 33% less
+at 256. The VM's cycles include the traffic generators and Linux itself, which are the
+same for each engine at one load. These are medians, and the
+[single values](results/soak/v0.1.2/cycles.json) come from `proc_pid_rusage`.
+
+For the same reason, CPU seconds understate what Koetaba saves here against stock.
 
 ## Version 0.1.1 at 128 and 256 calls
 

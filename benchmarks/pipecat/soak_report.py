@@ -126,8 +126,10 @@ def collect(paths):
 def paired_savings(trials):
     """Compare two completed trials validated by summarize()."""
     by_engine = {trial["start"].get("engine"): trial for trial in trials}
-    if len(trials) != 2 or by_engine.keys() != {"stock", "koetaba"}:
+    stock = by_engine.pop("stock", None)
+    if len(trials) != 2 or not stock or len(by_engine) != 1:
         raise ValueError("Supply one stock and one Koetaba trial")
+    (shared,) = by_engine.values()
 
     def settings(trial):
         start = trial["start"]
@@ -136,10 +138,9 @@ def paired_savings(trials):
         ignored = {"engine", "started_utc", "max_wait_us"}
         return {k: v for k, v in start.items() if k not in ignored}
 
-    stock, native = by_engine["stock"], by_engine["koetaba"]
-    if settings(stock) != settings(native):
+    if settings(stock) != settings(shared):
         raise ValueError("Replay settings, source or fixture differ")
-    a, b = stock.get("complete"), native.get("complete")
+    a, b = stock.get("complete"), shared.get("complete")
     if (
         not a
         or not b

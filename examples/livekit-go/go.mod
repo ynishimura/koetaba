@@ -7,7 +7,7 @@ require (
 	github.com/livekit/protocol v1.56.0
 	github.com/livekit/server-sdk-go/v2 v2.20.1
 	github.com/pion/webrtc/v4 v4.2.30
-	github.com/ynishimura/koetaba/integrations/livekit-go v0.1.1
+	github.com/ynishimura/koetaba/integrations/livekit-go v0.1.2
 )
 
 require (
@@ -61,7 +61,7 @@ require (
 	github.com/puzpuzpuz/xsync/v4 v4.5.0 // indirect
 	github.com/twitchtv/twirp v8.1.3+incompatible // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
-	github.com/ynishimura/koetaba/bindings/go v0.1.1 // indirect
+	github.com/ynishimura/koetaba/bindings/go v0.1.2 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect

@@ -259,10 +259,11 @@ class Quality(unittest.TestCase):
             self.assertEqual(
                 assess([("load", 15, lambda: check_load(path, 1))])["score"], 15
             )
-            control = dict(start, engine="stock")
-            path.write_text("\n".join(map(json.dumps, [control, *intervals, total])))
-            with self.assertRaisesRegex(ValueError, "Koetaba"):
-                check_load(path, 1)
+            for engine in ("stock", "native"):
+                other = dict(start, engine=engine)
+                path.write_text("\n".join(map(json.dumps, [other, *intervals, total])))
+                with self.assertRaisesRegex(ValueError, "default"):
+                    check_load(path, 1)
             failure = {
                 "event": "overload",
                 "end": 120,
